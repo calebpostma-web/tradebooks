@@ -167,6 +167,32 @@ package builder. Adding a new scope requires users to re-sign-in to grant.
 `git push` to main → Cloudflare Pages auto-deploys → live in 1-2 min.
 No build step. Static files + Functions deployed together.
 
+The order-intake Worker (`workers/order-intake`, Worker name
+`aibookkeeper-order-intake`) is connected to this repo through Workers
+Builds since 2026-12-04: a push to main runs `npx wrangler deploy` in that
+folder. Its cron runs the health check; `wrangler.toml` is the source of
+truth for its vars, cron and bindings.
+
+## Private app — sign-in and health (2026-12-04)
+
+- **Sign-in is locked** to `isAllowedEmail()` in `_shared.js`
+  (postmacontracting@ and calebpostma@; override with the `ALLOWED_EMAILS`
+  env var). `/api/auth/register` always refuses; the login screen shows the
+  Google button only. All test and outside accounts were deleted from D1
+  (list + restore bookmark kept by Caleb).
+- **Google OAuth app is "In production"** (was "Testing", which expires
+  refresh tokens every 7 days — that caused "Google access revoked" on 22
+  orders, Oct 31 – Dec 2). Unverified: users see a one-time warning screen.
+  Privacy page at `/privacy` (required for publishing).
+- **Health check** (`functions/_health.js`, table `health_checks`,
+  migration 0006): 11:30 and 23:30 UTC from the order-intake Worker. Forces a
+  Google token refresh, opens the books sheet, looks for failed or missing
+  order emails. Emails postmacontracting@gmail.com on failure and on recovery.
+- **Build plan:** the full plan for automating Andrea's quarterly workbook
+  (Bank / Amex / Sales Invoices / HST / Home Office tabs in the accountant's
+  template) is the doc "PC Tires Books: Full Build Plan". Phase 0 = this
+  section. Phase 1 = Stripe payouts.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

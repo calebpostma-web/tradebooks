@@ -20,3 +20,17 @@ database_id = "7735c004-045f-4043-9ec4-a48934c833ca"
 
 [vars]
 INTAKE_DOMAIN = "aibookkeeper.ca"
+BOOKS_EMAIL = "postmacontracting@gmail.com"
+ALERT_FROM = "alerts@aibookkeeper.ca"
+ALERT_TO = "postmacontracting@gmail.com"
+
+# Health check (functions/_health.js): 6:30 am and 6:30 pm Toronto in winter
+# (11:30 and 23:30 UTC). Needs migration 0006.
+[triggers]
+crons = ["30 11,23 * * *"]
+
+# Alert email. The destination must be a verified address under
+# Email Routing → Destination addresses.
+[[send_email]]
+name = "ALERT"
+destination_address = "postmacontracting@gmail.com"

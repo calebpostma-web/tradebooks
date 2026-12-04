@@ -17,6 +17,8 @@
 import PostalMime from 'postal-mime';
 import { parseOrderEmail } from '../../../functions/_pctires_order.js';
 import { bookOrder, logIntake, userForIntakeAddress } from '../../../functions/_order_intake.js';
+import { runHealthCheck, healthEmail } from '../../../functions/_health.js';
+import { EmailMessage } from 'cloudflare:email';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 
@@ -100,4 +102,37 @@ export default {
   async fetch() {
     return new Response('aibookkeeper order intake — email only', { status: 200 });
   },
+
+  // Twice-daily pipeline check (cron in wrangler.toml). Emails the shop inbox
+  // when something is broken, and once more when it recovers.
+  async scheduled(event, env, ctx) {
+    const result = await runHealthCheck(env);
+    console.log('health', JSON.stringify({ ok: result.ok, checks: result.checks.map(c => [c.name, c.ok]) }));
+    if (result.shouldEmail) {
+      try { await sendAlert(env, healthEmail(result)); }
+      catch (e) { console.error('health alert email failed', e.message); }
+    }
+  },
 };
+
+// Plain-text email through Cloudflare Email Routing. The ALERT binding is
+// locked to one verified destination address (wrangler.toml).
+async function sendAlert(env, { subject, text }) {
+  if (!env.ALERT) { console.warn('No ALERT send_email binding; skipping alert'); return; }
+  const from = env.ALERT_FROM || 'alerts@aibookkeeper.ca';
+  const to = env.ALERT_TO || 'postmacontracting@gmail.com';
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/.{76}/g, '$&\r\n');
+  const raw = [
+    `From: AI Bookkeeper <${from}>`,
+    `To: ${to}`,
+    `Subject: ${subject}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${crypto.randomUUID()}@aibookkeeper.ca>`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64,
+  ].join('\r\n');
+  await env.ALERT.send(new EmailMessage(from, to, raw));
+}

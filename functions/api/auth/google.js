@@ -26,7 +26,7 @@
 // Required env vars: JWT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
 // ════════════════════════════════════════════════════════════════════
 
-import { json, options, createToken } from '../../_shared.js';
+import { json, options, createToken, isAllowedEmail, NOT_ALLOWED_MESSAGE } from '../../_shared.js';
 import { saveGoogleRefreshToken } from '../../_google.js';
 
 export const onRequestOptions = () => options();
@@ -77,6 +77,12 @@ export async function onRequestPost({ request, env }) {
   const googleSub = String(idPayload.sub);
   const email = (idPayload.email || '').toLowerCase();
   const name = idPayload.name || idPayload.given_name || email.split('@')[0] || 'User';
+
+  // Private app: only the allowed Google accounts get in. Checked before any
+  // lookup, so no account or profile row is ever created for anyone else.
+  if (!isAllowedEmail(email, env) || idPayload.email_verified === false) {
+    return json({ ok: false, error: NOT_ALLOWED_MESSAGE, notAllowed: true }, 403);
+  }
 
   // 3. Find user by google_sub; fall back to email-match (links existing email/password account)
   let user = await env.DB.prepare(

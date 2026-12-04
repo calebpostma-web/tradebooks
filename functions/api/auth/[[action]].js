@@ -13,7 +13,8 @@
 
 import {
   json, options, CORS,
-  hashPassword, verifyPassword, createToken
+  hashPassword, verifyPassword, createToken,
+  isAllowedEmail, NOT_ALLOWED_MESSAGE
 } from '../../_shared.js';
 
 export async function onRequestOptions() { return options(); }
@@ -29,8 +30,12 @@ export async function onRequestPost(context) {
     const body = await request.json();
 
     if (action === 'register') {
-      return await handleRegister(body, env);
+      // Sign-ups are closed: this app keeps one set of books (see isAllowedEmail).
+      return json({ ok: false, error: NOT_ALLOWED_MESSAGE, notAllowed: true }, 403);
     } else if (action === 'login') {
+      if (!isAllowedEmail(body && body.email, env)) {
+        return json({ ok: false, error: NOT_ALLOWED_MESSAGE, notAllowed: true }, 403);
+      }
       return await handleLogin(body, env);
     } else {
       return json({ ok: false, error: `Unknown action: ${action}` }, 400);

@@ -84,6 +84,22 @@ export async function verifyToken(token, secret) {
 
 // ── Password hashing using PBKDF2 (Web Crypto API) ──
 
+// ── Who may sign in ──
+// This app keeps one set of books: Postma Contracting's. Only these Google
+// accounts can sign in, and no new accounts are created for anyone else.
+// Override without a code change by setting ALLOWED_EMAILS (comma-separated)
+// in Cloudflare Pages → Settings → Variables.
+const DEFAULT_ALLOWED_EMAILS = ['postmacontracting@gmail.com', 'calebpostma@gmail.com'];
+
+export function isAllowedEmail(email, env) {
+  const list = (env && env.ALLOWED_EMAILS)
+    ? String(env.ALLOWED_EMAILS).split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+    : DEFAULT_ALLOWED_EMAILS;
+  return !!email && list.includes(String(email).trim().toLowerCase());
+}
+
+export const NOT_ALLOWED_MESSAGE = 'This bookkeeper is private to Postma Contracting. Sign in with the Postma Contracting Google account.';
+
 export async function hashPassword(password) {
   const enc = new TextEncoder();
   const salt = crypto.getRandomValues(new Uint8Array(16));

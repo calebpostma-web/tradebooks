@@ -504,28 +504,10 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
       Sign in with Google
     </button>
     <div style="font-size:.72rem;color:rgba(255,255,255,.55);text-align:center;margin-bottom:1.25rem;line-height:1.5">
-      New here? Signing in with Google creates your account<br>and sets up your books in one step.
+      Postma Contracting books. Sign in with the Postma Contracting Google account.
     </div>
 
-    <div style="text-align:center;font-size:.7rem;color:rgba(255,255,255,.35);margin:.8rem 0;position:relative">
-      <span style="background:var(--lock-bg,#0f1416);padding:0 .75rem;position:relative;z-index:1">or use email + password</span>
-      <div style="position:absolute;top:50%;left:0;right:0;border-top:1px solid rgba(255,255,255,.12)"></div>
-    </div>
-
-    <div style="margin-bottom:.75rem">
-      <label style="display:block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;color:#5a7a8a;margin-bottom:.35rem;text-transform:uppercase">Email</label>
-      <input class="lock-input" type="email" id="loginEmail" placeholder="you@yourbusiness.ca" style="text-align:left;letter-spacing:normal;margin-bottom:0">
-    </div>
-    <div style="margin-bottom:.75rem">
-      <label style="display:block;font-family:var(--mono);font-size:.6rem;letter-spacing:.1em;color:#5a7a8a;margin-bottom:.35rem;text-transform:uppercase">Password</label>
-      <input class="lock-input" type="password" id="loginPassword" placeholder="••••••••" style="text-align:left;letter-spacing:.15em;margin-bottom:0"
-        onkeydown="if(event.key==='Enter')loginSubmit()">
-    </div>
-    <button class="lock-btn" id="loginBtn" onclick="loginSubmit()">Log in →</button>
     <div class="lock-error" id="loginError"></div>
-    <div style="text-align:center;margin-top:1rem;font-size:.82rem;color:#5a7a8a">
-      No Google account? <a onclick="setScreen('signup')" style="color:#4caf7d;cursor:pointer;text-decoration:none">Create one with email →</a>
-    </div>
     <div class="lock-footer">TradeBooks · AI Bookkeeping</div>
   </div>
 </div>
@@ -10220,6 +10202,10 @@ async function handleLoginCallback(code) {
   } catch (err) {
     toast('Sign-in failed: ' + err.message);
     setScreen('login');
+    // Keep the reason on screen (the toast fades), e.g. a Google account
+    // that isn't allowed into these books.
+    const le = document.getElementById('loginError');
+    if (le) le.textContent = err.message;
     return false;
   }
 }

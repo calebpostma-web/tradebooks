@@ -18,7 +18,8 @@ import PostalMime from 'postal-mime';
 import { parseOrderEmail } from '../../../functions/_pctires_order.js';
 import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../../functions/_order_intake.js';
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
-import { syncStripe } from '../../../functions/_stripe.js';
+import { syncStripe, localDate } from '../../../functions/_stripe.js';
+import { isTdgDocEmail, parseTdgEmail, saveTdgDoc } from '../../../functions/_tdg.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
 
@@ -65,6 +66,20 @@ export default {
 
     if (!userId) {
       await logIntake(env, { to, from: headerFrom, subject, kind: 'ignored', status: 'needs_review', detail: 'No account matches this intake address' });
+      return;
+    }
+
+    // ── TDG invoice or credit memo? (phase 3) ──
+    if (isTdgDocEmail(subject, headerFrom)) {
+      const doc = parseTdgEmail({ subject, text: parsedMail.text || String(parsedMail.html || '').replace(/<[^>]+>/g, ' ') });
+      if (!doc.ok) {
+        await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', status: 'needs_review', detail: 'TDG email not read: ' + doc.error });
+        return;
+      }
+      const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
+      const saved = await saveTdgDoc(env, doc, localDate(sent.toISOString()), /^fwd?:/i.test(subject) ? 'forward' : 'email');
+      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', orderNo: doc.so, status: saved ? 'booked' : 'error',
+        detail: `${doc.kind === 'credit' ? 'Credit memo' : 'Invoice'} ${doc.number} $${doc.amount.toFixed(2)}`, payload: doc });
       return;
     }
 

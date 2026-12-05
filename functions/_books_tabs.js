@@ -6,8 +6,9 @@
 // ════════════════════════════════════════════════════════════════════
 
 import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
-import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues } from './_jobs.js';
+import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 
+const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
 
 export async function writeBooksTabs(env, userId, dates) {
@@ -19,7 +20,7 @@ export async function writeBooksTabs(env, userId, dates) {
   const from = quarters.map(q => q.start).sort()[0];
   const to = quarters.map(q => q.end).sort().slice(-1)[0];
   const data = await loadBooksData(env, from, to);
-  const { jobs, hstByLine } = buildJobs(data);
+  const { jobs, hstByLine, tdg } = buildJobs(data);
 
   let sheets;
   try { sheets = await openSheets(env, userId); }
@@ -40,7 +41,8 @@ export async function writeBooksTabs(env, userId, dates) {
         stripeTabValues(q, payouts, linesByPayout, syncedAt, waiting, hstByLine), STRIPE_TAB_OPTS);
       const qJobs = jobsForQuarter(jobs, q);
       await writeTab(sheets, '🧾 Sales ' + q.label, salesTabValues(q, qJobs, data.websiteOk), SALES_TAB_OPTS);
-      out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length });
+      await writeTab(sheets, '🛞 TDG ' + q.label, tdgTabValues(q, tdg, jobs), TDG_TAB_OPTS);
+      out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length, tdgDocs: tdg.docs.filter(x => x.doc_date >= q.start && x.doc_date <= q.end).length });
     } catch (e) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }

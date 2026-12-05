@@ -18,6 +18,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 import { localDate, shortDate } from './_stripe.js';
+import { matchTdg } from './_tdg.js';
 
 const c = n => Math.round(Number(n || 0) * 100);           // dollars → cents
 const d = n => Math.round(n) / 100;                          // cents → dollars
@@ -27,11 +28,16 @@ const PCT_RE = /PCT-[A-Z0-9]{5,}/;
 export async function loadBooksData(env, from, to) {
   // Look back far enough to catch deposits taken before the window
   const back = new Date(Date.parse(from + 'T12:00:00Z') - 120 * 864e5).toISOString().slice(0, 10);
-  const [ps, ls, wo] = await env.DB.batch([
+  const [ps, ls, wo, td] = await env.DB.batch([
     env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
-  ]);
+    env.DB.prepare('SELECT number, kind, doc_date, so, rma, amount, po FROM tdg_docs WHERE doc_date >= ?1').bind(back),
+  ]).catch(async () => [...await env.DB.batch([
+    env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
+    env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
+    env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
+  ]), { results: [] }]);   // tdg_docs table not migrated yet
   let invoices = [], payments = [], websiteOk = false;
   if (env.WEBSITE_DB) {
     try {
@@ -44,7 +50,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    invoices, payments, websiteOk,
+    tdgDocs: (td && td.results) || [], invoices, payments, websiteOk,
   };
 }
 
@@ -158,7 +164,17 @@ export function buildJobs(data) {
       if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null });
     });
   }
-  return { jobs: [...jobs.values()], hstByLine };
+  const all = [...jobs.values()];
+  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()));
+  for (const j of all) {
+    if (j.tdgActual != null) {
+      j.tdgExpected = j.tdgTotal;
+      j.tdgTotal = j.tdgActual;
+      j.tdgHst = Math.round(j.tdgTotal * 13 / 113);
+      j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
+    }
+  }
+  return { jobs: all, hstByLine, tdg };
 }
 
 function niceMethod(m) {
@@ -203,7 +219,7 @@ export function salesTabValues(q, jobs, websiteOk) {
   row(['Sales Invoices', q.label], '');
   row(['Accounts Receivable', '', '', '', '', '', 'REVENUE'], '');
   row(SALES_HEADER, 'Check');
-  row(['', `Built by AI Bookkeeper from the website, its order emails and Stripe. TDG invoice numbers arrive in phase 3.${websiteOk ? '' : ' The website invoice database could not be read on this run.'}`], '');
+  row(['', `Built by AI Bookkeeper from the website, its order emails and Stripe. TDG price is TDG's own invoice when it has arrived, otherwise the cost on the order email.${websiteOk ? '' : ' The website invoice database could not be read on this run.'}`], '');
   let tot = 0, hst = 0, bal = 0, fee = 0;
   for (const j of jobs) {
     const notes = [];
@@ -211,10 +227,12 @@ export function salesTabValues(q, jobs, websiteOk) {
     if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
     if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
     if (j.missingOrder) notes.push('Order email not loaded yet: TDG order and tire count missing.');
+    if (j.tdgOpen) notes.push('No TDG invoice yet. If the order was cancelled, TDG owes a refund on the card.');
+    if (j.tdgExpected != null && j.tdgActual != null && j.tdgExpected !== j.tdgActual) notes.push(`TDG invoiced $${d(j.tdgActual).toFixed(2)}; the order email expected $${d(j.tdgExpected).toFixed(2)}.`);
     if (j.test) notes.push('Test charge. Confirm it can be left out.');
     const ref = [j.pct, j.invoiceNo ? '#' + j.invoiceNo : ''].filter(Boolean).join(' ') || (j.label || '');
     row([
-      j.date, j.name || j.label || '', '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
+      j.date, j.name || j.label || '', j.tdgInvoiceNos || '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
       d(j.total), d(j.hst), d(j.subtotal), 'Tires',
       j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} ${/cash/i.test((j.order && j.order.payment_label) || '') ? 'Cash' : 'Stripe'}` : 'No',
       j.deposit ? d(Math.max(0, j.total - j.deposit)) : 0, j.methods || '', j.status, '',
@@ -227,5 +245,51 @@ export function salesTabValues(q, jobs, websiteOk) {
   const t = new Array(20).fill('');
   t[1] = `Quarter totals (${jobs.length} sales)`; t[5] = d(tot); t[6] = d(hst); t[7] = d(tot - hst); t[12] = `Owing $${d(bal).toFixed(2)}`; t[18] = d(fee);
   row(t, '');
+  return values;
+}
+
+// ── TDG tab, in the Amex tab layout ────────────────────────────────
+
+const AMEX_HEADER = ['Date', 'Name', 'Total', 'Receipt', 'HST on sales', 'Consulting revenue', 'Lawn Care Revenue', 'Other Revenue', '',
+  'HST paid on expenses', 'AMEX Payment', 'Conferences', 'Dues & Memberships', 'Fuel', 'Insurance', 'Vehicle Repairs / Maintenance',
+  'Interest & Bank charges', 'Meals & Entertainment', 'Professional Fees', 'TIRES purchased by Customer Inventory - Materials COGS'];
+const TDG_NOTE_COL = 39;   // column AN, past her last column (AL)
+
+export function tdgTabValues(q, tdg, jobs) {
+  const values = [];
+  const row = (cells, note) => { const r = cells.slice(); while (r.length < TDG_NOTE_COL) r.push(''); r.push(note || ''); values.push(r); };
+  row(['TDG invoices and credits for the Amex tab', q.label], '');
+  row(['', '', '', '', 'REVENUE', '', '', '', '', 'EXPENSES'], '');
+  row(AMEX_HEADER, 'Which sale');
+  row(['', "Built by AI Bookkeeper from TDG's invoice and credit-memo emails. Columns A to T line up with the Amex tab. Dates are TDG's document dates; the card charge is usually 0 to 3 days earlier."], '');
+  const inQ = x => x >= q.start && x <= q.end;
+  let tot = 0, hst = 0;
+  for (const dct of tdg.docs.filter(x => inQ(x.doc_date)).sort((a, b) => a.doc_date.localeCompare(b.doc_date) || a.number.localeCompare(b.number))) {
+    const sign = dct.kind === 'credit' ? -1 : 1;
+    const total = sign * Math.round(dct.amount * 100);
+    const h = sign * Math.round(Math.round(dct.amount * 100) * 13 / 113);
+    const cells = new Array(20).fill('');
+    cells[0] = dct.doc_date;
+    cells[1] = 'Tire Discounter Group' + (dct.kind === 'credit' ? ' (credit, return)' : '');
+    cells[2] = total / 100; cells[3] = dct.number; cells[9] = h / 100; cells[19] = (total - h) / 100;
+    const j = dct.job;
+    const note = j ? `${j.pct || ''} ${j.name || ''}`.trim() + (dct.against ? ` · return of ${dct.against}` : '')
+      : dct.kind === 'credit' ? (dct.against ? `Return of ${dct.against}` : 'Credit with no matching invoice') : 'No website order: stock, phone or parts order';
+    row(cells, note);
+    tot += total; hst += h;
+  }
+  row([], '');
+  const t = new Array(20).fill(''); t[1] = 'Quarter totals'; t[2] = tot / 100; t[9] = hst / 100; t[19] = (tot - hst) / 100;
+  row(t, '');
+  // Orders TDG never invoiced: probably cancelled, refund owed on the card
+  const openJobs = jobs.filter(j => j.tdgOpen && j.date >= q.start && j.date <= q.end);
+  row([], '');
+  row(['', 'TDG orders with no TDG invoice (probably cancelled: check the card for the refund)'], '');
+  if (!openJobs.length) row(['', 'None.'], '');
+  for (const j of openJobs) {
+    const cells = new Array(20).fill('');
+    cells[0] = j.date; cells[1] = `${j.pct} ${j.name}`; cells[2] = d(j.tdgTotal); cells[3] = j.tdgSo || '';
+    row(cells, 'TDG charged the card when the order was placed. Watch the Amex statement for the refund.');
+  }
   return values;
 }

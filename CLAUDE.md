@@ -251,6 +251,26 @@ truth for its vars, cron and bindings.
   card-only cancellations/refunds (phase 4) plus one 1-cent slip of hers.
   INV700471 ($931.12, PCT-0ISQ3U) is not on her Amex tab.
 
+## Phase 4a — BMO Interac e-Transfers (2026-12-05)
+
+- BMO emails no statements; Amex only sends "statement ready" notices. But
+  every Interac e-Transfer on the BMO account notifies postmacontracting@:
+  notify@payments.interac.ca (money in) and catch@payments.interac.ca (money
+  out / accepted). Gmail filter forwards both to the intake address.
+- `functions/_etransfer.js`: parse (deposited, accepted, "sent you $X. Claim
+  your deposit!" = counted, flagged ✋ — Autodeposit only since Nov 11), table
+  `etransfers` (migration 0010, key = Interac reference), `matchEtransfers`
+  (memo PCT/#5xxx → full balance + last name, ≤$5 round-up → part payment on
+  first + last name, one candidate only; website-recorded e-transfers are
+  linked, not double-counted). Prema memo = Prema invoice number (AC0…).
+- Tab `🔁 E-transfers Q…`; matched payments also change Sales-tab status.
+- Backfill Jul 1 – Dec 4: 86 transfers (in $29,384.65 / out $20,968.32).
+  Q3: 14 of 53 matched to sales; the rest are walk-ins, contracting work,
+  family, or sales from before the website order emails.
+- Postma Contracting money (Rene Blain, Odessa, Multi-Construction, school
+  donations, Andrea's pay) runs through the same account — labelled, not
+  matched.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

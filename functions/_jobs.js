@@ -95,7 +95,8 @@ export function buildJobs(data) {
     }
     if (l.payment_intent) usedPi.add(l.payment_intent);
     job(key).payments.push({
-      date: localDate(l.created), bankDate: l.payout_date, method: methodForStripe(l, sitePayByPi.get(l.payment_intent)),
+      date: localDate(l.created), bankDate: l.payout_date,
+      method: /affirm/i.test((jobs.get(key).order || {}).payment_label || '') && !/-DEP\b/.test(desc) ? 'Stripe, Affirm' : methodForStripe(l, sitePayByPi.get(l.payment_intent)),
       amount: l.gross, fee: l.fee, source: 'stripe', lineId: l.id, payoutStatus: l.payout_status, desc,
     });
   }
@@ -215,7 +216,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     row([
       j.date, j.name || j.label || '', '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
       d(j.total), d(j.hst), d(j.subtotal), 'Tires',
-      j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} Stripe` : 'No',
+      j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} ${/cash/i.test((j.order && j.order.payment_label) || '') ? 'Cash' : 'Stripe'}` : 'No',
       j.deposit ? d(Math.max(0, j.total - j.deposit)) : 0, j.methods || '', j.status, '',
       j.tires || '', j.tdgTotal != null ? d(j.tdgTotal) : '', j.tdgHst != null ? d(j.tdgHst) : '',
       j.tdgTotal != null ? d(j.tdgTotal - j.tdgHst) : '', j.stripeFee ? d(j.stripeFee) : '', d(j.profit),

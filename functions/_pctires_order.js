@@ -119,7 +119,9 @@ export function parseOrderEmail({ html, text, subject = '' }) {
   const depositPaid = money(pick(lines, 'Deposit Paid (Stripe)') ?? pick(lines, 'Deposit Paid', { startsWith: true }));
   const balanceOwing = money(pick(lines, 'BALANCE OWING AT INSTALL') ?? pick(lines, 'Balance owing', { startsWith: true }));
   const unpaid = money(pick(lines, 'UNPAID — COLLECT AT PICKUP') ?? pick(lines, 'UNPAID', { startsWith: true }));
-  const paidInFull = pick(lines, 'Total Charged') != null && depositPaid == null && unpaid == null;
+  const payLabel = pick(lines, 'Payment') || '';
+  // A phone order says "Total Charged" too, but "Payment: Unpaid — Pay on pickup"
+  const paidInFull = pick(lines, 'Total Charged') != null && depositPaid == null && unpaid == null && !/unpaid|pay on pickup/i.test(payLabel);
 
   // TDG cost block — labels repeat ("Subtotal", "HST") so slice after the heading
   const tdgStart = lines.findIndex(l => /^PC Tires Cost \(TDG\)/i.test(l));

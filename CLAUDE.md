@@ -214,6 +214,27 @@ truth for its vars, cron and bindings.
   38/46. Every difference is her typing slip, the $100 minimum balance, her
   Q2 deposits booked without HST, or the Aug 20 status-card sale.
 
+## Phase 2 — job records and Sales tab (2026-12-05)
+
+- **Sources:** `web_orders` (D1, migration 0008; filled by the order-intake
+  Worker and /api/intake/paste via `saveWebOrder`; Sept 23 – Dec 4 backfilled
+  from Caleb's copies of the order emails, `source = 'backfill'`),
+  `WEBSITE_DB` = the website's `pctires-invoices` D1 bound read-only on the
+  Worker (invoices from #5000 on Nov 10, payments incl. cash / e-transfer /
+  debit with `stripe_pi`), and `stripe_lines`.
+- **Code:** `functions/_jobs.js` builds job records (a view, never stored);
+  `functions/_books_tabs.js` writes `💳 Stripe Q…` and `🧾 Sales Q…` tabs per
+  quarter. Stripe-row HST now comes from the sale (5% status-card handled).
+- **Not possible from this session:** writing to the pctires repo (push was
+  refused). The website keeping full orders itself is a later, small change.
+- **Gmail connector** here can read but not send, so forwarding order emails
+  to the intake address doesn't work from Claude.
+- **Test vs Andrea's Sales rows Sept 24 – Oct 10:** 15/16 match on total,
+  tires, TDG SO, TDG price, Stripe fee and deposit. PCT-PWR9K1 differs (sale
+  changed at the counter: $250 vs $383.97). Payment status differs where the
+  balance was paid by e-transfer or cash before Nov 10; that needs the bank
+  statement (phase 4).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

@@ -146,7 +146,7 @@ export function matchEtransfers(jobs, etransfers) {
     rows.push(row);
     if (!e.done) { row.kind = 'notice'; row.note = 'Not completed (notice only)'; continue; }
     if (e.direction === 'out') {
-      if (/PREMA/i.test(e.name)) { row.kind = 'prema'; row.note = e.memo ? 'Prema invoice ' + e.memo : 'Prema payment'; }
+      if (/PREMA/i.test(e.name)) { row.kind = 'prema'; row.note = e.memo ? (/invoice/i.test(e.memo) ? e.memo : 'Prema invoice ' + e.memo) : 'Prema payment, no invoice number in the message'; }
       else if (/ANDREA\s+POSTMA|CALEB\s+POSTMA/i.test(e.name)) { row.kind = 'owner'; row.note = 'To ' + e.name; }
       else { row.kind = 'other-out'; row.note = 'Label this one'; }
       continue;
@@ -188,17 +188,24 @@ export const ETRANSFER_HEADER = ['Date', 'Name', 'Money in', 'Money out', 'What 
 export function etransferTabValues(q, rows, syncedAt) {
   const inQ = d => d >= q.start && d <= q.end;
   const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', notice: 'Notice only' };
+  const qRows = rows.filter(r => inQ(r.e.et_date));
+  const claims = qRows.some(r => r.e.needs_claim);
   const out = [
-    [`Interac e-Transfers ${q.label}`, '', '', '', '', '', '', '', `Built by AI Bookkeeper from the BMO e-Transfer emails. Updated ${syncedAt}.`],
+    ['Interac e-Transfers', q.label, '', '', '', '', '', '', ''],
+    ['BMO account', '', 'IN', 'OUT', '', '', '', '', ''],
     ETRANSFER_HEADER,
+    ['', `Built by AI Bookkeeper from the BMO e-Transfer emails. Updated ${syncedAt}.` +
+      (claims ? ' Before Autodeposit was turned on (Nov 11), e-transfers had to be claimed by hand; those are dated by the notice. A ✋ in Notes marks them.' : ''), '', '', '', '', '', '', ''],
   ];
   let tin = 0, tout = 0;
-  for (const r of rows.filter(r => inQ(r.e.et_date))) {
+  for (const r of qRows) {
     const e = r.e, done = r.kind !== 'notice';
     if (done && e.direction === 'in') tin += e.amount;
     if (done && e.direction === 'out') tout += e.amount;
+    const note = r.note.replace(/\. Had to be claimed: check it reached the bank/, '');
     out.push([e.et_date, e.name, e.direction === 'in' && done ? e.amount : '', e.direction === 'out' && done ? e.amount : '',
-      label[r.kind] || r.kind, r.job ? (r.job.pct || r.job.key) : (r.kind === 'prema' ? e.memo || '' : ''), e.ref || '', e.memo || '', r.note]);
+      label[r.kind] || r.kind, r.job ? (r.job.pct || r.job.key) : (r.kind === 'prema' ? e.memo || '' : ''), e.ref || '', e.memo || '',
+      (e.needs_claim ? '✋ ' : '') + note]);
   }
   out.push(['', 'Totals', Math.round(tin * 100) / 100, Math.round(tout * 100) / 100, '', '', '', '', '']);
   return out;

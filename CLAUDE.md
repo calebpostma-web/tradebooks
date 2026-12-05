@@ -235,6 +235,22 @@ truth for its vars, cron and bindings.
   balance was paid by e-transfer or cash before Nov 10; that needs the bank
   statement (phase 4).
 
+## Phase 3 — TDG invoices (2026-12-05)
+
+- TDG emails every invoice / credit memo from no_reply@tirediscountergroup.ca
+  to postmacontracting@ only; subject + body carry number, SO (from ~Nov 20),
+  RMA and amount. HST = 13/113 of the total (same as Andrea's formula).
+- `functions/_tdg.js` parses and matches (SO → amount+date → two invoices for
+  one order → credit against returned invoice; order with TDG cost and no
+  invoice after 7 days = probably cancelled, refund owed). Table `tdg_docs`
+  (migration 0009); Sept 23 – Dec 4 backfilled from the Gmail list view.
+- Tab `🛞 TDG Q…` in the Amex layout (J = HST paid, T = Materials COGS).
+- **Ongoing feed needs a Gmail filter** in postmacontracting forwarding
+  from:no_reply@tirediscountergroup.ca to orders-<token>@aibookkeeper.ca.
+- Test: 58/68 of Andrea's Oct–Nov TDG Amex rows identical; the rest are
+  card-only cancellations/refunds (phase 4) plus one 1-cent slip of hers.
+  INV700471 ($931.12, PCT-0ISQ3U) is not on her Amex tab.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

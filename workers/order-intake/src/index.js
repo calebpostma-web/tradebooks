@@ -108,7 +108,8 @@ export default {
       const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-5 minutes') LIMIT 1").first().catch(() => null);
       if (recent) return Response.json({ ok: true, skipped: 'ran in the last 5 minutes' });
       const also = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('quarter') || '') ? url.searchParams.get('quarter') : null;
-      return Response.json(await stripeJob(env, also));
+      try { return Response.json(await stripeJob(env, also)); }
+      catch (e) { return Response.json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, { status: 500 }); }
     }
     if (url.pathname !== '/health') {
       return new Response('aibookkeeper order intake — email only', { status: 200 });

@@ -193,6 +193,27 @@ truth for its vars, cron and bindings.
   template) is the doc "PC Tires Books: Full Build Plan". Phase 0 = this
   section. Phase 1 = Stripe payouts.
 
+## Phase 1 — Stripe payouts (2026-12-05)
+
+- **Key:** restricted key `STRIPE_READ_KEY` (secret on the order-intake
+  Worker only). Read on Balance, Charges and Refunds, PaymentIntents,
+  Payouts. It does NOT have "Balance Transaction Sources", so never use
+  `expand[]=data.source` on balance_transactions — `_stripe.js` lists
+  charges/refunds by time window and joins on the source id instead.
+- **Code:** `functions/_stripe.js` (sync → D1 `stripe_payouts` /
+  `stripe_lines`, migration 0007; `bankRowsForPayout` builds Andrea's Bank-tab
+  rows; `writeStripeTabs` writes `💳 Stripe Q# Mon to Mon YYYY` tabs in the
+  books sheet, columns A–M aligned with her Bank tab, notes in AK).
+- **Runs:** Worker cron `15 */4 * * *` (STRIPE_CRON) and
+  `GET /stripe-sync[?quarter=YYYY-MM-DD]` on the Worker (counts only,
+  1/minute). Workers **Free** plan: 50 subrequests and 10 ms CPU per run, so
+  5 payouts per run and one Google token per run. Health check has its own cron.
+- **HST:** 13/113 of each charge for now. Wrong for status-card (5%) sales —
+  phase 2 takes tax from the website invoice (pctires-invoices D1).
+- **Test results:** Q3 Oct–Nov 59/65 rows identical to Andrea's tab; Q2
+  38/46. Every difference is her typing slip, the $100 minimum balance, her
+  Q2 deposits booked without HST, or the Aug 20 status-card sale.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

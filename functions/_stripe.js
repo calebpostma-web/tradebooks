@@ -317,6 +317,8 @@ export async function writeStripeTabs(env, userId, dates) {
             cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
         { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 3, startColumnIndex: 2, endColumnIndex: 13 },
             cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.00' } } }, fields: 'userEnteredFormat.numberFormat' } },
+        ...[[1, 2, 340], [2, 3, 170], [3, 4, 190], [NOTE_COL, NOTE_COL + 1, 420]].map(([a, b, px]) => (
+          { updateDimensionProperties: { range: { sheetId: tab.sheetId, dimension: 'COLUMNS', startIndex: a, endIndex: b }, properties: { pixelSize: px }, fields: 'pixelSize' } })),
         { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 2, endRowIndex: 3 },
             cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
       ] });

@@ -99,6 +99,12 @@ export default {
       return;
     }
 
+    // ── Website receipt copies ("Receipt — Invoice #5048 — PCT-… · PC Tires"): the payment is read from the website's own database ──
+    if (/^(fwd?:\s*)?receipt\b.*invoice\s*#\s*\d+/i.test(subject)) {
+      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'ignored', status: 'info', detail: 'Website receipt copy: the payment is read from the website' });
+      return;
+    }
+
     // ── Order email? ──
     const looksLikeOrder = /new order/i.test(subject) || /PCT-[A-Z0-9]{4,}/.test(subject) || ORDER_SENDERS.test(headerFrom);
     if (!looksLikeOrder) {
@@ -122,7 +128,19 @@ export default {
       return;
     }
 
+    // One booking per order number, even when the same email arrives twice a second apart
+    // (both copies would pass bookOrder's sheet check before either is written).
+    let claimed = true;
+    try {
+      const c = await env.DB.prepare('INSERT OR IGNORE INTO order_claims (order_no, user_id) VALUES (?, ?)').bind(parsed.orderNo, userId).run();
+      claimed = !c.meta || c.meta.changes !== 0;
+    } catch (e) { console.warn('order_claims unavailable', e.message); }
+    if (!claimed) {
+      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'order', orderNo: parsed.orderNo, status: 'duplicate', detail: 'Already booked (second copy of the same order email)' });
+      return;
+    }
     const result = await bookOrder(env, userId, parsed);
+    if (!result.ok) await env.DB.prepare('DELETE FROM order_claims WHERE order_no = ?').bind(parsed.orderNo).run().catch(() => {});
     await logIntake(env, {
       userId, to, from: headerFrom, subject, kind: 'order', orderNo: parsed.orderNo,
       status: !result.ok ? 'error' : result.duplicate ? 'duplicate' : 'booked',

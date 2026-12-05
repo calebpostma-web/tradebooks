@@ -18,6 +18,13 @@ binding = "DB"
 database_name = "tradebooks-db"
 database_id = "7735c004-045f-4043-9ec4-a48934c833ca"
 
+# The website's own invoice database (pctires.ca, bound there as INVOICE_DB).
+# Read only: invoice numbers, tax and counter payments for the job records.
+[[d1_databases]]
+binding = "WEBSITE_DB"
+database_name = "pctires-invoices"
+database_id = "6827461f-3b9f-4aee-a845-583a5ef1d163"
+
 [vars]
 INTAKE_DOMAIN = "aibookkeeper.ca"
 BOOKS_EMAIL = "postmacontracting@gmail.com"

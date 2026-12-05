@@ -115,6 +115,37 @@ export async function bookOrder(env, userId, parsed) {
   return { ok: true, invoice: { sheetRow: a.sheetRow, status, balanceDue }, ledger, categories: cats };
 }
 
+/**
+ * Keep the order itself (phase 2 job records). Called for every parsed order
+ * email, booked or not, so a later booking failure never loses the order.
+ * A second copy of the same order replaces the first.
+ */
+export async function saveWebOrder(env, parsed, source = 'email') {
+  if (!parsed?.ok || !parsed.orderNo) return false;
+  const c = parsed.charged || {}, t = parsed.tdg || {}, cu = parsed.customer || {};
+  const paidOnline = c.depositPaid > 0 ? c.depositPaid : (c.paidInFull ? c.total : 0);
+  try {
+    await env.DB.prepare(
+      `INSERT OR REPLACE INTO web_orders (order_no, order_date, customer, email, phone, vehicle, subtotal, hst, total, deposit, paid_online,
+         payment_label, tires, items, install, tdg_order, tdg_so, tdg_subtotal, tdg_fees, tdg_hst, tdg_total, source, received_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, datetime('now'))`
+    ).bind(
+      parsed.orderNo, parsed.orderDate || null, cu.name || null, cu.email || null, cu.phone || null, cu.vehicle || null,
+      c.subtotal ?? null, c.hst ?? null, c.total ?? null, c.depositPaid || 0, paidOnline || 0,
+      String(parsed.payment || '').slice(0, 60) || null,
+      (parsed.items || []).reduce((n, i) => n + (+i.qty || 0), 0) || null,
+      (parsed.items || []).map(i => `${i.qty}× ${i.name} ${i.size}`).join('; ').slice(0, 300) || null,
+      String(parsed.installRaw || '').slice(0, 120) || null,
+      t.orderNo || null, t.reference || null, t.subtotal ?? null, t.fees ?? null, t.hst ?? null, t.totalCost ?? null,
+      source,
+    ).run();
+    return true;
+  } catch (e) {
+    console.warn('saveWebOrder failed', parsed.orderNo, e.message);
+    return false;
+  }
+}
+
 /** Persist an intake event (never the raw email). */
 export async function logIntake(env, { userId = null, to = '', from = '', subject = '', kind, orderNo = null, status, detail = '', payload = null }) {
   try {

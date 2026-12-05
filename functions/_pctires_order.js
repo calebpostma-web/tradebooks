@@ -132,6 +132,9 @@ export function parseOrderEmail({ html, text, subject = '' }) {
     hst: money(pick(tdgLines, 'HST (TDG paid)')),
     totalCost: money(pick(tdgLines, 'Total Cost')),
   };
+  // Costs are never negative. The plain-text fallback runs "Total Cost $427.50 CAD
+  // Gross Margin $292.08 (41%)" together, and the "(41%)" read as a minus sign.
+  for (const k of ['subtotal', 'fees', 'hst', 'totalCost']) if (tdg[k] != null) tdg[k] = Math.abs(tdg[k]);
   const stripeFeeRaw = pick(tdgLines, 'Stripe fee', { startsWith: true }) || '';
   const stripeFee = { amount: Math.abs(money(stripeFeeRaw) || 0), estimated: /EST/.test(pick(tdgLines, 'Stripe fee', { startsWith: true }) || '') || /Stripe fee[^\t\n]*EST/.test(joined), raw: stripeFeeRaw };
 

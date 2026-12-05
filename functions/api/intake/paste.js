@@ -7,7 +7,7 @@
 // ════════════════════════════════════════════════════════════════════
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { parseOrderEmail } from '../../_pctires_order.js';
-import { bookOrder, logIntake } from '../../_order_intake.js';
+import { bookOrder, logIntake, saveWebOrder } from '../../_order_intake.js';
 
 export const onRequestOptions = () => options();
 
@@ -20,6 +20,7 @@ export async function onRequestPost({ request, env }) {
   if (!parsed.ok) return json({ ok: false, error: parsed.error }, 400);
   if (body.dryRun) return json({ ok: true, dryRun: true, parsed });
 
+  await saveWebOrder(env, parsed, 'paste');
   const result = await bookOrder(env, auth.userId, parsed);
   await logIntake(env, {
     userId: auth.userId, to: 'paste', from: 'paste', subject: body.subject || parsed.orderNo,

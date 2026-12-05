@@ -16,9 +16,10 @@
 
 import PostalMime from 'postal-mime';
 import { parseOrderEmail } from '../../../functions/_pctires_order.js';
-import { bookOrder, logIntake, userForIntakeAddress } from '../../../functions/_order_intake.js';
+import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../../functions/_order_intake.js';
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
-import { syncStripe, writeStripeTabs } from '../../../functions/_stripe.js';
+import { syncStripe } from '../../../functions/_stripe.js';
+import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
@@ -84,6 +85,7 @@ export default {
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'order', status: 'needs_review', detail: 'Could not parse: ' + parsed.error });
       return;
     }
+    await saveWebOrder(env, parsed, /^fwd?:/i.test(subject) ? 'forward' : 'email');
     if (!(parsed.charged?.total > 0) || !parsed.customer?.name) {
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'order', orderNo: parsed.orderNo, status: 'needs_review', detail: 'Parsed but incomplete (missing total or customer) — paste it into the app to book manually', payload: parsed.charged });
       return;
@@ -159,7 +161,7 @@ async function stripeJob(env, alsoDate) {
       // This quarter, plus last quarter for two weeks after it ends (late payouts)
       const dates = [undefined, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)];
       if (alsoDate) dates.push(alsoDate);
-      out.tabs = (await writeStripeTabs(env, userId, dates)).map(t => t.ok ? { tab: t.tab, payouts: t.payouts, waiting: t.waiting } : { error: t.error });
+      out.tabs = await writeBooksTabs(env, userId, dates);
     }
   }
   try { await env.DB.prepare('INSERT INTO stripe_sync_runs (result) VALUES (?)').bind(JSON.stringify(out)).run(); } catch (e) { /* table missing */ }

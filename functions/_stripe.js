@@ -132,7 +132,7 @@ const money = c => (c / 100).toFixed(2);
  * lines:  [{ category, created ISO, gross, fee, net (cents), description, order_ref, invoice_no, customer }]
  * Returns { rows: [{cells: [...13], note}], check: {ok, detail} }
  */
-export function bankRowsForPayout(payout, lines) {
+export function bankRowsForPayout(payout, lines, hstByLine) {
   const label = shortDate(payout.arrival_date);
   const see = 'see ' + label + ' Stripe payout';
   const out = [];
@@ -152,12 +152,15 @@ export function bankRowsForPayout(payout, lines) {
     const fee = l.fee ? l.fee / 100 : 0;
     let note = '';
     if (l.category === 'charge' || l.category === 'refund' || l.category === 'partial_capture_reversal') {
-      if (/\btest\b/i.test(l.description || '')) {
+      const known = hstByLine && hstByLine.get(l.id);
+      if (/\btest\b/i.test(l.description || '') || (known && known.test)) {
         note = 'Test charge: not counted as a sale. Confirm, or move it to revenue.';
       } else {
-        const hst = cents(l.gross * 13 / 113);
+        const hst = known ? known.hst : cents(l.gross * 13 / 113);
         cells[4] = hst / 100;
         cells[7] = (l.gross - hst) / 100;
+        if (!known || known.basis === 'assumed') note = 'No sale record found: HST taken as 13/113.';
+        else if (known.rate != null && Math.abs(known.rate - 0.13) > 0.005) note = `Sale taxed at ${(known.rate * 100).toFixed(0)}% (status card or exempt). HST from the invoice.`;
       }
       if (fee) cells[12] = fee;
     } else {
@@ -202,8 +205,8 @@ const blank = () => new Array(13).fill('');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 function utcDate(sec) { return new Date(sec * 1000).toISOString().slice(0, 10); }
 function isoTime(sec) { return new Date(sec * 1000).toISOString(); }
-function shortDate(ymd) { const [, m, d] = ymd.split('-'); return MONTHS[+m - 1] + ' ' + (+d); }
-function localDate(iso) {
+export function shortDate(ymd) { const [, m, d] = ymd.split('-'); return MONTHS[+m - 1] + ' ' + (+d); }
+export function localDate(iso) {
   // en-CA formats as YYYY-MM-DD
   return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
 }
@@ -224,13 +227,13 @@ export function quarterOf(ymd) {
 // ── Sheet output ────────────────────────────────────────────────────
 
 /** Build the tab's cell grid for one quarter from stored data. */
-export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt, waiting) {
+export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt, waiting, hstByLine) {
   const values = [];
   const row = (cells, note) => { const r = cells.slice(); while (r.length < NOTE_COL) r.push(''); r.push(note || ''); values.push(r); };
   row(['Stripe payouts for the Bank tab', quarter.label], '');
   row(['', '', '', '', 'REVENUE', '', '', '', '', '', 'EXPENSES'], '');
   row(BANK_HEADER, 'Check');
-  row(['', `Built by AI Bookkeeper from Stripe${syncedAt ? ', ' + syncedAt + ' UTC' : ''}. Columns A to M line up with the Bank tab. HST is 13/113 of each sale until invoices are linked.`
+  row(['', `Built by AI Bookkeeper from Stripe${syncedAt ? ', ' + syncedAt + ' UTC' : ''}. Columns A to M line up with the Bank tab. HST on each sale comes from its invoice or order; rows noted in column AK were split at 13/113.`
     + (waiting ? ` ${waiting} payout(s) still loading.` : '')], '');
 
   let totPayout = 0, totHst = 0, totRev = 0, totFee = 0, problems = 0;
@@ -242,7 +245,7 @@ export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt, waiti
       totPayout += p.amount;
       continue;
     }
-    const { rows, check } = bankRowsForPayout(p, linesByPayout.get(p.id) || []);
+    const { rows, check } = bankRowsForPayout(p, linesByPayout.get(p.id) || [], hstByLine);
     rows.forEach((r, i) => row(r.cells, i === 0 ? (check.ok ? '' : check.detail) : r.note));
     if (!check.ok) problems++;
     totPayout += p.amount;
@@ -260,20 +263,12 @@ export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt, waiti
   return values;
 }
 
-/**
- * Write one tab per quarter for the given dates (default: today). One Google
- * token and one metadata read for all of them, to stay inside subrequest limits.
- */
-export async function writeStripeTabs(env, userId, dates) {
-  const quarters = [];
-  for (const d of (dates && dates.length ? dates : [undefined])) {
-    const q = quarterOf(d || localDate(new Date().toISOString()));
-    if (!quarters.some(x => x.label === q.label)) quarters.push(q);
-  }
+/** One Google token and one metadata read, shared by every tab a run writes. */
+export async function openSheets(env, userId) {
   const sheetId = await getUserSheetId(env, userId);
-  if (!sheetId) return [{ ok: false, error: 'No sheet connected' }];
+  if (!sheetId) throw new Error('No sheet connected');
   const tok = await getGoogleAccessToken(env, userId);
-  if (!tok.ok) return [{ ok: false, error: tok.error }];
+  if (!tok.ok) throw new Error(tok.error);
   const api = async (path, method, body) => {
     const r = await fetch(SHEETS_API + sheetId + path, {
       method: method || 'GET',
@@ -285,48 +280,33 @@ export async function writeStripeTabs(env, userId, dates) {
     return d;
   };
   const meta = await api('?fields=' + encodeURIComponent('sheets(properties(sheetId,title))'));
-  const tabs = (meta.sheets || []).map(s => s.properties);
-
-  const out = [];
-  for (const quarter of quarters) {
-    try {
-      const [ps, ls, last] = await env.DB.batch([
-        env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(quarter.start, quarter.end),
-        env.DB.prepare('SELECT l.* FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(quarter.start, quarter.end),
-        env.DB.prepare('SELECT MAX(synced_at) s, SUM(lines_synced = 0) waiting FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2').bind(quarter.start, quarter.end),
-      ]);
-      const payouts = ps.results || [];
-      const linesByPayout = new Map();
-      for (const l of ls.results || []) {
-        if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []);
-        linesByPayout.get(l.payout_id).push(l);
-      }
-      const info = (last.results || [])[0] || {};
-      const values = stripeTabValues(quarter, payouts, linesByPayout, info.s, info.waiting);
-
-      const title = '💳 Stripe ' + quarter.label;
-      let tab = tabs.find(t => t.title === title);
-      if (!tab) {
-        const add = await api(':batchUpdate', 'POST', { requests: [{ addSheet: { properties: { title, gridProperties: { rowCount: 400, columnCount: NOTE_COL + 1, frozenRowCount: 3 } } } }] });
-        tab = add.replies[0].addSheet.properties;
-        tabs.push(tab);
-      }
-      await api(':batchUpdate', 'POST', { requests: [
-        { updateCells: { range: { sheetId: tab.sheetId }, fields: 'userEnteredValue' } },
-        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
-            cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
-        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 3, startColumnIndex: 2, endColumnIndex: 13 },
-            cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.00' } } }, fields: 'userEnteredFormat.numberFormat' } },
-        ...[[1, 2, 340], [2, 3, 170], [3, 4, 190], [NOTE_COL, NOTE_COL + 1, 420]].map(([a, b, px]) => (
-          { updateDimensionProperties: { range: { sheetId: tab.sheetId, dimension: 'COLUMNS', startIndex: a, endIndex: b }, properties: { pixelSize: px }, fields: 'pixelSize' } })),
-        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 2, endRowIndex: 3 },
-            cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
-      ] });
-      await api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values });
-      out.push({ ok: true, tab: title, payouts: payouts.length, waiting: info.waiting || 0 });
-    } catch (e) {
-      out.push({ ok: false, tab: quarter.label, error: e.message });
-    }
-  }
-  return out;
+  return { api, tabs: (meta.sheets || []).map(s => s.properties) };
 }
+
+/**
+ * Replace a tab's contents. opts: { cols, dateCol, money: [from, to), widths: [[col, px]], header row index 2 }
+ */
+export async function writeTab(sheets, title, values, opts) {
+  const cols = opts.cols;
+  let tab = sheets.tabs.find(t => t.title === title);
+  if (!tab) {
+    const add = await sheets.api(':batchUpdate', 'POST', { requests: [{ addSheet: { properties: { title, gridProperties: { rowCount: Math.max(400, values.length + 50), columnCount: cols, frozenRowCount: 3 } } } }] });
+    tab = add.replies[0].addSheet.properties;
+    sheets.tabs.push(tab);
+  }
+  const id = tab.sheetId;
+  await sheets.api(':batchUpdate', 'POST', { requests: [
+    { updateCells: { range: { sheetId: id }, fields: 'userEnteredValue' } },
+    { repeatCell: { range: { sheetId: id, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
+        cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
+    ...(opts.money || []).map(([a, b]) => ({ repeatCell: { range: { sheetId: id, startRowIndex: 3, startColumnIndex: a, endColumnIndex: b },
+        cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.00' } } }, fields: 'userEnteredFormat.numberFormat' } })),
+    ...(opts.widths || []).map(([a, px]) => ({ updateDimensionProperties: { range: { sheetId: id, dimension: 'COLUMNS', startIndex: a, endIndex: a + 1 }, properties: { pixelSize: px }, fields: 'pixelSize' } })),
+    { repeatCell: { range: { sheetId: id, startRowIndex: 2, endRowIndex: 3 },
+        cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
+  ] });
+  await sheets.api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values });
+  return { ok: true, tab: title };
+}
+
+export const STRIPE_TAB_OPTS = { cols: NOTE_COL + 1, money: [[2, 13]], widths: [[1, 340], [2, 170], [3, 190], [NOTE_COL, 420]] };

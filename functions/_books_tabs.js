@@ -1,0 +1,49 @@
+// ════════════════════════════════════════════════════════════════════
+// Writes the generated tabs for each quarter asked for:
+//   💳 Stripe Q…   payouts in the Bank-tab layout (phase 1)
+//   🧾 Sales Q…    job records in the Sales Invoices layout (phase 2)
+// One data load, one Google token and one metadata read per run.
+// ════════════════════════════════════════════════════════════════════
+
+import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
+import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues } from './_jobs.js';
+
+const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
+
+export async function writeBooksTabs(env, userId, dates) {
+  const quarters = [];
+  for (const d of (dates && dates.length ? dates : [undefined])) {
+    const q = quarterOf(d || localDate(new Date().toISOString()));
+    if (!quarters.some(x => x.label === q.label)) quarters.push(q);
+  }
+  const from = quarters.map(q => q.start).sort()[0];
+  const to = quarters.map(q => q.end).sort().slice(-1)[0];
+  const data = await loadBooksData(env, from, to);
+  const { jobs, hstByLine } = buildJobs(data);
+
+  let sheets;
+  try { sheets = await openSheets(env, userId); }
+  catch (e) { return [{ ok: false, error: e.message }]; }
+
+  const linesByPayout = new Map();
+  for (const l of data.lines) {
+    if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []);
+    linesByPayout.get(l.payout_id).push(l);
+  }
+  const syncedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const out = [];
+  for (const q of quarters) {
+    try {
+      const payouts = data.payouts.filter(p => p.arrival_date >= q.start && p.arrival_date <= q.end);
+      const waiting = payouts.filter(p => !p.lines_synced).length;
+      await writeTab(sheets, '💳 Stripe ' + q.label,
+        stripeTabValues(q, payouts, linesByPayout, syncedAt, waiting, hstByLine), STRIPE_TAB_OPTS);
+      const qJobs = jobsForQuarter(jobs, q);
+      await writeTab(sheets, '🧾 Sales ' + q.label, salesTabValues(q, qJobs, data.websiteOk), SALES_TAB_OPTS);
+      out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length });
+    } catch (e) {
+      out.push({ ok: false, quarter: q.label, error: e.message });
+    }
+  }
+  return out;
+}

@@ -1,0 +1,229 @@
+// ════════════════════════════════════════════════════════════════════
+// JOB RECORDS (Phase 2)
+//
+// One record per sale, built fresh on every run from three sources:
+//   web_orders   the order as the website emailed it: customer, tires,
+//                total, HST, TDG sales order and TDG cost (tradebooks DB)
+//   WEBSITE_DB   the website's own invoice database (pctires-invoices):
+//                invoice numbers from 5000, tax, and every payment taken at
+//                the counter: cash, e-transfer, debit and card at the reader
+//   stripe_lines every card payment with its exact fee and payout
+//
+// Nothing here is typed by hand, so nothing here is stored: the record is a
+// view. Corrections are made at the source (the website or Stripe).
+//
+// The HST on each Stripe payment comes from its sale (13% HST, or 5% GST on a
+// status-card sale). Only a payment with no sale behind it is split at 13/113,
+// and it is flagged.
+// ════════════════════════════════════════════════════════════════════
+
+import { localDate, shortDate } from './_stripe.js';
+
+const c = n => Math.round(Number(n || 0) * 100);           // dollars → cents
+const d = n => Math.round(n) / 100;                          // cents → dollars
+const PCT_RE = /PCT-[A-Z0-9]{5,}/;
+
+/** Load everything a set of quarters needs. `from`/`to` are YYYY-MM-DD. */
+export async function loadBooksData(env, from, to) {
+  // Look back far enough to catch deposits taken before the window
+  const back = new Date(Date.parse(from + 'T12:00:00Z') - 120 * 864e5).toISOString().slice(0, 10);
+  const [ps, ls, wo] = await env.DB.batch([
+    env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
+    env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
+    env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
+  ]);
+  let invoices = [], payments = [], websiteOk = false;
+  if (env.WEBSITE_DB) {
+    try {
+      const [iv, pm] = await env.WEBSITE_DB.batch([
+        env.WEBSITE_DB.prepare('SELECT seq, ref, kind, created_at, order_number, customer, description, pre_tax, tax, total, status FROM invoices WHERE created_at >= ?1').bind(back),
+        env.WEBSITE_DB.prepare('SELECT id, invoice_seq, at, method, amount, stripe_pi, note FROM payments WHERE at >= ?1').bind(back),
+      ]);
+      invoices = iv.results || []; payments = pm.results || []; websiteOk = true;
+    } catch (e) { console.warn('WEBSITE_DB read failed', e.message); }
+  }
+  return {
+    payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
+    invoices, payments, websiteOk,
+  };
+}
+
+function addDays(ymd, n) { return new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+
+/**
+ * Build job records. Returns { jobs, hstByLine } where hstByLine maps a
+ * stripe_lines id to { hst (cents), basis: 'sale' | 'assumed' }.
+ */
+export function buildJobs(data) {
+  const jobs = new Map();
+  const job = (key, seed) => {
+    if (!jobs.has(key)) jobs.set(key, Object.assign({ key, payments: [], notes: [] }, seed));
+    return jobs.get(key);
+  };
+
+  // 1. Orders from the website emails
+  for (const o of data.webOrders) {
+    job(o.order_no, {}).order = o;
+  }
+  // 2. Website invoices: an order's invoice joins its order; walk-ins and pay links are their own sale
+  const invBySeq = new Map();
+  for (const i of data.invoices) {
+    const key = i.order_number && PCT_RE.test(i.order_number) ? i.order_number : '#' + i.seq;
+    invBySeq.set(i.seq, key);
+    job(key, {}).invoice = i;
+  }
+  // 3. Website payments. Card payments are matched to Stripe below by payment intent.
+  const keyByPi = new Map();
+  const sitePayByPi = new Map();
+  for (const p of data.payments) {
+    const key = invBySeq.get(p.invoice_seq);
+    if (!key) continue;
+    if (p.stripe_pi) { keyByPi.set(p.stripe_pi, key); sitePayByPi.set(p.stripe_pi, p); continue; }
+    job(key).payments.push({ date: localDate(p.at), bankDate: localDate(p.at), method: niceMethod(p.method), amount: c(p.amount), fee: 0, source: 'website', note: p.note || '' });
+  }
+  // 4. Stripe payments
+  const usedPi = new Set();
+  for (const l of data.lines) {
+    if (!/^(charge|refund|partial_capture_reversal)$/.test(l.category)) continue;
+    const desc = String(l.description || '');
+    let key = (l.payment_intent && keyByPi.get(l.payment_intent)) || (PCT_RE.exec(desc) || [])[0] || null;
+    if (!key) {
+      // No sale record: a walk-in before the website numbered invoices, an old pay link, or a test
+      const ref = desc.replace(/^PC Tires\s+(order\s+)?/i, '').trim() || 'Stripe charge';
+      key = 'stripe:' + (l.payment_intent || l.source_id || l.id);
+      job(key, { stripeOnly: true, label: ref.replace(/^walk-?in/i, 'Walk-in'), test: /\btest\b/i.test(desc) });
+    }
+    if (l.payment_intent) usedPi.add(l.payment_intent);
+    job(key).payments.push({
+      date: localDate(l.created), bankDate: l.payout_date, method: methodForStripe(l, sitePayByPi.get(l.payment_intent)),
+      amount: l.gross, fee: l.fee, source: 'stripe', lineId: l.id, payoutStatus: l.payout_status, desc,
+    });
+  }
+  // 5. Card payments the website recorded that Stripe has not paid out yet
+  for (const [pi, p] of sitePayByPi) {
+    if (usedPi.has(pi)) continue;
+    const key = keyByPi.get(pi);
+    job(key).payments.push({ date: localDate(p.at), bankDate: null, method: niceMethod(p.method), amount: c(p.amount), fee: null, source: 'website-card', note: 'Not paid out by Stripe yet' });
+  }
+
+  // 6. Finish each job: totals, tax, balance, status, HST per Stripe payment
+  const hstByLine = new Map();
+  for (const j of jobs.values()) {
+    const o = j.order, i = j.invoice;
+    j.payments.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const paid = j.payments.reduce((s, p) => s + (p.amount || 0), 0);
+    j.pct = o ? o.order_no : (i && i.order_number) || (PCT_RE.test(j.key) ? j.key : '');
+    j.invoiceNo = i ? String(i.seq) : '';
+    j.name = (o && o.customer) || (i && i.customer) || j.label || (j.pct ? '(order email not loaded)' : '');
+    j.date = (o && o.order_date) || (i && localDate(i.created_at)) || (j.payments[0] && j.payments[0].date) || '';
+    // Total and tax: the invoice is the legal record; the order email next; else what was paid
+    if (i && i.total != null) { j.total = c(i.total); j.hst = i.tax != null ? c(i.tax) : null; }
+    else if (o && o.total != null) { j.total = c(o.total); j.hst = o.hst != null ? c(o.hst) : null; }
+    else { j.total = paid; j.hst = null; }
+    j.taxBasis = j.hst != null ? 'sale' : 'assumed';
+    if (j.hst == null) j.hst = Math.round(j.total * 13 / 113);
+    j.subtotal = j.total - j.hst;
+    j.paid = paid;
+    j.balance = j.total - paid;
+    j.deposit = o && o.deposit > 0 ? c(o.deposit) : 0;
+    j.stripeFee = j.payments.reduce((s, p) => s + (p.fee || 0), 0);
+    j.tires = o ? o.tires || 0 : 0;
+    j.tdgSo = o ? o.tdg_so || '' : '';
+    j.tdgTotal = o && o.tdg_total != null ? c(o.tdg_total) : null;
+    j.tdgHst = o && o.tdg_hst != null ? c(o.tdg_hst) : (j.tdgTotal != null ? Math.round(j.tdgTotal * 13 / 113) : null);
+    j.profit = j.subtotal - (j.tdgTotal != null ? j.tdgTotal - j.tdgHst : 0) - j.stripeFee;
+    const last = j.payments.filter(p => p.amount > 0).slice(-1)[0];
+    j.missingOrder = !!(j.pct && !o);
+    const depositOnly = !o && !i && j.payments.length && j.payments.every(p => /-DEP\b/.test(p.desc || ''));
+    if (depositOnly) { j.deposit = paid; }
+    if (j.test) j.status = 'Test charge, not a sale';
+    else if (depositOnly) j.status = `Deposit $${d(paid).toFixed(2)} received; order total unknown`;
+    else if (j.total > 0 && j.balance <= 0) j.status = 'PAID ' + longDate(last ? last.date : j.date) + (j.balance < 0 ? ` (overpaid $${d(-j.balance).toFixed(2)})` : '');
+    else if (paid > 0) j.status = `Balance owing $${d(j.balance).toFixed(2)}`;
+    else j.status = 'Not paid';
+    j.methods = [...new Set(j.payments.map(p => p.method))].join(', ');
+
+    // HST share of each payment, in proportion to the sale; the final payment
+    // of a fully paid sale takes the remainder so the sale's HST adds up exactly.
+    let allocated = 0;
+    j.payments.forEach((p, idx) => {
+      let h;
+      const isLast = idx === j.payments.length - 1 && j.balance === 0;
+      if (isLast) h = j.hst - allocated;
+      else h = j.total ? Math.round(p.amount * j.hst / j.total) : 0;
+      allocated += h;
+      p.hst = h;
+      if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null });
+    });
+  }
+  return { jobs: [...jobs.values()], hstByLine };
+}
+
+function niceMethod(m) {
+  m = String(m || '');
+  if (/e-?transfer/i.test(m)) return 'E-transfer';
+  if (/cash/i.test(m)) return 'Cash';
+  if (/debit|interac/i.test(m)) return 'Debit';
+  if (/affirm/i.test(m)) return 'Affirm';
+  if (/visa|mastercard|amex/i.test(m)) return 'Card (reader)';
+  if (/pay link/i.test(m)) return 'Stripe pay link';
+  return 'Stripe';
+}
+function methodForStripe(l, sitePay) {
+  if (sitePay) return niceMethod(sitePay.method);
+  if (/walk-?in|balance/i.test(l.description || '')) return 'Stripe (reader)';
+  return 'Stripe';
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec'];
+export function longDate(ymd) {
+  if (!ymd) return '';
+  const [y, m, dd] = ymd.split('-');
+  return `${MONTHS[+m - 1]} ${+dd}, ${y}`;
+}
+
+// ── Sales Invoices tab, in Andrea's layout ─────────────────────────
+
+export const SALES_HEADER = ['Date', 'Name', 'TDG Invoice', 'TDG Sales Order', 'PC Tires Invoice Number', 'Total', 'HST on sales',
+  'Subtotal on Sale', 'Category', 'Deposit', 'Remaining Balance', 'Payment Details', 'Payment Status', '', 'Number of Tires',
+  'TDG Price', 'HST paid to TDG', 'subtotal on tires', 'Total Stripe Fee', 'Profit'];
+const SALES_NOTE_COL = 22;   // column W
+
+/** Jobs that belong in a quarter: sold in it, or money for them reached the bank in it. */
+export function jobsForQuarter(jobs, q) {
+  const inQ = x => x && x >= q.start && x <= q.end;
+  return jobs.filter(j => inQ(j.date) || j.payments.some(p => inQ(p.bankDate)))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.pct || a.invoiceNo).localeCompare(String(b.pct || b.invoiceNo)));
+}
+
+export function salesTabValues(q, jobs, websiteOk) {
+  const values = [];
+  const row = (cells, note) => { const r = cells.slice(); while (r.length < SALES_NOTE_COL) r.push(''); r.push(note || ''); values.push(r); };
+  row(['Sales Invoices', q.label], '');
+  row(['Accounts Receivable', '', '', '', '', '', 'REVENUE'], '');
+  row(SALES_HEADER, 'Check');
+  row(['', `Built by AI Bookkeeper from the website, its order emails and Stripe. TDG invoice numbers arrive in phase 3.${websiteOk ? '' : ' The website invoice database could not be read on this run.'}`], '');
+  let tot = 0, hst = 0, bal = 0, fee = 0;
+  for (const j of jobs) {
+    const notes = [];
+    if (j.taxBasis === 'assumed' && !j.test) notes.push('No sale record found: HST taken as 13/113 of what was paid.');
+    if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
+    if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
+    if (j.missingOrder) notes.push('Order email not loaded yet: TDG order and tire count missing.');
+    if (j.test) notes.push('Test charge. Confirm it can be left out.');
+    const ref = [j.pct, j.invoiceNo ? '#' + j.invoiceNo : ''].filter(Boolean).join(' ') || (j.label || '');
+    row([
+      j.date, j.name || j.label || '', '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
+      d(j.total), d(j.hst), d(j.subtotal), 'Tires',
+      j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} Stripe` : 'No',
+      j.deposit ? d(Math.max(0, j.total - j.deposit)) : 0, j.methods || '', j.status, '',
+      j.tires || '', j.tdgTotal != null ? d(j.tdgTotal) : '', j.tdgHst != null ? d(j.tdgHst) : '',
+      j.tdgTotal != null ? d(j.tdgTotal - j.tdgHst) : '', j.stripeFee ? d(j.stripeFee) : '', d(j.profit),
+    ], notes.join(' '));
+    if (!j.test) { tot += j.total; hst += j.hst; bal += Math.max(0, j.balance); fee += j.stripeFee; }
+  }
+  row([], '');
+  const t = new Array(20).fill('');
+  t[1] = `Quarter totals (${jobs.length} sales)`; t[5] = d(tot); t[6] = d(hst); t[7] = d(tot - hst); t[12] = `Owing $${d(bal).toFixed(2)}`; t[18] = d(fee);
+  row(t, '');
+  return values;
+}

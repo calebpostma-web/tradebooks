@@ -34,3 +34,7 @@ crons = ["30 11,23 * * *"]
 [[send_email]]
 name = "ALERT"
 destination_address = "postmacontracting@gmail.com"
+
+# Logs in the dashboard (Workers Free includes a daily allowance)
+[observability]
+enabled = true

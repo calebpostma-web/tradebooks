@@ -20,6 +20,7 @@ import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
 import { syncStripe, localDate } from '../../../functions/_stripe.js';
 import { isTdgDocEmail, parseTdgEmail, saveTdgDoc } from '../../../functions/_tdg.js';
+import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../functions/_etransfer.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
 
@@ -80,6 +81,21 @@ export default {
       const saved = await saveTdgDoc(env, doc, localDate(sent.toISOString()), /^fwd?:/i.test(subject) ? 'forward' : 'email');
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', orderNo: doc.so, status: saved ? 'booked' : 'error',
         detail: `${doc.kind === 'credit' ? 'Credit memo' : 'Invoice'} ${doc.number} $${doc.amount.toFixed(2)}`, payload: doc });
+      return;
+    }
+
+    // ── Interac e-Transfer notice from BMO? (phase 4a) ──
+    if (isEtransferEmail(subject, headerFrom)) {
+      const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
+      const body = parsedMail.text || htmlToText(parsedMail.html || '');
+      const et = parseEtransferEmail({ subject, text: body, fallbackDate: localDate(sent.toISOString()) });
+      if (!et.ok) {
+        await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'etransfer', status: 'info', detail: 'e-Transfer notice not booked: ' + et.error });
+        return;
+      }
+      const saved = await saveEtransfer(env, et, /^fwd?:/i.test(subject) ? 'forward' : 'email');
+      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'etransfer', status: saved ? 'booked' : 'error',
+        detail: `${et.direction === 'in' ? 'In' : 'Out'} $${et.amount.toFixed(2)} ${et.direction === 'in' ? 'from' : 'to'} ${et.name}${et.done ? '' : ' (notice only)'}`, payload: et });
       return;
     }
 
@@ -203,4 +219,14 @@ async function sendAlert(env, { subject, text }) {
     b64,
   ].join('\r\n');
   await env.ALERT.send(new EmailMessage(from, to, raw));
+}
+
+/** Interac's notices are HTML-only; keep line breaks so "Label:\nvalue" fields survive. */
+function htmlToText(html) {
+  return String(html)
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|td|h\d|li|table)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&zwnj;|&#8204;|\u200c/g, '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&#36;/g, '$')
+    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n');
 }

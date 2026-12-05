@@ -19,6 +19,7 @@
 
 import { localDate, shortDate } from './_stripe.js';
 import { matchTdg } from './_tdg.js';
+import { matchEtransfers } from './_etransfer.js';
 
 const c = n => Math.round(Number(n || 0) * 100);           // dollars → cents
 const d = n => Math.round(n) / 100;                          // cents → dollars
@@ -38,6 +39,11 @@ export async function loadBooksData(env, from, to) {
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
   ]), { results: [] }]);   // tdg_docs table not migrated yet
+  let etransfers = [];
+  try {
+    const r = await env.DB.prepare('SELECT * FROM etransfers WHERE et_date >= ?1').bind(back).all();
+    etransfers = r.results || [];
+  } catch (e) { /* etransfers table not migrated yet */ }
   let invoices = [], payments = [], websiteOk = false;
   if (env.WEBSITE_DB) {
     try {
@@ -50,7 +56,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], invoices, payments, websiteOk,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk,
   };
 }
 
@@ -115,7 +121,25 @@ export function buildJobs(data) {
 
   // 6. Finish each job: totals, tax, balance, status, HST per Stripe payment
   const hstByLine = new Map();
-  for (const j of jobs.values()) {
+  for (const j of jobs.values()) finishJob(j, hstByLine);
+  const all = [...jobs.values()];
+  // 7. Customer e-transfers from the BMO notices (phase 4a); re-finish the sales they paid
+  const et = matchEtransfers(all, data.etransfers || []);
+  for (const j of et.touched) finishJob(j, hstByLine);
+  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()));
+  for (const j of all) {
+    if (j.tdgActual != null) {
+      j.tdgExpected = j.tdgTotal;
+      j.tdgTotal = j.tdgActual;
+      j.tdgHst = Math.round(j.tdgTotal * 13 / 113);
+      j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
+    }
+  }
+  return { jobs: all, hstByLine, tdg, etransfers: et.rows };
+}
+
+function finishJob(j, hstByLine) {
+  {
     const o = j.order, i = j.invoice;
     j.payments.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const paid = j.payments.reduce((s, p) => s + (p.amount || 0), 0);
@@ -164,17 +188,6 @@ export function buildJobs(data) {
       if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null });
     });
   }
-  const all = [...jobs.values()];
-  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()));
-  for (const j of all) {
-    if (j.tdgActual != null) {
-      j.tdgExpected = j.tdgTotal;
-      j.tdgTotal = j.tdgActual;
-      j.tdgHst = Math.round(j.tdgTotal * 13 / 113);
-      j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
-    }
-  }
-  return { jobs: all, hstByLine, tdg };
 }
 
 function niceMethod(m) {

@@ -1,0 +1,207 @@
+// ════════════════════════════════════════════════════════════════════
+// INTERAC e-TRANSFERS (Phase 4a)
+//
+// BMO doesn't email statements, but every Interac e-Transfer on the
+// postmacontracting BMO account sends a notice to that inbox:
+//   notify@payments.interac.ca  "Interac e-Transfer: You've received $2,337.10 from JOSEPH M VANNELLI and it has been automatically deposited."
+//   catch@payments.interac.ca   "Interac e-Transfer: Prema South-Central Ontario Inc. has accepted your transfer of $160.73"
+//   notify@payments.interac.ca  "Interac e-Transfer: DESHAWN BAILEY sent you $180.00. Claim your deposit!"  (lands once claimed)
+//   catch@payments.interac.ca   "Interac e-Transfer: Your $1,395.87 transfer to ANDREA POSTMA has been successfully deposited."
+// Body has Date, Reference Number and the sender's Message (for Prema we put
+// their invoice number there, e.g. AC044055).
+//
+// Only completed transfers count as money. Other notices (sent, waiting,
+// cancelled, expired, requests) are stored with done = 0 for the record.
+// ════════════════════════════════════════════════════════════════════
+
+export const ETRANSFER_SENDER = /payments\.interac\.ca/i;
+
+export function isEtransferEmail(subject, from) {
+  return /Interac e-Transfer\s*:/i.test(subject || '') || ETRANSFER_SENDER.test(from || '');
+}
+
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const money = s => parseFloat(String(s).replace(/[$,\s]/g, ''));
+const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+
+/**
+ * { ok, direction: 'in'|'out', done, name, amount, date, ref, memo, reply, error }
+ * `fallbackDate` (YYYY-MM-DD) is used when the body has no Date line.
+ */
+export function parseEtransferEmail({ subject = '', text = '', fallbackDate = '' }) {
+  const s = clean(subject).replace(/^(fwd?|fw):\s*/i, '');
+  const t = String(text).replace(/\r/g, '');
+  const flat = clean(t);
+  let m, direction = null, done = false, claim = false, name = '', amount = NaN;
+
+  if ((m = /You'?ve received \$([\d,]+\.\d{2}) from (.+?) and it has been (?:automatically )?deposited/i.exec(s))) {
+    direction = 'in'; done = true; amount = money(m[1]); name = m[2];
+  } else if ((m = /^Interac e-Transfer:\s*(.+?) has accepted your (?:transfer|e-Transfer) of \$([\d,]+\.\d{2})/i.exec(s))) {
+    direction = 'out'; done = true; name = m[1]; amount = money(m[2]);
+  } else if ((m = /Your \$([\d,]+\.\d{2}) (?:transfer|e-Transfer) to (.+?) has been (?:successfully )?deposited/i.exec(s))) {
+    direction = 'out'; done = true; amount = money(m[1]); name = m[2];
+  } else if ((m = /^Interac e-Transfer:\s*(.+?) sent you \$([\d,]+\.\d{2})/i.exec(s)) || (m = /^Interac e-Transfer:\s*(.+?) sent you money/i.exec(s))) {
+    // "Claim your deposit!": not auto-deposited; it lands once claimed. Counted, flagged for a check.
+    direction = 'in'; done = true; claim = true; name = m[1]; amount = m[2] ? money(m[2]) : NaN;
+  } else if ((m = /transfer of \$([\d,]+\.\d{2}) to (.+?) (?:was|has been) (cancelled|declined|expired|sent)/i.exec(s))) {
+    direction = 'out'; done = false; amount = money(m[1]); name = m[2];
+  } else {
+    return { ok: false, error: 'Not a deposit or accepted-transfer notice' };
+  }
+  if (!(amount > 0)) {
+    const a = /Amount:\s*\$([\d,]+\.\d{2})/i.exec(flat) || /amount of \$([\d,]+\.\d{2})/i.exec(flat);
+    if (a) amount = money(a[1]);
+  }
+  if (!(amount > 0)) return { ok: false, error: 'No amount' };
+
+  // Body fields, after "Transfer Details" where present
+  const details = /Transfer Details([\s\S]*)/i.exec(t);
+  const part = details ? details[1] : t;
+  const field = (label, src) => {
+    const r = new RegExp(label + ':\\s*\\n*\\s*([^\\n]+)', 'i').exec(src);
+    return r ? clean(r[1]) : '';
+  };
+  let date = fallbackDate;
+  const dm = /Date:\s*\n*\s*([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})/i.exec(part);
+  if (dm && MONTHS[dm[1].toLowerCase()]) date = `${dm[3]}-${String(MONTHS[dm[1].toLowerCase()]).padStart(2, '0')}-${dm[2].padStart(2, '0')}`;
+  const ref = field('Reference Number', part) || field('Reference Number', t);
+  // Our memo is the "Message:" inside Transfer Details; the recipient's reply ("Thanks much, Kathy") sits above it.
+  const memo = field('Message', part);
+  const reply = details ? field('Message', t.slice(0, details.index)) : '';
+  if (!date) return { ok: false, error: 'No date' };
+  return { ok: true, direction, done, claim, name: clean(name), amount, date, ref: ref || null, memo, reply };
+}
+
+/** Stable key: Interac reference number, else date|direction|amount|name. */
+export function etransferKey(e) {
+  return e.ref ? 'ref:' + e.ref : `x:${e.date}|${e.direction}|${e.amount.toFixed(2)}|${e.name.toUpperCase()}`;
+}
+
+export async function saveEtransfer(env, e, source = 'email') {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO etransfers (id, et_date, direction, done, needs_claim, name, amount, ref, memo, reply, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET done = MAX(etransfers.done, excluded.done), memo = COALESCE(NULLIF(excluded.memo,''), etransfers.memo)`
+    ).bind(etransferKey(e), e.date, e.direction, e.done ? 1 : 0, e.claim ? 1 : 0, e.name, e.amount, e.ref, e.memo || '', e.reply || '', source).run();
+    return true;
+  } catch (err) { console.warn('saveEtransfer failed', e.ref, err.message); return false; }
+}
+
+// ── Matching ─────────────────────────────────────────────────────────
+
+const normName = s => clean(s).toUpperCase().replace(/[^A-Z ]/g, ' ').split(' ').filter(w => w.length > 1);
+const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+const cents = n => Math.round(Number(n || 0) * 100);
+
+/** Name score 0–3: last name match is worth 2, first name 1 (Matt ~ Matthew, Jeff ~ Jeffery). A one-word name counts as both. */
+function nameScore(a, b) {
+  const x = normName(a), y = normName(b);
+  if (!x.length || !y.length) return 0;
+  let sc = 0;
+  if (x[x.length - 1] === y[y.length - 1] || x.includes(y[y.length - 1]) || y.includes(x[x.length - 1])) sc += 2;
+  const f1 = x[0], f2 = y[0];
+  if (f1 === f2 || (Math.min(f1.length, f2.length) >= 3 && (f1.startsWith(f2) || f2.startsWith(f1)))) sc += 1;
+  return sc;
+}
+
+/**
+ * Classify e-transfers and attach incoming customer payments to jobs.
+ * Mutates jobs (adds payments with source 'etransfer'), returns { rows, touched }.
+ * Rules, in order, for a completed incoming transfer (order date −3 to +60 days):
+ *   1. Memo carries a PCT number or #5xxx invoice number → that job.
+ *   2. Pays a job's whole open balance (exact, or rounded up by ≤ $5) and the
+ *      last name matches.
+ *   3. After every transfer has had a go at rule 2: first and last name match
+ *      exactly one job with a larger open balance → part payment.
+ * A website payment marked e-transfer with the same amount within 5 days is
+ * the same money: it's linked, not added twice.
+ * Outgoing: name contains PREMA → supplier payment (memo = Prema invoice),
+ * ANDREA POSTMA → owner/pay, anything else → for Andrea to label.
+ */
+export function matchEtransfers(jobs, etransfers) {
+  const rows = [];
+  const byPct = new Map(jobs.map(j => [String(j.pct || '').toUpperCase(), j]));
+  const bySeq = new Map();
+  for (const j of jobs) if (j.invoiceNo) bySeq.set(String(j.invoiceNo), j);
+  const touched = new Set();
+  // Job money is in cents (see _jobs.js); e-transfer amounts are dollars.
+  const open = () => jobs.filter(j => !j.test && j.total > 0 && j.balance > 0);
+
+  const sorted = [...etransfers].sort((a, b) => String(a.et_date).localeCompare(String(b.et_date)));
+  const inWindow = (j, e) => { const d = daysBetween(j.date, e.et_date); return d >= -3 && d <= 60; };
+  // Pays the balance: equal, or rounded up by up to $5 (customers round: $1,200.00 for $1,199.94)
+  const pays = (j, e) => cents(e.amount) >= j.balance && cents(e.amount) - j.balance <= 500;
+  const attach = (row, job, e, how) => {
+    job.payments.push({ date: e.et_date, bankDate: e.et_date, method: 'E-transfer', amount: cents(e.amount), fee: 0, source: 'etransfer', etRef: e.ref, note: e.memo || '' });
+    job.balance -= cents(e.amount);
+    touched.add(job);
+    row.kind = 'sale'; row.job = job; row.note = `${job.pct || job.key} ${job.name || ''} (${how})`.trim();
+    if (e.needs_claim) row.note += '. Had to be claimed: check it reached the bank';
+  };
+
+  // Pass 1: classify; link website-recorded e-transfers; memo and full-balance matches
+  const later = [];
+  for (const e of sorted) {
+    const row = { e, kind: '', job: null, note: '' };
+    rows.push(row);
+    if (!e.done) { row.kind = 'notice'; row.note = 'Not completed (notice only)'; continue; }
+    if (e.direction === 'out') {
+      if (/PREMA/i.test(e.name)) { row.kind = 'prema'; row.note = e.memo ? 'Prema invoice ' + e.memo : 'Prema payment'; }
+      else if (/ANDREA\s+POSTMA|CALEB\s+POSTMA/i.test(e.name)) { row.kind = 'owner'; row.note = 'To ' + e.name; }
+      else { row.kind = 'other-out'; row.note = 'Label this one'; }
+      continue;
+    }
+    // 0. The website already recorded this e-transfer against a sale: link it, don't add it twice.
+    const site = jobs.map(j => ({ j, p: j.payments.find(p => p.source === 'website' && /e-?transfer/i.test(p.method) && !p.etRef
+      && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
+      .filter(x => x.p).sort((a, b) => nameScore(b.j.name, e.name) - nameScore(a.j.name, e.name))[0];
+    if (site) {
+      site.p.etRef = e.ref || 'linked'; site.p.bankDate = e.et_date;
+      row.kind = 'sale'; row.job = site.j; row.note = `${site.j.pct || site.j.key} ${site.j.name || ''} (recorded on the website)`.trim();
+      continue;
+    }
+    // 1. Memo names the sale
+    const pm = /PCT-[A-Z0-9]{4,}/i.exec(e.memo || '');
+    const im = /#?\b(5\d{3})\b/.exec(e.memo || '');
+    const byMemo = (pm && byPct.get(pm[0].toUpperCase())) || (im && bySeq.get(im[1]));
+    if (byMemo) { attach(row, byMemo, e, 'memo'); continue; }
+    // 2. Pays a sale's whole balance, name matches (last name at least)
+    const full = open().filter(j => inWindow(j, e) && pays(j, e)).map(j => ({ j, sc: nameScore(j.name, e.name) }))
+      .filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
+    if (full) { attach(row, full.j, e, 'name + amount'); continue; }
+    later.push(row);
+  }
+  // Pass 2: part payments. First and last name must match, one sale only, no more than the balance.
+  for (const row of later) {
+    const e = row.e;
+    const cands = open().filter(j => inWindow(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance);
+    if (cands.length === 1) { attach(row, cands[0], e, 'name, part payment'); continue; }
+    row.kind = 'unmatched-in';
+    row.note = (cands.length > 1 ? 'Could be ' + cands.map(j => j.pct || j.key).join(' or ') : 'Not matched to a sale')
+      + (e.needs_claim ? '. Had to be claimed: check it reached the bank' : '');
+  }
+  return { rows, touched };
+}
+
+export const ETRANSFER_HEADER = ['Date', 'Name', 'Money in', 'Money out', 'What it is', 'Sale / invoice', 'Reference', 'Message', 'Notes'];
+
+export function etransferTabValues(q, rows, syncedAt) {
+  const inQ = d => d >= q.start && d <= q.end;
+  const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', notice: 'Notice only' };
+  const out = [
+    [`Interac e-Transfers ${q.label}`, '', '', '', '', '', '', '', `Built by AI Bookkeeper from the BMO e-Transfer emails. Updated ${syncedAt}.`],
+    ETRANSFER_HEADER,
+  ];
+  let tin = 0, tout = 0;
+  for (const r of rows.filter(r => inQ(r.e.et_date))) {
+    const e = r.e, done = r.kind !== 'notice';
+    if (done && e.direction === 'in') tin += e.amount;
+    if (done && e.direction === 'out') tout += e.amount;
+    out.push([e.et_date, e.name, e.direction === 'in' && done ? e.amount : '', e.direction === 'out' && done ? e.amount : '',
+      label[r.kind] || r.kind, r.job ? (r.job.pct || r.job.key) : (r.kind === 'prema' ? e.memo || '' : ''), e.ref || '', e.memo || '', r.note]);
+  }
+  out.push(['', 'Totals', Math.round(tin * 100) / 100, Math.round(tout * 100) / 100, '', '', '', '', '']);
+  return out;
+}
+
+export const ETRANSFER_TAB_OPTS = { cols: 9, money: [[2, 4]], widths: [[1, 240], [4, 180], [5, 130], [7, 160], [8, 300]] };

@@ -117,7 +117,40 @@ export async function runHealthCheck(env) {
     add('Order intake', false, 'Could not read the intake log: ' + e.message);
   }
 
+  // 5. Stripe read-only key (Phase 1: payouts into the Bank tab)
+  await checkStripe(env, add);
+
   return finish(env, checks);
+}
+
+// Uses STRIPE_READ_KEY (a restricted key with Read on Balance, Charges and
+// Refunds, PaymentIntents, Payouts). Never logs or returns the key itself.
+async function checkStripe(env, add) {
+  const key = env.STRIPE_READ_KEY;
+  const fix = 'In Stripe, Developers → API keys, make a restricted key with Read on Balance, Charges and Refunds, PaymentIntents and Payouts. Save it in Cloudflare as the secret STRIPE_READ_KEY on the aibookkeeper-order-intake Worker.';
+  if (!key) { add('Stripe connection', false, 'No Stripe key is saved, so payouts cannot be read.', fix); return; }
+  if (/^sk_/.test(key)) {
+    add('Stripe connection', false, 'The saved Stripe key is a full-access secret key. The bookkeeper only needs a read-only key.', 'Delete STRIPE_READ_KEY in Cloudflare and save a restricted (rk_) key instead. ' + fix);
+    return;
+  }
+  const get = (path) => fetch('https://api.stripe.com/v1/' + path, { headers: { Authorization: 'Bearer ' + key } })
+    .then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
+  try {
+    const [payouts, txns] = await Promise.all([get('payouts?limit=1'), get('balance_transactions?limit=1')]);
+    const bad = [payouts, txns].find(x => x.status !== 200);
+    if (bad) {
+      const msg = bad.body && bad.body.error ? bad.body.error.message : ('HTTP ' + bad.status);
+      add('Stripe connection', false, (bad.status === 401 ? 'Stripe rejected the key: ' : 'Stripe refused a read: ') + msg, fix);
+      return;
+    }
+    const p = payouts.body.data && payouts.body.data[0];
+    const detail = p
+      ? `Read-only key works. Latest payout $${(p.amount / 100).toFixed(2)} arriving ${new Date(p.arrival_date * 1000).toISOString().slice(0, 10)} (${p.status}).`
+      : 'Read-only key works. No payouts yet.';
+    add('Stripe connection', true, detail);
+  } catch (e) {
+    add('Stripe connection', false, 'Could not reach Stripe: ' + e.message);
+  }
 }
 
 async function finish(env, checks) {

@@ -98,9 +98,25 @@ export default {
     });
   },
 
-  // Health check so the Worker URL answers something sensible
-  async fetch() {
-    return new Response('aibookkeeper order intake — email only', { status: 200 });
+  // GET /health runs the pipeline check on demand (pass/fail only; details
+  // stay in D1). Throttled to one live run per 2 minutes; never emails.
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== '/health') {
+      return new Response('aibookkeeper order intake — email only', { status: 200 });
+    }
+    const brief = (at, checks) => Response.json({
+      ok: checks.every(c => c.ok), at,
+      checks: checks.map(c => ({ name: c.name, ok: c.ok })),
+    });
+    try {
+      const last = await env.DB.prepare(
+        "SELECT checked_at, detail FROM health_checks WHERE checked_at >= datetime('now','-2 minutes') ORDER BY id DESC LIMIT 1"
+      ).first();
+      if (last) return brief(last.checked_at + ' UTC (cached)', JSON.parse(last.detail || '[]'));
+    } catch (e) { /* fall through to a live run */ }
+    const result = await runHealthCheck(env);
+    return brief(result.at, result.checks);
   },
 
   // Twice-daily pipeline check (cron in wrangler.toml). Emails the shop inbox

@@ -114,7 +114,7 @@ export function buildJobs(data) {
     const paid = j.payments.reduce((s, p) => s + (p.amount || 0), 0);
     j.pct = o ? o.order_no : (i && i.order_number) || (PCT_RE.test(j.key) ? j.key : '');
     j.invoiceNo = i ? String(i.seq) : '';
-    j.name = (o && o.customer) || (i && i.customer) || j.label || (j.pct ? '(order email not loaded)' : '');
+    j.name = (o && o.customer) || (i && i.customer) || j.label || (i && i.kind === 'walkin' ? 'Walk-in' + (i.description ? ' — ' + i.description : '') : '') || (j.pct ? '(order email not loaded)' : '');
     j.date = (o && o.order_date) || (i && localDate(i.created_at)) || (j.payments[0] && j.payments[0].date) || '';
     // Total and tax: the invoice is the legal record; the order email next; else what was paid
     if (i && i.total != null) { j.total = c(i.total); j.hst = i.tax != null ? c(i.tax) : null; }
@@ -125,7 +125,8 @@ export function buildJobs(data) {
     j.subtotal = j.total - j.hst;
     j.paid = paid;
     j.balance = j.total - paid;
-    j.deposit = o && o.deposit > 0 ? c(o.deposit) : 0;
+    const depPaid = j.payments.filter(p => /-DEP\b/.test(p.desc || '')).reduce((t, p) => t + p.amount, 0);
+    j.deposit = o && o.deposit > 0 ? c(o.deposit) : depPaid;
     j.stripeFee = j.payments.reduce((s, p) => s + (p.fee || 0), 0);
     j.tires = o ? o.tires || 0 : 0;
     j.tdgSo = o ? o.tdg_so || '' : '';

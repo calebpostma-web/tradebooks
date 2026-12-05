@@ -8,7 +8,7 @@
 //                           layout: a parent "Stripe payout" row, then one
 //                           row per sale with HST on sales, Tires Sales and
 //                           Install, and the exact Stripe fee.
-// 3. writeStripeTab(env)    Writes a quarter's payouts to a tab in the books
+// 3. writeStripeTabs(env)   Writes each quarter's payouts to a tab in the books
 //                           sheet, columns A–M lined up with her Bank tab so
 //                           rows can be copied straight across.
 //
@@ -16,11 +16,15 @@
 // sale's own invoice (status-card sales are 5%).
 // ════════════════════════════════════════════════════════════════════
 
-import { getSpreadsheetMetadata, spreadsheetsBatchUpdate, batchUpdate } from './_sheets.js';
+import { getGoogleAccessToken, getUserSheetId } from './_google.js';
+
+const SHEETS_API = 'https://sheets.googleapis.com/v4/spreadsheets/';
 
 const STRIPE_API = 'https://api.stripe.com/v1/';
 const TZ = 'America/Toronto';
-const MAX_PAYOUTS_PER_RUN = 15;          // keeps one run well under subrequest limits
+// Workers Free allows 50 subrequests per run (fetches and D1 calls). A payout
+// costs 3–4, so a backlog is worked through a few payouts per run.
+const MAX_PAYOUTS_PER_RUN = 5;
 const LOOKBACK_DAYS = 400;               // payouts listed this far back each run
 
 // ── Stripe reads ────────────────────────────────────────────────────
@@ -54,37 +58,46 @@ export async function syncStripe(env) {
   const rows = await env.DB.prepare('SELECT id, status, lines_synced FROM stripe_payouts').all();
   for (const r of rows.results || []) known.set(r.id, r);
 
-  let fetched = 0, updated = 0, pending = 0;
+  let fetched = 0, pending = 0;
   // Oldest first, so a backlog fills in date order across runs
   payouts.sort((a, b) => a.arrival_date - b.arrival_date);
+  const upserts = payouts.filter(p => { const k = known.get(p.id); return !k || k.status !== p.status; }).map(p => env.DB.prepare(
+    `INSERT INTO stripe_payouts (id, arrival_date, amount, currency, status, automatic, created, lines_synced, synced_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, datetime('now'))
+     ON CONFLICT(id) DO UPDATE SET status = excluded.status, amount = excluded.amount, arrival_date = excluded.arrival_date, synced_at = datetime('now')`
+  ).bind(p.id, utcDate(p.arrival_date), p.amount, p.currency, p.status, p.automatic ? 1 : 0, isoTime(p.created)));
+  if (upserts.length) await env.DB.batch(upserts);
+
   for (const p of payouts) {
     const prev = known.get(p.id);
-    if (!prev || prev.status !== p.status) {
-      await env.DB.prepare(
-        `INSERT INTO stripe_payouts (id, arrival_date, amount, currency, status, automatic, created, lines_synced, synced_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, COALESCE((SELECT lines_synced FROM stripe_payouts WHERE id = ?1), 0), datetime('now'))
-         ON CONFLICT(id) DO UPDATE SET status = excluded.status, amount = excluded.amount, arrival_date = excluded.arrival_date, synced_at = datetime('now')`
-      ).bind(p.id, utcDate(p.arrival_date), p.amount, p.currency, p.status, p.automatic ? 1 : 0, isoTime(p.created)).run();
-      updated++;
-    }
-    const linesDone = prev && prev.lines_synced;
-    if (linesDone || !p.automatic || p.status === 'failed' || p.status === 'canceled') continue;
+    if ((prev && prev.lines_synced) || !p.automatic || p.status === 'failed' || p.status === 'canceled') continue;
     if (fetched >= MAX_PAYOUTS_PER_RUN) { pending++; continue; }
     await syncPayoutLines(env, p.id);
     fetched++;
   }
-  return { ok: true, payouts: payouts.length, updated, linesFetched: fetched, stillToFetch: pending };
+  return { ok: true, payouts: payouts.length, updated: upserts.length, linesFetched: fetched, stillToFetch: pending };
 }
 
+// Balance transactions name their source (ch_, re_, ...) without needing the
+// "balance transaction sources" permission. Charges and refunds are then read
+// by their time window with the Charges and Refunds permission and joined.
 async function syncPayoutLines(env, payoutId) {
-  const txns = await listAll(env,
-    'balance_transactions?payout=' + payoutId + '&expand%5B%5D=data.source&expand%5B%5D=data.source.payment_intent');
+  const txns = (await listAll(env, 'balance_transactions?payout=' + payoutId)).filter(t => t.type !== 'payout');
+  const src = new Map();
+  const pull = async (kind, ids) => {
+    if (!ids.length) return;
+    const times = txns.filter(t => ids.includes(t.source)).map(t => t.created);
+    const range = `created%5Bgte%5D=${Math.min(...times) - 3600}&created%5Blte%5D=${Math.max(...times) + 3600}`;
+    for (const o of await listAll(env, kind + '?' + range)) src.set(o.id, o);
+  };
+  await pull('charges', txns.filter(t => /^(ch|py)_/.test(t.source || '')).map(t => t.source));
+  await pull('refunds', txns.filter(t => /^(re|pyr)_/.test(t.source || '')).map(t => t.source));
+  // A refund's description lives on its charge
   const stmts = [];
   for (const t of txns) {
-    if (t.type === 'payout') continue;   // the payout's own transaction
-    const src = t.source && typeof t.source === 'object' ? t.source : {};
-    const pi = src.payment_intent && typeof src.payment_intent === 'object' ? src.payment_intent : null;
-    const md = Object.assign({}, src.metadata || {}, pi ? pi.metadata || {} : {});
+    const o = src.get(t.source) || {};
+    const charge = o.object === 'refund' ? (src.get(o.charge) || {}) : o;
+    const md = Object.assign({}, charge.metadata || {}, o.metadata || {});
     stmts.push(env.DB.prepare(
       `INSERT OR REPLACE INTO stripe_lines
         (id, payout_id, category, created, gross, fee, net, description, source_id, payment_intent, order_ref, invoice_no, customer)
@@ -92,12 +105,12 @@ async function syncPayoutLines(env, payoutId) {
     ).bind(
       t.id, payoutId, t.reporting_category || t.type, isoTime(t.created),
       t.amount, t.fee, t.net,
-      (src.description || (pi && pi.description) || t.description || '').slice(0, 300),
-      src.id || null, pi ? pi.id : (typeof src.payment_intent === 'string' ? src.payment_intent : null),
+      String(charge.description || o.description || t.description || '').slice(0, 300),
+      t.source || null, o.payment_intent || charge.payment_intent || null,
       md.orderNumber || md.order || null, md.invoice ? String(md.invoice) : null, md.customer || null,
     ));
   }
-  stmts.push(env.DB.prepare('UPDATE stripe_payouts SET lines_synced = 1, line_count = ? WHERE id = ?').bind(stmts.length, payoutId));
+  stmts.push(env.DB.prepare('UPDATE stripe_payouts SET lines_synced = 1, line_count = ? WHERE id = ?').bind(txns.length, payoutId));
   await env.DB.batch(stmts);
 }
 
@@ -211,16 +224,24 @@ export function quarterOf(ymd) {
 // ── Sheet output ────────────────────────────────────────────────────
 
 /** Build the tab's cell grid for one quarter from stored data. */
-export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt) {
+export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt, waiting) {
   const values = [];
   const row = (cells, note) => { const r = cells.slice(); while (r.length < NOTE_COL) r.push(''); r.push(note || ''); values.push(r); };
   row(['Stripe payouts for the Bank tab', quarter.label], '');
   row(['', '', '', '', 'REVENUE', '', '', '', '', '', 'EXPENSES'], '');
   row(BANK_HEADER, 'Check');
-  row(['', `Built by AI Bookkeeper from Stripe${syncedAt ? ', ' + syncedAt + ' UTC' : ''}. Columns A to M line up with the Bank tab. HST is 13/113 of each sale until invoices are linked.`], '');
+  row(['', `Built by AI Bookkeeper from Stripe${syncedAt ? ', ' + syncedAt + ' UTC' : ''}. Columns A to M line up with the Bank tab. HST is 13/113 of each sale until invoices are linked.`
+    + (waiting ? ` ${waiting} payout(s) still loading.` : '')], '');
 
   let totPayout = 0, totHst = 0, totRev = 0, totFee = 0, problems = 0;
   for (const p of payouts) {
+    if (p.lines_synced === 0) {
+      const cells = new Array(13).fill('');
+      cells[0] = p.arrival_date; cells[1] = 'Stripe payout'; cells[2] = p.amount / 100; cells[3] = 'Stripe';
+      row(cells, 'Transactions still loading from Stripe.');
+      totPayout += p.amount;
+      continue;
+    }
     const { rows, check } = bankRowsForPayout(p, linesByPayout.get(p.id) || []);
     rows.forEach((r, i) => row(r.cells, i === 0 ? (check.ok ? '' : check.detail) : r.note));
     if (!check.ok) problems++;
@@ -239,47 +260,71 @@ export function stripeTabValues(quarter, payouts, linesByPayout, syncedAt) {
   return values;
 }
 
-/** Write the quarter containing `ymd` (default today) to its own tab. */
-export async function writeStripeTab(env, userId, ymd) {
-  const quarter = quarterOf(ymd || localDate(new Date().toISOString()));
-  const ps = await env.DB.prepare(
-    'SELECT id, arrival_date, amount, status FROM stripe_payouts WHERE arrival_date BETWEEN ? AND ? AND status NOT IN (\'failed\',\'canceled\') ORDER BY arrival_date, id'
-  ).bind(quarter.start, quarter.end).all();
-  const payouts = ps.results || [];
-  const linesByPayout = new Map();
-  if (payouts.length) {
-    const ls = await env.DB.prepare(
-      `SELECT * FROM stripe_lines WHERE payout_id IN (SELECT id FROM stripe_payouts WHERE arrival_date BETWEEN ? AND ?)`
-    ).bind(quarter.start, quarter.end).all();
-    for (const l of ls.results || []) {
-      if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []);
-      linesByPayout.get(l.payout_id).push(l);
+/**
+ * Write one tab per quarter for the given dates (default: today). One Google
+ * token and one metadata read for all of them, to stay inside subrequest limits.
+ */
+export async function writeStripeTabs(env, userId, dates) {
+  const quarters = [];
+  for (const d of (dates && dates.length ? dates : [undefined])) {
+    const q = quarterOf(d || localDate(new Date().toISOString()));
+    if (!quarters.some(x => x.label === q.label)) quarters.push(q);
+  }
+  const sheetId = await getUserSheetId(env, userId);
+  if (!sheetId) return [{ ok: false, error: 'No sheet connected' }];
+  const tok = await getGoogleAccessToken(env, userId);
+  if (!tok.ok) return [{ ok: false, error: tok.error }];
+  const api = async (path, method, body) => {
+    const r = await fetch(SHEETS_API + sheetId + path, {
+      method: method || 'GET',
+      headers: { Authorization: 'Bearer ' + tok.accessToken, 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (d.error) throw new Error('Sheets: ' + d.error.message);
+    return d;
+  };
+  const meta = await api('?fields=' + encodeURIComponent('sheets(properties(sheetId,title))'));
+  const tabs = (meta.sheets || []).map(s => s.properties);
+
+  const out = [];
+  for (const quarter of quarters) {
+    try {
+      const [ps, ls, last] = await env.DB.batch([
+        env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(quarter.start, quarter.end),
+        env.DB.prepare('SELECT l.* FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(quarter.start, quarter.end),
+        env.DB.prepare('SELECT MAX(synced_at) s, SUM(lines_synced = 0) waiting FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2').bind(quarter.start, quarter.end),
+      ]);
+      const payouts = ps.results || [];
+      const linesByPayout = new Map();
+      for (const l of ls.results || []) {
+        if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []);
+        linesByPayout.get(l.payout_id).push(l);
+      }
+      const info = (last.results || [])[0] || {};
+      const values = stripeTabValues(quarter, payouts, linesByPayout, info.s, info.waiting);
+
+      const title = '💳 Stripe ' + quarter.label;
+      let tab = tabs.find(t => t.title === title);
+      if (!tab) {
+        const add = await api(':batchUpdate', 'POST', { requests: [{ addSheet: { properties: { title, gridProperties: { rowCount: 400, columnCount: NOTE_COL + 1, frozenRowCount: 3 } } } }] });
+        tab = add.replies[0].addSheet.properties;
+        tabs.push(tab);
+      }
+      await api(':batchUpdate', 'POST', { requests: [
+        { updateCells: { range: { sheetId: tab.sheetId }, fields: 'userEnteredValue' } },
+        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
+            cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
+        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 3, startColumnIndex: 2, endColumnIndex: 13 },
+            cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.00' } } }, fields: 'userEnteredFormat.numberFormat' } },
+        { repeatCell: { range: { sheetId: tab.sheetId, startRowIndex: 2, endRowIndex: 3 },
+            cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
+      ] });
+      await api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values });
+      out.push({ ok: true, tab: title, payouts: payouts.length, waiting: info.waiting || 0 });
+    } catch (e) {
+      out.push({ ok: false, tab: quarter.label, error: e.message });
     }
   }
-  const last = await env.DB.prepare('SELECT MAX(synced_at) s FROM stripe_payouts').first();
-  const values = stripeTabValues(quarter, payouts, linesByPayout, last && last.s);
-
-  const title = '💳 Stripe ' + quarter.label;
-  const meta = await getSpreadsheetMetadata(env, userId);
-  if (!meta.ok) return meta;
-  let sheet = meta.sheets.find(s => s.title === title);
-  if (!sheet) {
-    const add = await spreadsheetsBatchUpdate(env, userId, [{ addSheet: { properties: { title, gridProperties: { rows: 400, columns: NOTE_COL + 1, frozenRowCount: 3 } } } }]);
-    if (!add.ok) return add;
-    sheet = add.result.replies[0].addSheet.properties;
-  }
-  // Clear, write, format the date and money columns
-  const fmt = await spreadsheetsBatchUpdate(env, userId, [
-    { updateCells: { range: { sheetId: sheet.sheetId }, fields: 'userEnteredValue' } },
-    { repeatCell: { range: { sheetId: sheet.sheetId, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
-        cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { repeatCell: { range: { sheetId: sheet.sheetId, startRowIndex: 3, startColumnIndex: 2, endColumnIndex: 13 },
-        cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '#,##0.00' } } }, fields: 'userEnteredFormat.numberFormat' } },
-    { repeatCell: { range: { sheetId: sheet.sheetId, startRowIndex: 2, endRowIndex: 3 },
-        cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
-  ]);
-  if (!fmt.ok) return fmt;
-  const w = await batchUpdate(env, userId, [{ range: `'${title}'!A1`, values }]);
-  if (!w.ok) return w;
-  return { ok: true, tab: title, payouts: payouts.length, rows: values.length };
+  return out;
 }

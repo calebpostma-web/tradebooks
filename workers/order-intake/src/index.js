@@ -18,10 +18,11 @@ import PostalMime from 'postal-mime';
 import { parseOrderEmail } from '../../../functions/_pctires_order.js';
 import { bookOrder, logIntake, userForIntakeAddress } from '../../../functions/_order_intake.js';
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
-import { syncStripe, writeStripeTab, quarterOf } from '../../../functions/_stripe.js';
+import { syncStripe, writeStripeTabs } from '../../../functions/_stripe.js';
 import { EmailMessage } from 'cloudflare:email';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
+const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
 
 export default {
   async email(message, env, ctx) {
@@ -104,9 +105,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/stripe-sync') {
-      // Counts only, no amounts. Throttled to one run per 5 minutes.
-      const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-5 minutes') LIMIT 1").first().catch(() => null);
-      if (recent) return Response.json({ ok: true, skipped: 'ran in the last 5 minutes' });
+      // Counts only, no amounts. Throttled to one run a minute.
+      const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-1 minutes') LIMIT 1").first().catch(() => null);
+      if (recent) return Response.json({ ok: true, skipped: 'ran in the last minute' });
       const also = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('quarter') || '') ? url.searchParams.get('quarter') : null;
       try { return Response.json(await stripeJob(env, also)); }
       catch (e) { return Response.json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, { status: 500 }); }
@@ -131,8 +132,12 @@ export default {
   // Twice-daily pipeline check (cron in wrangler.toml). Emails the shop inbox
   // when something is broken, and once more when it recovers.
   async scheduled(event, env, ctx) {
-    try { console.log('stripe', JSON.stringify(await stripeJob(env))); }
-    catch (e) { console.error('stripe sync failed', e.message); }
+    // Separate cron times keep each run inside the Workers Free limits
+    if (event.cron === STRIPE_CRON) {
+      try { console.log('stripe', JSON.stringify(await stripeJob(env))); }
+      catch (e) { console.error('stripe sync failed', e.message); }
+      return;
+    }
     const result = await runHealthCheck(env);
     console.log('health', JSON.stringify({ ok: result.ok, checks: result.checks.map(c => [c.name, c.ok]) }));
     if (result.shouldEmail) {
@@ -146,21 +151,15 @@ export default {
 // quarter's for the first two weeks of a new one, so late payouts land).
 async function stripeJob(env, alsoDate) {
   const sync = await syncStripe(env);
-  let out = { sync };
+  const out = { sync };
   if (sync.ok) {
     const userId = await booksUserId(env);
-    if (!userId) out.sheet = 'no books account';
+    if (!userId) out.tabs = 'no books account';
     else {
+      // This quarter, plus last quarter for two weeks after it ends (late payouts)
       const dates = [undefined, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)];
       if (alsoDate) dates.push(alsoDate);
-      const seen = new Set(); out.tabs = [];
-      for (const d of dates) {
-        const label = quarterOf(d || new Date().toISOString().slice(0, 10)).label;
-        if (seen.has(label)) continue;
-        seen.add(label);
-        const t = await writeStripeTab(env, userId, d);
-        out.tabs.push(t.ok ? { tab: t.tab, payouts: t.payouts } : { error: t.error });
-      }
+      out.tabs = (await writeStripeTabs(env, userId, dates)).map(t => t.ok ? { tab: t.tab, payouts: t.payouts, waiting: t.waiting } : { error: t.error });
     }
   }
   try { await env.DB.prepare('INSERT INTO stripe_sync_runs (result) VALUES (?)').bind(JSON.stringify(out)).run(); } catch (e) { /* table missing */ }

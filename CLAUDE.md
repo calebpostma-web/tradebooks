@@ -271,6 +271,23 @@ truth for its vars, cron and bindings.
   donations, Andrea's pay) runs through the same account — labelled, not
   matched.
 
+## Reports + CRA sales log (2026-12-06)
+
+- `functions/_reports.js` (jobType, salesLog, groupRows) + `GET /api/reports/sales?from&to`
+  → sales log and breakdowns by job type / weekday / month from the job records.
+  Job type: website order = Tire sale; walk-in invoice description → Tire swap /
+  Flat repair / Balance & rotation / Install / TPMS / Other; no sale record = Unsorted.
+  Profit = before-HST − TDG cost (before HST) − Stripe fee (no Prema/overhead).
+- App tab "📈 Reports" (`panel-reports`, `reportsInit/reportsLoad`): fiscal
+  quarter/year pickers, CSV download, print-to-PDF (body.print-reports hides
+  other panels). Caleb wants it for Saturday revenue, tires vs swaps, and as the
+  sales log CRA asked Andrea for.
+- Pages project now has D1 binding `WEBSITE_DB` → pctires-invoices (added in the
+  dashboard; Pages has no wrangler.toml).
+- Next for reports: "household benefit" add-backs (home office 20% per Andrea's
+  tab, phones) once BMO/Amex statements are imported; walk-in pick list on the
+  website so job types are exact (needs pctires repo access).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

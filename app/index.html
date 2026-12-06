@@ -385,6 +385,9 @@ body:not(.scan-mode) .acct-grid .cat-btn{padding:.5rem .6rem;font-size:.85rem}
   header,.tabs,nav,.btn,.btn-row{display:none!important}
   .panel{display:block!important}
   .cra-form{page-break-inside:avoid}
+  body.print-reports .panel:not(#panel-reports){display:none!important}
+  body.print-reports .rp-noprint{display:none!important}
+  body.print-reports .rp-log-wrap{max-height:none!important;overflow:visible!important}
 }
 
 /* ── HOME / WHAT HAPPENED TODAY ── */
@@ -617,6 +620,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <button class="tab" onclick="showTab('payroll')"><span class="tab-icon">👥</span>Payroll</button>
   <button class="tab" onclick="showTab('yearend')"><span class="tab-icon">📦</span>Year-End Package</button>
   <button class="tab" onclick="showTab('taxai')"><span class="tab-icon">🧠</span>Tax Intelligence</button>
+  <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
 </div>
 
 <!-- ── Schema-update banner ── Auto-shown when /api/setup/migrate?dryRun=1 reports
@@ -2586,6 +2590,39 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <!-- ════════════════════════════════════════════════════════════
      TAX INTELLIGENCE PANEL
 ═════════════════════════════════════════════════════════════ -->
+<div class="panel" id="panel-reports">
+<div class="page">
+  <div class="page-header">
+    <h1 class="page-title">Reports</h1>
+    <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales log below is the record of every sale for CRA.</p>
+  </div>
+
+  <div class="card rp-noprint" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end">
+    <div class="field" style="margin:0">
+      <label>Period</label>
+      <select id="rpPeriod" onchange="reportsPeriodChanged()">
+        <option value="month">This month</option>
+        <option value="lastmonth">Last month</option>
+        <option value="quarter" selected>This quarter</option>
+        <option value="lastquarter">Last quarter</option>
+        <option value="fy">This fiscal year</option>
+        <option value="lastfy">Last fiscal year</option>
+        <option value="custom">Custom dates</option>
+      </select>
+    </div>
+    <div class="field" style="margin:0"><label>From</label><input type="date" id="rpFrom" onchange="document.getElementById('rpPeriod').value='custom'"></div>
+    <div class="field" style="margin:0"><label>To</label><input type="date" id="rpTo" onchange="document.getElementById('rpPeriod').value='custom'"></div>
+    <button class="btn btn-green" onclick="reportsLoad()">Run report</button>
+    <div style="flex:1"></div>
+    <button class="btn btn-outline btn-sm" onclick="reportsCsv()">⬇ Sales log (CSV)</button>
+    <button class="btn btn-outline btn-sm" onclick="reportsPrint()">🖨 Print / PDF</button>
+  </div>
+
+  <div id="rpStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
+  <div id="rpBody"></div>
+</div>
+</div>
+
 <div class="panel" id="panel-taxai">
 <div class="page">
   <div class="page-header">
@@ -3713,14 +3750,195 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai'][i]===t));
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','reports'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
   if (t === 'payroll') { try { payrollInit(); } catch(e) { console.warn(e); } }
   if (t === 'invoice') { try { invNumberInit(); invRefreshOpenList(); invRenderPayments(); } catch(e) { console.warn(e); } }
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
+  if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
 }
+// ════════════════════════════════════════════════════════════
+// REPORTS — sales by job type / weekday / month + CRA sales log
+// Data: GET /api/reports/sales (job records: website, Stripe, TDG, e-transfers)
+// ════════════════════════════════════════════════════════════
+let reportsInitialized = false;
+let reportsData = null;
+
+function reportsInit(){
+  if (reportsInitialized) return;
+  reportsInitialized = true;
+  reportsPeriodChanged();
+}
+
+function rpYmd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+
+// Fiscal quarters follow the fiscal year end (Postma: March 31 → Q1 Apr–Jun … Q4 Jan–Mar).
+function rpRange(kind){
+  const now = new Date();
+  const fyeMonth = (() => {
+    const m = String(USER_CONFIG?.fiscalYearEnd || 'March 31').trim().match(/^([a-zA-Z]+)/);
+    const names = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+    const i = m ? names.indexOf(m[1].toLowerCase()) : 2;
+    return i >= 0 ? i : 2;   // 0-based month the FY ends in
+  })();
+  const fyStartMonth = (fyeMonth + 1) % 12;
+  const y = now.getFullYear(), mo = now.getMonth();
+  const first = (yy, mm) => new Date(yy, mm, 1);
+  const last = (yy, mm) => new Date(yy, mm + 1, 0);
+  if (kind === 'month') return [first(y, mo), now];
+  if (kind === 'lastmonth') return [first(y, mo - 1), last(y, mo - 1)];
+  // months since FY start
+  const since = (mo - fyStartMonth + 12) % 12;
+  const fyStart = first(y, mo - since);
+  if (kind === 'fy') return [fyStart, now];
+  if (kind === 'lastfy') return [first(fyStart.getFullYear() - 1, fyStart.getMonth()), new Date(fyStart.getFullYear(), fyStart.getMonth(), 0)];
+  const qStart = first(fyStart.getFullYear(), fyStart.getMonth() + Math.floor(since / 3) * 3);
+  if (kind === 'quarter') return [qStart, now];
+  if (kind === 'lastquarter') return [first(qStart.getFullYear(), qStart.getMonth() - 3), new Date(qStart.getFullYear(), qStart.getMonth(), 0)];
+  return null;
+}
+
+function reportsPeriodChanged(){
+  const k = document.getElementById('rpPeriod').value;
+  const r = rpRange(k);
+  if (r) {
+    document.getElementById('rpFrom').value = rpYmd(r[0]);
+    document.getElementById('rpTo').value = rpYmd(r[1]);
+    reportsLoad();
+  }
+}
+
+async function reportsLoad(){
+  const from = document.getElementById('rpFrom').value, to = document.getElementById('rpTo').value;
+  const st = document.getElementById('rpStatus'), body = document.getElementById('rpBody');
+  if (!from || !to) { st.textContent = 'Pick a from and to date.'; return; }
+  const token = localStorage.getItem(AUTH_KEY);
+  if (!token) { st.innerHTML = '<span style="color:var(--red)">Sign in required</span>'; return; }
+  st.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/reports/sales?from=${from}&to=${to}`, { headers: { Authorization: 'Bearer ' + token } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.status);
+    reportsData = data;
+    st.innerHTML = `${fmtDate(data.from)} to ${fmtDate(data.to)} · ${data.sales.length} sales` +
+      (data.websiteOk ? '' : ' · <span style="color:var(--red)">The website database could not be read, so walk-ins and cash/debit payments are missing.</span>');
+    body.innerHTML = reportsRender(data);
+  } catch (e) {
+    st.innerHTML = `<span style="color:var(--red)">Report failed: ${esc(String(e.message || e))}</span>`;
+  }
+}
+
+function rpMoney(n){ return '$' + fmtMoney(n || 0); }
+
+function rpKpi(label, value, sub){
+  return `<div style="flex:1;min-width:140px;background:var(--white);border:1px solid var(--rule);border-radius:var(--radius);padding:.9rem 1rem">
+    <div style="font-family:var(--mono);font-size:.62rem;letter-spacing:.1em;color:var(--ink3);text-transform:uppercase">${label}</div>
+    <div style="font-family:var(--serif);font-size:1.45rem;margin-top:.2rem">${value}</div>
+    ${sub ? `<div style="font-size:.75rem;color:var(--ink3);margin-top:.15rem">${sub}</div>` : ''}</div>`;
+}
+
+function rpGroupTable(title, rows, keyLabel){
+  if (!rows.length) return '';
+  const max = Math.max(...rows.map(r => r.revenue), 1);
+  const tr = rows.map(r => `<tr>
+      <td style="padding:.45rem .6rem;white-space:nowrap">${esc(r.key)}</td>
+      <td style="padding:.45rem .6rem;text-align:right">${r.jobs}</td>
+      <td style="padding:.45rem .6rem;width:34%"><div style="display:flex;align-items:center;gap:.5rem">
+        <div style="height:10px;border-radius:5px;background:var(--green);opacity:.75;width:${Math.max(2, r.revenue / max * 100)}%"></div>
+        <span style="white-space:nowrap">${rpMoney(r.revenue)}</span></div></td>
+      <td style="padding:.45rem .6rem;text-align:right">${rpMoney(r.profit)}</td>
+      <td style="padding:.45rem .6rem;text-align:right;color:var(--ink3)">${r.margin}%</td>
+      <td style="padding:.45rem .6rem;text-align:right">${rpMoney(r.avg)}</td>
+    </tr>`).join('');
+  return `<div class="card" style="padding:1.1rem 1.25rem;page-break-inside:avoid">
+    <div style="font-family:var(--serif);font-size:1.1rem;margin-bottom:.6rem">${title}</div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.84rem">
+      <thead><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.72rem;text-transform:uppercase;letter-spacing:.05em">
+        <th style="text-align:left;padding:.4rem .6rem">${keyLabel}</th><th style="text-align:right;padding:.4rem .6rem">Jobs</th>
+        <th style="text-align:left;padding:.4rem .6rem">Sales before HST</th><th style="text-align:right;padding:.4rem .6rem">Profit</th>
+        <th style="text-align:right;padding:.4rem .6rem">Margin</th><th style="text-align:right;padding:.4rem .6rem">Avg job</th></tr></thead>
+      <tbody>${tr}</tbody></table></div></div>`;
+}
+
+function reportsRender(d){
+  const t = d.totals;
+  const kpis = `<div style="display:flex;flex-wrap:wrap;gap:.75rem;margin-bottom:1.25rem">
+    ${rpKpi('Sales before HST', rpMoney(t.revenue), t.jobs + ' sales')}
+    ${rpKpi('HST charged', rpMoney(t.hst), 'Total with HST ' + rpMoney(t.total))}
+    ${rpKpi('Profit', rpMoney(t.profit), t.margin + '% after tires and card fees')}
+    ${rpKpi('Average sale', rpMoney(t.avg), 'before HST')}
+    ${rpKpi('Still owing', rpMoney(t.owing), 'on sales in this period')}
+  </div>`;
+  const monthName = k => { const [y, m] = k.split('-'); return new Date(+y, +m - 1, 1).toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }); };
+  const groups = rpGroupTable('By job type', d.byType, 'Job type') +
+    rpGroupTable('By day of the week', d.byWeekday, 'Day') +
+    (d.byMonth.length > 1 ? rpGroupTable('By month', d.byMonth.map(r => ({ ...r, key: monthName(r.key) })), 'Month') : '');
+
+  const u = d.unmatchedEtransfers;
+  const loose = u.count ? `<div class="card" style="padding:1rem 1.25rem;background:var(--paper2)">
+      <div style="font-size:.88rem"><strong>${u.count} e-transfers in (${rpMoney(u.total)})</strong> aren't tied to a sale, so they're not counted above: walk-ins before the website, contracting work, or family money. They're on the E-transfers tab in the books.</div></div>` : '';
+
+  const rows = d.sales.map(r => `<tr style="border-bottom:1px solid var(--paper3)">
+      <td style="padding:.35rem .5rem;white-space:nowrap">${fmtDate(r.date)}</td>
+      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.weekday.slice(0,3))}</td>
+      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.invoice || r.order)}</td>
+      <td style="padding:.35rem .5rem">${esc(r.customer)}</td>
+      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.type)}</td>
+      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.subtotal)}</td>
+      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.hst)}${r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''}</td>
+      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.total)}</td>
+      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.methods)}</td>
+      <td style="padding:.35rem .5rem;white-space:nowrap">${r.balance > 0 ? '<span style="color:var(--red)">Owing ' + fmtMoney(r.balance) + '</span>' : (r.paidDate ? 'Paid ' + fmtDate(r.paidDate) : '')}</td>
+      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.profit)}</td></tr>`).join('');
+  const log = `<div class="card" style="padding:1.1rem 1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem">
+      <div style="font-family:var(--serif);font-size:1.1rem">Sales log</div>
+      <div style="font-size:.75rem;color:var(--ink3)">Every sale: date, invoice or order number, customer, job, amount, HST, how and when it was paid. * HST worked out as 13/113 because there's no sale record.</div>
+    </div>
+    <div class="rp-log-wrap" style="max-height:520px;overflow:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:.78rem">
+      <thead style="position:sticky;top:0;background:var(--white)"><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.68rem;text-transform:uppercase;letter-spacing:.05em">
+        <th style="text-align:left;padding:.4rem .5rem">Date</th><th style="text-align:left;padding:.4rem .5rem">Day</th><th style="text-align:left;padding:.4rem .5rem">Invoice / order</th>
+        <th style="text-align:left;padding:.4rem .5rem">Customer</th><th style="text-align:left;padding:.4rem .5rem">Job</th>
+        <th style="text-align:right;padding:.4rem .5rem">Before HST</th><th style="text-align:right;padding:.4rem .5rem">HST</th><th style="text-align:right;padding:.4rem .5rem">Total</th>
+        <th style="text-align:left;padding:.4rem .5rem">Paid by</th><th style="text-align:left;padding:.4rem .5rem">Status</th><th style="text-align:right;padding:.4rem .5rem">Profit</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="11" style="padding:1rem;text-align:center;color:var(--ink3)">No sales in this period.</td></tr>'}</tbody>
+      <tfoot><tr style="border-top:1px solid var(--rule);font-weight:500">
+        <td colspan="5" style="padding:.45rem .5rem">Totals</td>
+        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.revenue)}</td><td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.hst)}</td>
+        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.total)}</td><td colspan="2"></td>
+        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.profit)}</td></tr></tfoot>
+    </table></div></div>`;
+  const notes = `<div style="font-size:.75rem;color:var(--ink3);line-height:1.6;margin-top:.5rem">${d.notes.map(n => '• ' + esc(n)).join('<br>')}</div>`;
+  return kpis + groups + loose + log + notes;
+}
+
+function reportsCsv(){
+  const d = reportsData;
+  if (!d) { toast('Run a report first'); return; }
+  const cols = [['date','Date'],['weekday','Day'],['invoice','Invoice'],['order','Order'],['customer','Customer'],['type','Job type'],['description','Description'],
+    ['subtotal','Before HST'],['hst','HST'],['total','Total'],['hstBasis','HST basis'],['paid','Paid'],['balance','Owing'],['methods','Paid by'],['paidDate','Paid date'],
+    ['tdgCost','TDG tire cost'],['stripeFee','Stripe fee'],['profit','Profit'],['status','Status']];
+  const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [cols.map(c => c[1]).join(',')].concat(d.sales.map(r => cols.map(c => q(r[c[0]])).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Sales log ${d.from} to ${d.to}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function reportsPrint(){
+  if (!reportsData) { toast('Run a report first'); return; }
+  document.body.classList.add('print-reports');
+  const done = () => { document.body.classList.remove('print-reports'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
 function toast(msg,ms=3500){
   const el=document.getElementById('toast');
   el.textContent=msg;el.classList.add('show');

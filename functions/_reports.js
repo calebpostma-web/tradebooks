@@ -1,0 +1,96 @@
+// ════════════════════════════════════════════════════════════════════
+// SALES REPORTS + SALES LOG
+//
+// Built on the job records from _jobs.js (one record per sale: website
+// order, website walk-in invoice, or a Stripe charge with no sale behind it),
+// plus customer e-transfers (_etransfer.js). Money in the job records is in
+// cents; everything returned here is in dollars.
+//
+// Job type:
+//   Tire sale      website order (tires, usually with install)
+//   Tire swap / Flat repair / Balance & rotation / Install / TPMS / Other service
+//                  website walk-in invoice, from its description (walk-ins are
+//                  on the website from Nov 10, 2026)
+//   Unsorted       money with no sale record: card charges before Nov 10,
+//                  pay links, and anything the website didn't number
+// ════════════════════════════════════════════════════════════════════
+
+const d = n => Math.round(Number(n || 0)) / 100;
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+export function jobType(j) {
+  if (j.test) return 'Test charge';
+  const desc = String((j.invoice && j.invoice.description) || j.label || '').toLowerCase();
+  const kind = j.invoice && j.invoice.kind;
+  if (j.order || kind === 'order') return 'Tire sale';
+  if (kind === 'walkin' || desc) {
+    if (/swap|change ?over|seasonal/.test(desc)) return 'Tire swap';
+    if (/flat|repair|patch|plug|puncture/.test(desc)) return 'Flat repair';
+    if (/balanc|rotat/.test(desc)) return 'Balance & rotation';
+    if (/tpms|sensor/.test(desc)) return 'TPMS';
+    if (/install|mount|tires? and i/.test(desc)) return 'Install';
+    if (kind === 'walkin') return 'Other service';
+  }
+  return 'Unsorted';
+}
+
+export function weekdayOf(ymd) {
+  if (!ymd) return '';
+  const [y, m, dd] = ymd.split('-').map(Number);
+  return WEEKDAYS[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()];
+}
+
+/** One sales-log row per sale in [from, to] (by sale date). */
+export function salesLog(jobs, from, to) {
+  return jobs
+    .filter(j => !j.test && j.date && j.date >= from && j.date <= to && (j.total || j.paid))
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.invoiceNo || a.pct).localeCompare(String(b.invoiceNo || b.pct)))
+    .map(j => {
+      const lastPaid = j.payments.filter(p => p.amount > 0).map(p => p.date).sort().slice(-1)[0] || '';
+      return {
+        date: j.date,
+        weekday: weekdayOf(j.date),
+        invoice: j.invoiceNo ? '#' + j.invoiceNo : '',
+        order: j.pct || '',
+        customer: j.name || '',
+        type: jobType(j),
+        description: String((j.order && j.order.items) || (j.invoice && j.invoice.description) || j.label || '').slice(0, 120),
+        tires: j.order ? (j.order.tires || 0) : 0,
+        subtotal: d(j.subtotal),
+        hst: d(j.hst),
+        total: d(j.total),
+        hstBasis: j.taxBasis,                       // 'sale' = from the invoice / order; 'assumed' = 13/113 of what was paid
+        paid: d(j.paid),
+        balance: d(Math.max(0, j.balance)),
+        methods: j.methods || '',
+        paidDate: j.balance <= 0 ? lastPaid : '',
+        tdgCost: j.tdgTotal != null ? d(j.tdgTotal - (j.tdgHst || 0)) : 0,   // tires, before HST
+        stripeFee: d(j.stripeFee),
+        profit: d(j.profit),
+        status: j.status || '',
+      };
+    });
+}
+
+/** Totals grouped by a key function: jobs, revenue (before HST), HST, profit, average ticket. */
+export function groupRows(rows, keyFn, order) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = keyFn(r);
+    if (!m.has(k)) m.set(k, { key: k, jobs: 0, revenue: 0, hst: 0, total: 0, profit: 0, owing: 0 });
+    const g = m.get(k);
+    g.jobs++; g.revenue += r.subtotal; g.hst += r.hst; g.total += r.total; g.profit += r.profit; g.owing += r.balance;
+  }
+  const out = [...m.values()].map(g => ({
+    ...g,
+    revenue: Math.round(g.revenue * 100) / 100, hst: Math.round(g.hst * 100) / 100, total: Math.round(g.total * 100) / 100,
+    profit: Math.round(g.profit * 100) / 100, owing: Math.round(g.owing * 100) / 100,
+    avg: g.jobs ? Math.round(g.revenue / g.jobs * 100) / 100 : 0,
+    margin: g.revenue ? Math.round(g.profit / g.revenue * 1000) / 10 : 0,
+  }));
+  if (order) out.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+  else out.sort((a, b) => b.revenue - a.revenue);
+  return out;
+}
+
+export const WEEKDAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];

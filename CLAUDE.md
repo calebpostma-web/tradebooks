@@ -288,6 +288,28 @@ truth for its vars, cron and bindings.
   tab, phones) once BMO/Amex statements are imported; walk-in pick list on the
   website so job types are exact (needs pctires repo access).
 
+## Phase 4b — BMO / Amex statement import (2026-12-07)
+
+- App tab "🏦 Statements" (`panel-statements`, `stmInit/stmFiles/stmLoad/stmSave`).
+  Andrea drops the monthly PDFs; the browser reads them with pdf.js (cdnjs
+  4.10.38) + `app/js/statements.js` (`readBmo` / `readAmex`) and refuses any
+  statement that doesn't add up to its own totals. Nothing is typed by hand.
+- Routes: `POST /api/statements/upload` (checks again, replaces that statement's
+  lines — id `ACCT|period_end`, line id `ACCT|date|amount|n`),
+  `GET /api/statements/review?from&to` (lines as the tabs show them, ❓ = pick),
+  `POST /api/statements/choose` (one line, or `remember` → `vendor:<vendorKey>`).
+  Tables `statements`, `statement_lines`, `line_choices` (migration 0012, run).
+- `functions/_bank.js` fills Andrea's Bank / Amex column layouts: Stripe payout
+  → per-sale rows; e-transfers via `matchEtransfers`; ATM deposits matched to an
+  open sale balance (≤$5 over = Keep the Change); TDG charges → tire COGS by
+  amount/date against `tdg_docs`; vendor rules (Amazon, Canadian Tire, Dollarama
+  … ask each time unless Andrea picks "always for this vendor").
+  `_statements.js` → shared by the routes (`statementRowsFrom` is pure, testable).
+- Tabs `🏦 Bank Q…` / `🟦 Amex Q…` written by the Worker sync, notes in AN.
+- November test (both statements reconcile to the cent): BMO 40 lines, 16 to
+  pick; Amex 82 lines, 23 to pick. Andrea's own Nov had: Nov 2 TDG −631.72 refund
+  entered as a cost; Nov 14 $29.93 is Amazon, not TDG; ~20 lines uncategorized.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

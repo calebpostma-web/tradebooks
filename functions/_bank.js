@@ -232,7 +232,7 @@ export function bankRows(lines, ctx) {
     const rule = matchRule(l.description);
     const name = (rule && rule.name) || vendorName(l.description);
     const vc = ctx.vendorChoice(l.description);
-    if (vc && !(rule && rule.pick)) { push(applyChoice('bank', l, vc, name)); continue; }
+    if (vc) { push(applyChoice('bank', l, vc, name)); continue; }
     if (rule) { push(rowFor('bank', date, name + (amt > 0 ? ' return' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
     push(rowFor('bank', date, name || l.description, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
@@ -268,7 +268,7 @@ export function amexRows(lines, ctx) {
     const name = (rule && rule.name) || vendorName(l.description);
     const who = l.card && /ANDREA/i.test(l.card) ? ' (Andrea\'s card)' : '';
     const vc = ctx.vendorChoice(l.description);
-    if (vc && !(rule && rule.pick)) { push(applyChoice('amex', l, vc, name + who)); continue; }
+    if (vc) { push(applyChoice('amex', l, vc, name + who)); continue; }
     if (rule) { push(rowFor('amex', date, name + who + (amt < 0 ? ' refund' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
     push(rowFor('amex', date, name + who, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
@@ -279,6 +279,7 @@ export function amexRows(lines, ctx) {
 export function vendorKey(desc) {
   return String(desc || '').toUpperCase()
     .replace(/^(DEBIT CARD PURCHASE|POINT OF SALE|POS PURCHASE|BILL PAYMENT|PRE-AUTHORIZED DEBIT|RETURNED MERCHANDISE),?\s*/, '')
+    .replace(/^RECURRING PYMNT\s+\S+,?\s*/, '')
     .replace(/\|.*$/, '').replace(/\*\S*/g, '').replace(/#\s*\d+/g, '').replace(/\b\d[\d-]{2,}\b/g, '')
     .replace(/[^A-Z& ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
 }

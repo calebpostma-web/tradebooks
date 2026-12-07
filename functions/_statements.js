@@ -27,6 +27,10 @@ function keyFor(desc, name) {
 export async function statementRows(env, from, to) {
   const data = await loadBooksData(env, from, to);
   data.today = localDate(new Date().toISOString());
+  return statementRowsFrom(data, from, to);
+}
+
+export function statementRowsFrom(data, from, to) {
   const { hstByLine, etransfers, deposits } = buildJobs(data);
   const linesByPayout = new Map();
   for (const l of data.lines) { if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []); linesByPayout.get(l.payout_id).push(l); }

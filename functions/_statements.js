@@ -1,0 +1,54 @@
+// Shared by the statements routes.
+import { loadBooksData, buildJobs } from './_jobs.js';
+import { bankRows, amexRows, vendorChoiceLookup, vendorKey, CATS } from './_bank.js';
+import { localDate } from './_stripe.js';
+
+export const WORKER_SYNC = 'https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync';
+
+/** Ask the order-intake Worker to rebuild the quarterly tabs (it throttles itself to once a minute). */
+export function rebuildTabs(ctx, date) {
+  const url = WORKER_SYNC + (date ? '?quarter=' + date : '');
+  const p = fetch(url).catch(() => null);
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+  return p;
+}
+
+/** "Always for this vendor" key: the person for e-transfers; none for deposits and payouts (each one is different). */
+function keyFor(desc, name) {
+  if (/E-?TRANSFER/i.test(desc)) {
+    const who = String(name).replace(/^E-transfer\s+(from|to)\s+/i, '').replace(/\(.*$/, '').replace(/PCT-\S+|#\d+/g, '').trim();
+    return /^E-transfer/i.test(who) ? '' : vendorKey(who);
+  }
+  if (/DEPOSIT|STRIPE|PAYMENT RECEIVED/i.test(desc)) return '';
+  return vendorKey(desc);
+}
+
+/** Bank + Amex rows exactly as the tabs show them, for [from, to]. */
+export async function statementRows(env, from, to) {
+  const data = await loadBooksData(env, from, to);
+  data.today = localDate(new Date().toISOString());
+  const { hstByLine, etransfers, deposits } = buildJobs(data);
+  const linesByPayout = new Map();
+  for (const l of data.lines) { if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []); linesByPayout.get(l.payout_id).push(l); }
+  const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
+  const vendorChoice = vendorChoiceLookup(choices);
+  const sl = (data.statementLines || []);
+  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice });
+  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
+  const byId = new Map(sl.map(l => [l.id, l]));
+  const shape = (r, account) => {
+    const src = byId.get(r.lineId) || {};
+    return {
+      lineId: r.lineId, account, date: r.date, name: r.cells[1], total: r.cells[2], card: r.card || null,
+      description: src.description || '', vendorKey: keyFor(src.description || '', r.cells[1] || ''),
+      category: r.cat && r.cat !== 'hstSalesSplit' ? r.cat : (r.cat === 'hstSalesSplit' ? 'tireSales' : null),
+      pick: !!r.pick, chosen: !!r.chosen, note: r.note || '',
+    };
+  };
+  const inRange = r => r.lineId && r.date >= from && r.date <= to && r.cells[0];
+  return {
+    statements: (data.statements || []).filter(s => s.period_end >= from && s.period_start <= to),
+    lines: [...bank.filter(inRange).map(r => shape(r, 'BMO')), ...amex.filter(inRange).map(r => shape(r, 'AMEX'))],
+    categories: Object.entries(CATS).filter(([k]) => !['hstSales', 'hstPaid'].includes(k)).map(([k, v]) => ({ key: k, label: v[0], bank: v[1] != null, amex: v[2] != null })),
+  };
+}

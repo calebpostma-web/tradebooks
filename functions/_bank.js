@@ -1,0 +1,358 @@
+// ════════════════════════════════════════════════════════════════════
+// BANK + AMEX TABS (Phase 4b)
+//
+// Turns uploaded statement lines into rows in Andrea's own Bank and Amex
+// layouts (same columns as her quarterly workbook), using everything the app
+// already knows:
+//   BMO  Stripe payout      → the payout row + one row per sale inside it (_stripe.js)
+//        e-Transfer         → the e-transfer email: who, which sale, Prema invoice
+//        deposits           → matched to a sale's open balance (_jobs.js)
+//        fees, Amex bill    → fixed rules
+//   AMEX TDG charge         → TDG's own invoice / credit memo (_tdg.js)
+//        payment            → AMEX Payment
+//   both other purchases    → Andrea's habits (VENDOR_RULES), else flagged for her to pick
+// Her own picks (line_choices) always win.
+// ════════════════════════════════════════════════════════════════════
+
+import { bankRowsForPayout, shortDate } from './_stripe.js';
+
+const r2 = n => Math.round(n * 100) / 100;
+const hst13 = total => r2(total * 13 / 113);
+
+// Category keys → column (0-based) in each layout. Columns follow her Q3 workbook.
+export const CATS = {
+  //            label shown in the app                     Bank  Amex
+  hstSales:   ['HST on sales',                              4,    4],
+  consulting: ['Consulting revenue',                        5,    5],
+  lawn:       ['Lawn Care Revenue',                         6,    6],
+  tireSales:  ['Tires Sales and Install',                   7,    7],   // Amex: "Other Revenue"
+  keepChange: ["Other Revenue, 'Keep the Change'",          8,    7],
+  hstPaid:    ['HST paid on expenses',                      10,   9],
+  amexPay:    ['Amex payment',                              11,   10],
+  stripeFee:  ['Stripe Bank Fee',                           12,   16],
+  advert:     ['Advertisement',                             13,   30],
+  wages:      ['Wages',                                     14,   null],
+  andreaLoan: ['Andrea Loan',                               15,   null],
+  water:      ['Supplies: water bottles',                   16,   22],
+  conference: ['Conferences',                               17,   11],
+  travel:     ['Travel',                                    18,   33],
+  dues:       ['Dues & Memberships',                        19,   12],
+  fuel:       ['Fuel',                                      20,   13],
+  insurance:  ['Insurance',                                 21,   14],
+  vehicle:    ['Vehicle Repairs / Maintenance',             22,   15],
+  bank:       ['Interest & Bank charges',                   23,   16],
+  meals:      ['Meals & Entertainment',                     24,   17],
+  prof:       ['Professional Fees (Legal & Accounting)',    25,   18],
+  propTax:    ['Property taxes',                            26,   20],
+  repairs:    ['Repairs & Maintenance',                     27,   21],
+  smallTools: ['Small Tools',                               28,   23],
+  equipment:  ['Equipment',                                 29,   31],
+  shopSupply: ['Supplies for the tire shop',                30,   25],
+  telephone:  ['Telephone, Internet',                       31,   28],
+  craTax:     ['Canada Revenue Agency tax',                 32,   null],
+  uniforms:   ['Uniforms',                                  33,   29],
+  utilities:  ['Utilities',                                 34,   34],
+  tiresCogs:  ['TIRES purchased (Materials COGS)',          30,   19],   // Bank: shop supplies column
+  waiting:    ['Supplies for waiting room',                 16,   22],
+  general:    ['Supplies – general / office',               16,   24],
+  parts:      ['Parts for tires / shop',                    30,   26],
+  onlineAds:  ['Online advertisement (Google Ads)',         13,   32],
+  rental:     ['Rental',                                    null, 35],
+  shareholder:['Shareholder (not a business expense)',      null, 36],
+  assets:     ['Assets',                                    29,   37],
+};
+const NO_HST = new Set(['amexPay', 'wages', 'andreaLoan', 'bank', 'craTax', 'onlineAds', 'insurance', 'shareholder', 'propTax']);
+
+export const BANK_HEADER = ['Date', 'Name', 'Total', 'Receipt', 'HST on sales', 'Consulting revenue', 'Lawn Care Revenue', 'Tires Sales and Install',
+  "Other Revenue, 'Keep the Change'", '', 'HST paid on expenses', 'Amex payment', 'Stripe Bank Fee', 'Advertisement', 'Wages', 'Andrea Loan',
+  'Supplies: water bottles,', 'Conferences', 'Travel', 'Dues & Memberships', 'Fuel', 'Insurance', 'Vehicle Repairs', 'Interest & Bank charges',
+  'Meals & Entertainment', 'Professional Fees (Legal & Accounting, ', 'Property taxes', 'Repairs & Maintenance', 'Small Tools', 'Equipment',
+  'Supplies (tire shop supplies)', 'Telephone', 'Canadian Revenue Agency Tax', 'Uniforms', 'Utilities'];
+export const AMEX_HEADER = ['Date', 'Name', 'Total', 'Receipt', 'HST on sales', 'Consulting revenue', 'Lawn Care Revenue', 'Other Revenue', '',
+  'HST paid on expenses', 'AMEX Payment', 'Conferences', 'Dues & Memberships (Apple storage, AI, Name-Cheap', 'Fuel', 'Insurance',
+  'Vehicle Repairs / Maintenance', 'Interest & Bank charges', 'Meals & Entertainment', 'Professional Fees (Legal & Accounting)',
+  'TIRES purchased by Customer Inventory  - Materials COGS', 'Property taxes', 'Repairs & Maintenance, Waiting room, storage shop',
+  'Supplies for Waiting room (snacks,drinks for customers)', 'Small Tools',
+  'Supplies- General (office, cleaning), Office (cell phone, monitor, stripe terminal)',
+  'Supplies for Tire Shop - Wheel weights, beads, sealer, mounting compound, Xtra-seal, valve stem, wax etc',
+  'Parts for Tires/shop - (TPMS sensors, lug nuts, shut off valve, wheel balance cone)', 'For Job: Parks Greenhouse', 'Telephone, Internet',
+  'Uniforms', 'Advertisement (not including online)', 'Equipment', 'Online Advertisement (google ads)', 'Travel', 'Utilities', 'Rental',
+  'Shareholder ', 'Assets'];
+const NOTE_COL = 39;   // column AN, past her last column in both layouts
+
+// Andrea's habits from her Q2 and Q3 workbooks. First match wins.
+// `pick: true` = it varies by what was bought, so it's a suggestion she confirms.
+export const VENDOR_RULES = [
+  { re: /GOOGLE \*?ADS|GOOGLE ADS/, name: 'Google Ads', cat: 'onlineAds' },
+  { re: /APPLE\.COM|ANTHROPIC|CLAUDE\.AI|OPENAI|CHATGPT|NAMECHEAP|GOOGLE \*(GSUITE|WORKSPACE|GOOGLE ONE)/, name: null, cat: 'dues' },
+  { re: /BELL MOBILITY|BELL CANADA|ROGERS|TELUS|FIDO|KOODO|FREEDOM MOB|TSI INTERNET|VOIP/, name: null, cat: 'telephone' },
+  { re: /PETRO-?CANADA|SHELL|ESSO|PIONEER|ULTRAMAR|HUSKY|SUNOCO|MOBIL|FLYING J|ONROUTE|GAS BAR|TRUCK STOP|CENTRAL ONTARIO FS|1220130 ONTARIO|FAS GAS|CIRCLE K/, name: null, cat: 'fuel' },
+  { re: /DOMINO|MCDONALD|TIM HORTON|WENDY|BARBURRITO|CENTRO WOOD|TAVERN|PIZZA|SUBWAY|A&W|HARVEY|STARBUCKS|RESTAURANT|GRILL|KITCHEN|BURGER|SUSHI|SHAWARMA|EAST SIDE MARIO|BOSTON PIZZA|MONTANA|KELSEY|SWISS CHALET/, name: null, cat: 'meals' },
+  { re: /GIANT TIGER|MARK'?S|WORKWEAR|WORK WEAR/, name: null, cat: 'uniforms' },
+  { re: /SUDS|CAR WASH|JIFFY LUBE|MIDAS|MR\.? LUBE|KAL TIRE/, name: null, cat: 'vehicle' },
+  { re: /STAPLES|STRIPE TERMINAL|BEST BUY/, name: null, cat: 'general' },
+  { re: /INSURANCE|INTACT|AVIVA|ECONOMICAL|WAWANESA|CO-?OPERATORS/, name: null, cat: 'insurance' },
+  { re: /HYDRO ONE|ENTEGRUS|ENBRIDGE|UNION GAS|PUC|WATER/, name: null, cat: 'utilities' },
+  { re: /AMZN|AMAZON/, name: 'Amazon', cat: 'parts', pick: 'Amazon: depends on what was ordered (shop parts, shop supplies, office, waiting room, meals).' },
+  { re: /CANADIAN TIRE/, name: 'Canadian Tire', cat: 'smallTools', pick: 'Canadian Tire: depends on what was bought (small tools, shop supplies, fuel at the gas bar, waiting room).' },
+  { re: /HOME DEPOT|LOWE'?S|RONA|HOME HARDWARE/, name: null, cat: 'repairs', pick: 'Hardware store: repairs & maintenance, small tools or shop supplies?' },
+  { re: /DOLLARAMA|DOLLAR TREE/, name: 'Dollarama', cat: 'general', pick: 'Dollarama: office/cleaning supplies or waiting room?' },
+  { re: /RAY-?MAC|NAPA|PART SOURCE|PARTSOURCE|LORDCO|UAP/, name: null, cat: 'shopSupply', pick: 'Parts store: tire shop supplies, parts, or vehicle repairs?' },
+  { re: /COSTCO/, name: 'Costco', cat: 'waiting', pick: 'Costco: membership (dues), waiting room supplies, or personal?' },
+];
+
+function vendorName(desc) {
+  return desc.replace(/^(Debit Card Purchase|Point of Sale|POS Purchase|Bill Payment|Pre-authorized Debit),?\s*/i, '')
+    .replace(/\s*\|.*$/, '').replace(/\s+#?\d{3,}.*$/, '').replace(/\*.*$/, '').trim()
+    .toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+}
+
+/** A row with category amounts. total: signed as on her tab (Bank: + in / − out; Amex: + charge / − credit). */
+function rowFor(layout, date, name, total, cat, opts = {}) {
+  const cells = new Array(38).fill('');
+  cells[0] = date; cells[1] = name; cells[2] = total; cells[3] = opts.receipt || '';
+  const col = c => CATS[c] && CATS[c][layout === 'bank' ? 1 : 2];
+  // Expense amounts are positive on her tabs; a refund of an expense is negative.
+  const mag = layout === 'bank' ? -total : total;   // bank: money out (−) is a positive expense
+  if (cat === 'hstSalesSplit') {                     // money in from a sale
+    const hst = opts.hst != null ? opts.hst : hst13(total);
+    cells[col('hstSales')] = hst;
+    cells[col(opts.revCat || 'tireSales')] = r2(total - hst - (opts.keepChange || 0));
+    if (opts.keepChange) cells[col('keepChange')] = opts.keepChange;
+  } else if (cat && col(cat) != null) {
+    const hst = opts.hst != null ? opts.hst : (NO_HST.has(cat) ? 0 : hst13(mag));
+    if (hst) cells[col('hstPaid')] = hst;
+    cells[col(cat)] = r2(mag - hst);
+  }
+  return { cells, note: opts.note || '', pick: !!opts.pick, cat };
+}
+
+const daysApart = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+
+function applyChoice(layout, line, choice, fallbackName) {
+  if (!choice) return null;
+  let hst;
+  if (choice.hst_mode === 'none') hst = 0;
+  else if (choice.hst_mode && choice.hst_mode !== 'auto' && !isNaN(+choice.hst_mode)) hst = +choice.hst_mode;
+  const total = line.amount;
+  const cat = choice.category;
+  const isSale = ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(cat) && ((layout === 'bank' && total > 0) || (layout === 'amex' && total < 0));
+  const r = isSale
+    ? rowFor(layout, line.line_date, choice.name || fallbackName, total, 'hstSalesSplit', { revCat: cat, hst })
+    : rowFor(layout, line.line_date, choice.name || fallbackName, total, cat, { hst });
+  r.note = 'Andrea picked: ' + (CATS[cat] ? CATS[cat][0] : cat) + (choice.note ? '. ' + choice.note : '');
+  r.chosen = true;
+  return r;
+}
+
+// ── BMO ─────────────────────────────────────────────────────────────
+
+/**
+ * ctx: { payouts, linesByPayout, hstByLine, etransferRows, deposits (Map lineId→{job,keepChange}), choices (Map) }
+ * Returns { rows: [{cells, note, pick, lineId}], checks }
+ */
+export function bankRows(lines, ctx) {
+  const out = [];
+  const usedEt = new Set(), usedPo = new Set();
+  for (const l of lines) {
+    const D = l.description.toUpperCase();
+    const amt = l.amount, date = l.line_date;
+    const push = r => { r.lineId = l.id; r.date = date; out.push(r); };
+    const choice = ctx.choices.get(l.id);
+    // 1. Stripe payout → payout row + its sales
+    if (/STRIPE/.test(D) && amt > 0) {
+      const po = ctx.payouts.find(p => !usedPo.has(p.id) && Math.round(p.amount) === Math.round(amt * 100) && Math.abs(daysApart(p.arrival_date, date)) <= 4);
+      if (po) {
+        usedPo.add(po.id);
+        const { rows, check } = bankRowsForPayout(po, ctx.linesByPayout.get(po.id) || [], ctx.hstByLine);
+        rows.forEach((r, i) => {
+          const cells = r.cells.slice(); while (cells.length < 38) cells.push('');
+          if (i === 0) { cells[0] = date; }
+          push({ cells, note: (i === 0 && !check.ok ? check.detail + ' ' : '') + (r.note || ''), pick: false, source: 'stripe' });
+        });
+        continue;
+      }
+      push(rowFor('bank', date, 'Stripe payout', amt, null, { note: 'Stripe payout not found in Stripe yet: the next sync fills in the sales.', pick: true }));
+      continue;
+    }
+    if (choice) { push(applyChoice('bank', l, choice, vendorName(l.description))); continue; }
+    // 2. e-Transfers
+    if (/E-?TRANSFER/.test(D) && !/FEE/.test(D)) {
+      const dir = /RECEIVED|DEPOSIT/.test(D) || amt > 0 ? 'in' : 'out';
+      const cands = ctx.etransferRows.filter(r => !usedEt.has(r) && r.e.direction === dir && r.kind !== 'notice'
+        && Math.abs(r.e.amount - Math.abs(amt)) < 0.005 && daysApart(r.e.et_date, date) >= -1 && daysApart(r.e.et_date, date) <= 5)
+        .sort((a, b) => Math.abs(daysApart(a.e.et_date, date)) - Math.abs(daysApart(b.e.et_date, date)));
+      const r = cands[0];
+      if (r) {
+        usedEt.add(r);
+        const e = r.e;
+        if (r.kind === 'sale' && r.job) {
+          const j = r.job;
+          const keep = j.balance < 0 && -j.balance <= 500 ? r2(-j.balance / 100) : 0;   // rounded up (cents)
+          const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
+          const net = Math.abs(amt) - keep;
+          const hst = r2(net - net / (1 + rate));
+          push(rowFor('bank', date, `E-transfer from ${title(e.name)} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.trim(), amt, 'hstSalesSplit',
+            { hst, keepChange: keep, note: r.note }));
+        } else if (r.kind === 'prema') {
+          push(rowFor('bank', date, `E-transfer to Prema South-Central Ontario${e.memo ? ' ' + e.memo : ''}`, amt, 'shopSupply', { note: r.note }));
+        } else if (r.kind === 'owner' && /PAYROLL|WAGE|PAY PERIOD|BOOK ?KEEPING/i.test(e.memo || '')) {
+          push(rowFor('bank', date, `Payroll to ${title(e.name)}`, amt, 'wages', { note: e.memo }));
+        } else {
+          const label = `E-transfer ${dir === 'in' ? 'from' : 'to'} ${title(e.name)}${e.memo ? ' (' + e.memo + ')' : ''}`;
+          const vc = ctx.vendorChoice(e.name);
+          const rule = matchRule(e.name);
+          if (vc) push(applyChoice('bank', l, vc, label));
+          else if (rule && !rule.pick) push(rowFor('bank', date, label, amt, rule.cat, {}));
+          else if (dir === 'in') push(rowFor('bank', date, label, amt, 'hstSalesSplit', { pick: true, note: 'No sale found for this e-transfer. Put in as a tire sale for now: confirm, or pick what it was.' }));
+          else push(rowFor('bank', date, label, amt, null, { pick: true, note: 'Pick a category.' }));
+        }
+        continue;
+      }
+      push(rowFor('bank', date, `E-transfer ${dir === 'in' ? 'received' : 'sent'}`, amt, null, { pick: true, note: 'No e-transfer email found for this one. Pick a category.' }));
+      continue;
+    }
+    // 3. Deposits matched to a sale
+    const dep = ctx.deposits.get(l.id);
+    if (dep) {
+      const j = dep.job;
+      const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
+      const net = amt - dep.keepChange;
+      push(rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
+        amt, 'hstSalesSplit', { hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
+      continue;
+    }
+    // 4. Fixed rules
+    if (/FEE|SERVICE CHARGE|PLAN FEE|OVERDRAFT|INTEREST/.test(D) && amt < 0) { push(rowFor('bank', date, 'Banking fee', amt, 'bank', { note: l.description })); continue; }
+    if (/AMEX|AMERICAN EXPRESS/.test(D) && amt < 0) { push(rowFor('bank', date, 'Amex bill payment', amt, 'amexPay')); continue; }
+    if (/CRA|RECEIVER GENERAL|CANADA REVENUE/.test(D) && amt < 0) { push(rowFor('bank', date, 'Canada Revenue Agency', amt, 'craTax', { pick: true, note: 'CRA payment: HST, payroll or corporate tax? Log it in CRA Remittances too.' })); continue; }
+    if (/POSTMA/.test(D) && amt > 0) { push(rowFor('bank', date, 'Payment from Postma Heating', amt, 'hstSalesSplit', { pick: true, note: 'Postma Heating payment: tire sale or consulting? Which invoice?' })); continue; }
+    if (amt > 0 && /DEPOSIT/.test(D)) { push(rowFor('bank', date, l.description, amt, 'hstSalesSplit', { pick: true, note: 'Deposit with no matching sale balance. Put in as a tire sale for now: which sale was it?' })); continue; }
+    // 5. Andrea's choice for this vendor, then her habits
+    const rule = matchRule(l.description);
+    const name = (rule && rule.name) || vendorName(l.description);
+    const vc = ctx.vendorChoice(l.description);
+    if (vc && !(rule && rule.pick)) { push(applyChoice('bank', l, vc, name)); continue; }
+    if (rule) { push(rowFor('bank', date, name + (amt > 0 ? ' return' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
+    push(rowFor('bank', date, name || l.description, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
+  }
+  return out;
+}
+
+// ── AMEX ────────────────────────────────────────────────────────────
+
+/** ctx: { tdgDocs, choices } */
+export function amexRows(lines, ctx) {
+  const out = [];
+  const usedDoc = new Set();
+  for (const l of lines) {
+    const D = l.description.toUpperCase();
+    const amt = l.amount, date = l.line_date;
+    const push = r => { r.lineId = l.id; r.date = date; r.card = l.card; out.push(r); };
+    if (l.card === 'Payments' || /PAYMENT RECEIVED/.test(D)) { push(rowFor('amex', date, 'Amex payment', amt, 'amexPay')); continue; }
+    const choice = ctx.choices.get(l.id);
+    if (choice) { push(applyChoice('amex', l, choice, vendorName(l.description))); continue; }
+    if (/TIRE DISCOUNTER/.test(D)) {
+      const credit = amt < 0;
+      const doc = ctx.tdgDocs.find(d => !usedDoc.has(d.number) && (d.kind === 'credit') === credit && Math.abs(Math.abs(d.amount) - Math.abs(amt)) < 0.005
+        && daysApart(date, d.doc_date) >= -3 && daysApart(date, d.doc_date) <= 12);
+      if (doc) usedDoc.add(doc.number);
+      const name = `Tire Discounter Group ${doc ? doc.number : ''}${doc && doc.po ? ' ' + doc.po : ''}`.trim();
+      push(rowFor('amex', date, name, amt, 'tiresCogs', {
+        receipt: doc ? 'TDG email' : '',
+        note: doc ? (doc.so ? 'SO ' + doc.so : '') : (credit ? 'Card refund with no TDG credit memo: a cancelled order.' : 'No TDG invoice found for this charge (yet). If the order was cancelled, look for the refund.'),
+      }));
+      continue;
+    }
+    const rule = matchRule(l.description);
+    const name = (rule && rule.name) || vendorName(l.description);
+    const who = l.card && /ANDREA/i.test(l.card) ? ' (Andrea\'s card)' : '';
+    const vc = ctx.vendorChoice(l.description);
+    if (vc && !(rule && rule.pick)) { push(applyChoice('amex', l, vc, name + who)); continue; }
+    if (rule) { push(rowFor('amex', date, name + who + (amt < 0 ? ' refund' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
+    push(rowFor('amex', date, name + who, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
+  }
+  return out;
+}
+
+/** Stable key for "this vendor": statement text without store numbers, card refs and city. */
+export function vendorKey(desc) {
+  return String(desc || '').toUpperCase()
+    .replace(/^(DEBIT CARD PURCHASE|POINT OF SALE|POS PURCHASE|BILL PAYMENT|PRE-AUTHORIZED DEBIT|RETURNED MERCHANDISE),?\s*/, '')
+    .replace(/\|.*$/, '').replace(/\*\S*/g, '').replace(/#\s*\d+/g, '').replace(/\b\d[\d-]{2,}\b/g, '')
+    .replace(/[^A-Z& ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+}
+
+/** Look-up for Andrea's vendor-wide picks (line_choices rows whose line_id is 'vendor:<key>'). */
+export function vendorChoiceLookup(choices) {
+  return desc => choices.get('vendor:' + vendorKey(desc)) || null;
+}
+
+function matchRule(s) {
+  const D = String(s || '').toUpperCase();
+  return VENDOR_RULES.find(r => r.re.test(D)) || null;
+}
+function title(s) { return String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()); }
+
+// ── Deposits → sales (used by _jobs.js so the Sales tab shows them as paid) ──
+
+/** BMO credits that are deposits (not Stripe, not e-transfers): match each to one open sale balance (exact or rounded up ≤ $5). */
+export function matchDeposits(jobs, bmoLines) {
+  const out = new Map();
+  const deps = bmoLines.filter(l => l.amount > 0 && /DEPOSIT/i.test(l.description) && !/STRIPE|E-?TRANSFER|DIRECT DEPOSIT/i.test(l.description))
+    .sort((a, b) => a.line_date.localeCompare(b.line_date) || b.amount - a.amount);
+  for (const l of deps) {
+    const c = Math.round(l.amount * 100);
+    const cands = jobs.filter(j => !j.test && j.balance > 0 && c >= j.balance && c - j.balance <= 500
+      && daysApart(j.date, l.line_date) >= -1 && daysApart(j.date, l.line_date) <= 75)
+      .sort((a, b) => (c - a.balance) - (c - b.balance) || daysApart(b.date, l.line_date) - daysApart(a.date, l.line_date));
+    if (!cands.length) continue;
+    const j = cands[0];
+    const keep = r2((c - j.balance) / 100);
+    j.payments.push({ date: l.line_date, bankDate: l.line_date, method: /ABM|ATM/i.test(l.description) ? 'Cash/cheque (ATM)' : 'Deposit', amount: j.balance, fee: 0, source: 'deposit', note: l.description });
+    j.balance = 0;
+    out.set(l.id, { job: j, keepChange: keep });
+  }
+  return out;
+}
+
+// ── Tab values ─────────────────────────────────────────────────────
+
+export function statementTabValues(layout, q, rows, stmts, syncedAt) {
+  const header = layout === 'bank' ? BANK_HEADER : AMEX_HEADER;
+  const values = [];
+  const row = (cells, note) => { const r = cells.slice(0, 38); while (r.length < NOTE_COL) r.push(''); r.push(note || ''); values.push(r); };
+  const band = new Array(38).fill('');
+  band[4] = 'REVENUE'; band[layout === 'bank' ? 10 : 9] = 'EXPENSES';
+  row([layout === 'bank' ? 'Bank (BMO)' : 'Amex', q.label], '');
+  row(band, '');
+  row(header, 'Notes');
+  const inQ = rows.filter(r => r.date >= q.start && r.date <= q.end);
+  const picks = inQ.filter(r => r.pick).length;
+  const sts = stmts.filter(s => s.account === (layout === 'bank' ? 'BMO' : 'AMEX') && s.period_end >= q.start && s.period_start <= q.end)
+    .sort((a, b) => a.period_end.localeCompare(b.period_end));
+  row(['', `Built by AI Bookkeeper from the ${layout === 'bank' ? 'BMO' : 'Amex'} statements uploaded in the app (${sts.map(s => shortDate(s.period_end)).join(', ') || 'none yet'}), Stripe, the e-transfer emails${layout === 'amex' ? ' and TDG\'s invoices' : ''}. Updated ${syncedAt}. ${picks ? picks + ' line(s) marked ❓ need a category: pick them in the app under Statements.' : 'Every line has a category.'}`], '');
+  if (layout === 'bank' && sts.length) {
+    const first = sts[0];
+    const o = new Array(38).fill(''); o[0] = 'Opening balance'; o[1] = `BMO statement ending ${shortDate(first.period_end)}`; o[2] = first.opening;
+    row(o, '');
+  }
+  for (const r of inQ) row(r.cells, (r.pick ? '❓ ' : '') + (r.note || ''));
+  row([], '');
+  const tot = new Array(38).fill('');
+  tot[1] = `Totals (${inQ.filter(r => r.cells[0]).length} lines)`;
+  for (let c = 2; c < 38; c++) {
+    if (c === 3) continue;
+    const s = inQ.reduce((a, r) => a + (typeof r.cells[c] === 'number' && (c !== 2 || r.cells[0]) ? r.cells[c] : 0), 0);
+    if (Math.abs(s) > 0.004) tot[c] = r2(s);
+  }
+  row(tot, '');
+  if (layout === 'bank' && sts.length) {
+    const last = sts[sts.length - 1];
+    const c = new Array(38).fill(''); c[0] = 'Closing balance'; c[1] = `BMO statement ending ${shortDate(last.period_end)}`; c[2] = last.closing;
+    row(c, '');
+  }
+  return values;
+}
+
+export const STATEMENT_TAB_OPTS = { cols: 40, money: [[2, 38]], widths: [[1, 300], [39, 380]] };

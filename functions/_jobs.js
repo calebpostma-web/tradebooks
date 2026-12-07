@@ -20,6 +20,7 @@
 import { localDate, shortDate } from './_stripe.js';
 import { matchTdg } from './_tdg.js';
 import { matchEtransfers } from './_etransfer.js';
+import { matchDeposits } from './_bank.js';
 
 const c = n => Math.round(Number(n || 0) * 100);           // dollars → cents
 const d = n => Math.round(n) / 100;                          // cents → dollars
@@ -44,6 +45,15 @@ export async function loadBooksData(env, from, to) {
     const r = await env.DB.prepare('SELECT * FROM etransfers WHERE et_date >= ?1').bind(back).all();
     etransfers = r.results || [];
   } catch (e) { /* etransfers table not migrated yet */ }
+  let statements = [], statementLines = [], lineChoices = [];
+  try {
+    const [st, sl, lc] = await env.DB.batch([
+      env.DB.prepare('SELECT * FROM statements WHERE period_end >= ?1 ORDER BY period_end').bind(back),
+      env.DB.prepare('SELECT * FROM statement_lines WHERE line_date >= ?1 ORDER BY account, line_date, seq').bind(back),
+      env.DB.prepare('SELECT * FROM line_choices'),
+    ]);
+    statements = st.results || []; statementLines = sl.results || []; lineChoices = lc.results || [];
+  } catch (e) { /* statements tables not migrated yet */ }
   let invoices = [], payments = [], websiteOk = false;
   if (env.WEBSITE_DB) {
     try {
@@ -56,7 +66,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices,
   };
 }
 
@@ -126,6 +136,9 @@ export function buildJobs(data) {
   // 7. Customer e-transfers from the BMO notices (phase 4a); re-finish the sales they paid
   const et = matchEtransfers(all, data.etransfers || []);
   for (const j of et.touched) finishJob(j, hstByLine);
+  // 8. Cash / cheque deposits on the BMO statement (phase 4b)
+  const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'));
+  for (const { job: j } of deposits.values()) finishJob(j, hstByLine);
   const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()));
   for (const j of all) {
     if (j.tdgActual != null) {
@@ -135,7 +148,7 @@ export function buildJobs(data) {
       j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
     }
   }
-  return { jobs: all, hstByLine, tdg, etransfers: et.rows };
+  return { jobs: all, hstByLine, tdg, etransfers: et.rows, deposits };
 }
 
 function finishJob(j, hstByLine) {

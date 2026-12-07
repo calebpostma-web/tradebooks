@@ -4,12 +4,14 @@
 //   🧾 Sales Q…    job records in the Sales Invoices layout (phase 2)
 //   🛞 TDG Q…      TDG invoices and credits in the Amex layout (phase 3)
 //   🔁 E-transfers Q…  BMO Interac e-Transfers, in and out (phase 4a)
+//   🏦 Bank Q… / 🟦 Amex Q…  uploaded statements in Andrea's Bank and Amex layouts (phase 4b)
 // One data load, one Google token and one metadata read per run.
 // ════════════════════════════════════════════════════════════════════
 
 import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
 import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
+import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -23,7 +25,7 @@ export async function writeBooksTabs(env, userId, dates) {
   const from = quarters.map(q => q.start).sort()[0];
   const to = quarters.map(q => q.end).sort().slice(-1)[0];
   const data = await loadBooksData(env, from, to);
-  const { jobs, hstByLine, tdg, etransfers } = buildJobs(data);
+  const { jobs, hstByLine, tdg, etransfers, deposits } = buildJobs(data);
 
   let sheets;
   try { sheets = await openSheets(env, userId); }
@@ -35,6 +37,11 @@ export async function writeBooksTabs(env, userId, dates) {
     linesByPayout.get(l.payout_id).push(l);
   }
   const syncedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
+  const sl = data.statementLines || [];
+  const vendorChoice = vendorChoiceLookup(choices);
+  const bRows = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice });
+  const aRows = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
   const out = [];
   for (const q of quarters) {
     try {
@@ -47,8 +54,14 @@ export async function writeBooksTabs(env, userId, dates) {
       await writeTab(sheets, '🛞 TDG ' + q.label, tdgTabValues(q, tdg, jobs), TDG_TAB_OPTS);
       const qEt = etransfers.filter(r => r.e.et_date >= q.start && r.e.et_date <= q.end);
       if (qEt.length) await writeTab(sheets, '🔁 E-transfers ' + q.label, etransferTabValues(q, etransfers, syncedAt), ETRANSFER_TAB_OPTS);
+      const inQ = r => r.date >= q.start && r.date <= q.end;
+      const qb = bRows.filter(inQ), qa = aRows.filter(inQ);
+      if (qb.length) await writeTab(sheets, '🏦 Bank ' + q.label, statementTabValues('bank', q, bRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
+      if (qa.length) await writeTab(sheets, '🟦 Amex ' + q.label, statementTabValues('amex', q, aRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
       out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length, tdgDocs: tdg.docs.filter(x => x.doc_date >= q.start && x.doc_date <= q.end).length,
-        etransfers: qEt.length, etMatched: qEt.filter(r => r.kind === 'sale').length });
+        etransfers: qEt.length, etMatched: qEt.filter(r => r.kind === 'sale').length,
+        bankLines: qb.filter(r => r.lineId && r.cells[0]).length, bankToPick: qb.filter(r => r.pick).length,
+        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length });
     } catch (e) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }

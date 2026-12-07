@@ -620,6 +620,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <button class="tab" onclick="showTab('payroll')"><span class="tab-icon">👥</span>Payroll</button>
   <button class="tab" onclick="showTab('yearend')"><span class="tab-icon">📦</span>Year-End Package</button>
   <button class="tab" onclick="showTab('taxai')"><span class="tab-icon">🧠</span>Tax Intelligence</button>
+  <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
 </div>
 
@@ -2590,6 +2591,38 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <!-- ════════════════════════════════════════════════════════════
      TAX INTELLIGENCE PANEL
 ═════════════════════════════════════════════════════════════ -->
+<div class="panel" id="panel-statements">
+<div class="page">
+  <div class="page-header">
+    <h1 class="page-title">Statements</h1>
+    <p class="page-sub">Drop in the monthly BMO and Amex statements (PDF, as downloaded). The app reads them, checks they add up, fills in everything it can from Stripe, the e-transfer emails, TDG and the website, and builds the Bank and Amex tabs in your layout. You only pick categories for what's left.</p>
+  </div>
+
+  <div class="card" id="stmDrop" style="border:2px dashed var(--rule);text-align:center;padding:1.6rem;cursor:pointer" onclick="document.getElementById('stmFile').click()"
+       ondragover="event.preventDefault();this.style.borderColor='var(--green)'" ondragleave="this.style.borderColor='var(--rule)'"
+       ondrop="event.preventDefault();this.style.borderColor='var(--rule)';stmFiles(event.dataTransfer.files)">
+    <div style="font-size:1.6rem">📄</div>
+    <div style="font-size:.95rem;margin-top:.3rem"><strong>Drop BMO or Amex statement PDFs here</strong>, or click to choose</div>
+    <div style="font-size:.78rem;color:var(--ink3);margin-top:.25rem">One month each. Uploading the same statement again replaces it.</div>
+    <input type="file" id="stmFile" accept="application/pdf,.pdf" multiple style="display:none" onchange="stmFiles(this.files);this.value=''">
+  </div>
+  <div id="stmRead"></div>
+
+  <div class="card" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;padding:1rem 1.25rem">
+    <div class="field" style="margin:0"><label>Show</label>
+      <select id="stmPeriod" onchange="stmLoad()">
+        <option value="quarter" selected>This quarter</option><option value="lastquarter">Last quarter</option>
+        <option value="fy">This fiscal year</option><option value="month">This month</option><option value="lastmonth">Last month</option>
+      </select></div>
+    <label style="font-size:.85rem;display:flex;gap:.4rem;align-items:center;margin-bottom:.4rem"><input type="checkbox" id="stmAll" onchange="stmRender()"> Show every line, not just the ones to pick</label>
+    <div style="flex:1"></div>
+    <button class="btn btn-outline btn-sm" onclick="stmLoad()">↻ Refresh</button>
+  </div>
+  <div id="stmStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
+  <div id="stmBody"></div>
+</div>
+</div>
+
 <div class="panel" id="panel-reports">
 <div class="page">
   <div class="page-header">
@@ -3750,7 +3783,7 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','reports'][i]===t));
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
@@ -3758,6 +3791,7 @@ function showTab(t){
   if (t === 'invoice') { try { invNumberInit(); invRefreshOpenList(); invRenderPayments(); } catch(e) { console.warn(e); } }
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
+  if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
 }
 // ════════════════════════════════════════════════════════════
 // REPORTS — sales by job type / weekday / month + CRA sales log
@@ -3947,6 +3981,128 @@ function reportsPrint(){
   const done = () => { document.body.classList.remove('print-reports'); pg.remove(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   window.print();
+}
+
+// ════════════════════════════════════════════════════════════
+// STATEMENTS — BMO / Amex PDFs → Bank and Amex tabs in Andrea's layout
+// Reading: app/js/statements.js (pdf.js in the browser, checked against the statement totals)
+// API: /api/statements/upload, /review, /choose
+// ════════════════════════════════════════════════════════════
+const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs';
+const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+let stmInitialized = false, stmData = null, stmPdfjs = null, stmReader = null;
+
+function stmInit(){ if (stmInitialized) return; stmInitialized = true; stmLoad(); }
+
+async function stmLibs(){
+  if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+  if (!stmReader) stmReader = await import('/app/js/statements.js?v=1');
+}
+
+async function stmFiles(files){
+  const box = document.getElementById('stmRead');
+  if (!files || !files.length) return;
+  try { await stmLibs(); } catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">Could not load the PDF reader: ${esc(String(e.message||e))}</div>`; return; }
+  for (const f of files) {
+    const id = 'stm' + Math.random().toString(36).slice(2, 8);
+    box.insertAdjacentHTML('afterbegin', `<div class="card" id="${id}" style="padding:1rem 1.25rem"><strong>${esc(f.name)}</strong> · reading…</div>`);
+    const card = document.getElementById(id);
+    try {
+      const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
+      const st = stmReader.readStatement(lines);
+      if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. If it's from another bank, use the Statement Importer tab.</div>`; continue; }
+      const c = st.checks;
+      const sum = st.account === 'BMO'
+        ? `${st.lines.length} lines · out $${fmtMoney(c.debits)} · in $${fmtMoney(c.credits)} · closing $${fmtMoney(c.closing)}`
+        : `${st.lines.length} lines · charges $${fmtMoney(c.charges)} · payments $${fmtMoney(c.payments || 0)} · new balance $${fmtMoney(c.newBalance || 0)}`;
+      card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center">
+          <div><strong>${st.account === 'BMO' ? 'BMO' : 'Amex'} · ${fmtDate(st.periodStart)} to ${fmtDate(st.periodEnd)}</strong>
+            <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${sum}</div>
+            <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">✓ Adds up to the statement's own totals</div></div>
+          <div class="stm-save-state" style="font-size:.85rem">Saving…</div></div>`;
+      const token = localStorage.getItem(AUTH_KEY);
+      const res = await fetch(`${API_BASE}/statements/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ filename: f.name, statement: { account: st.account, accountNo: st.accountNo, periodStart: st.periodStart, periodEnd: st.periodEnd, checks: st.checks,
+          lines: st.lines.map(l => ({ date: l.date, posted: l.posted || null, desc: l.desc, amount: l.amount, balance: l.balance ?? null, card: l.card || null })) } }) });
+      const out = await res.json();
+      card.querySelector('.stm-save-state').innerHTML = res.ok ? '<span style="color:var(--green)">Saved ✓</span>' : `<span style="color:var(--red)">${esc(out.error || 'Save failed')}</span>`;
+    } catch (e) {
+      card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this PDF: ${esc(String(e.message || e))}</div>`;
+    }
+  }
+  setTimeout(stmLoad, 800);
+}
+
+async function stmLoad(){
+  const st = document.getElementById('stmStatus');
+  const r = rpRange(document.getElementById('stmPeriod').value);
+  const token = localStorage.getItem(AUTH_KEY);
+  if (!token) { st.innerHTML = '<span style="color:var(--red)">Sign in required</span>'; return; }
+  st.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/statements/review?from=${rpYmd(r[0])}&to=${rpYmd(r[1])}`, { headers: { Authorization: 'Bearer ' + token } });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    stmData = d;
+    stmRender();
+  } catch (e) { st.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
+}
+
+function stmCatOptions(account, selected){
+  const cats = (stmData.categories || []).filter(c => account === 'BMO' ? c.bank : c.amex);
+  return cats.map(c => `<option value="${c.key}"${c.key === selected ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
+}
+
+function stmRender(){
+  const d = stmData; if (!d) return;
+  const st = document.getElementById('stmStatus'), body = document.getElementById('stmBody');
+  const all = document.getElementById('stmAll').checked;
+  const picks = d.lines.filter(l => l.pick);
+  const stList = d.statements.map(s => `${s.account === 'BMO' ? 'BMO' : 'Amex'} to ${fmtDate(s.period_end)}`).join(' · ');
+  st.innerHTML = `${d.lines.length} statement lines · <strong>${picks.length} to pick</strong>${stList ? ' · statements: ' + esc(stList) : ' · no statements uploaded for this period yet'}`;
+  const rows = (all ? d.lines : picks).slice().sort((a, b) => a.date.localeCompare(b.date) || a.account.localeCompare(b.account));
+  if (!rows.length) { body.innerHTML = `<div class="card" style="text-align:center;color:var(--green)">${d.lines.length ? 'Every line has a category. ✓' : ''}</div>`; return; }
+  const catLabel = k => ((d.categories || []).find(c => c.key === k) || {}).label || '';
+  body.innerHTML = `<div class="card" style="padding:.5rem .75rem"><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
+    <thead><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.66rem;text-transform:uppercase;letter-spacing:.05em">
+      <th style="text-align:left;padding:.4rem">Date</th><th style="text-align:left;padding:.4rem">Account</th><th style="text-align:left;padding:.4rem">What</th>
+      <th style="text-align:right;padding:.4rem">Amount</th><th style="text-align:left;padding:.4rem">Category</th><th style="text-align:left;padding:.4rem">HST</th><th></th></tr></thead>
+    <tbody>${rows.map((l, i) => `<tr style="border-bottom:1px solid var(--paper3);vertical-align:top" id="stmRow${i}">
+      <td style="padding:.45rem .4rem;white-space:nowrap">${fmtDate(l.date)}</td>
+      <td style="padding:.45rem .4rem;white-space:nowrap">${l.account === 'BMO' ? 'BMO' : 'Amex'}${l.card && /ANDREA/i.test(l.card) ? '<div style="font-size:.7rem;color:var(--ink3)">Andrea\'s card</div>' : ''}</td>
+      <td style="padding:.45rem .4rem">${esc(l.name || l.description)}<div style="font-size:.72rem;color:var(--ink3)">${esc(l.description)}${l.note ? ' · ' + esc(l.note) : ''}</div></td>
+      <td style="padding:.45rem .4rem;text-align:right;white-space:nowrap">${fmtMoney(l.total)}</td>
+      <td style="padding:.45rem .4rem">${l.pick || all ? `<select data-i="${i}" class="stm-cat" style="max-width:230px;font-size:.78rem;padding:.25rem">${l.category ? '' : '<option value="">— pick —</option>'}${stmCatOptions(l.account, l.category)}</select>
+          <label style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;color:var(--ink3);margin-top:.25rem"><input type="checkbox" class="stm-rem" data-i="${i}"${l.vendorKey ? '' : ' disabled'}> Always for ${esc(l.vendorKey || 'this vendor')}</label>` : esc(catLabel(l.category))}</td>
+      <td style="padding:.45rem .4rem"><select class="stm-hst" data-i="${i}" style="font-size:.78rem;padding:.25rem"><option value="auto">13% included</option><option value="none">No HST</option></select></td>
+      <td style="padding:.45rem .4rem;white-space:nowrap"><button class="btn btn-green btn-sm" onclick="stmSave(${i})">${l.chosen ? 'Update' : 'Save'}</button>
+        ${l.chosen ? `<button class="btn btn-outline btn-sm" style="margin-left:.25rem" onclick="stmClear(${i})">Undo</button>` : ''}<div class="stm-msg" style="font-size:.72rem;margin-top:.2rem"></div></td>
+    </tr>`).join('')}</tbody></table></div></div>
+    <div style="font-size:.75rem;color:var(--ink3)">Your picks go into the Bank and Amex tabs in the books within a minute or two. "Always for…" applies the same category to that vendor from now on (you can still change single lines).</div>`;
+  stmRows = rows;
+}
+let stmRows = [];
+
+async function stmSave(i){
+  const l = stmRows[i];
+  const tr = document.getElementById('stmRow' + i);
+  const cat = tr.querySelector('.stm-cat')?.value, hst = tr.querySelector('.stm-hst').value, rem = tr.querySelector('.stm-rem')?.checked;
+  const msg = tr.querySelector('.stm-msg');
+  if (!cat) { msg.innerHTML = '<span style="color:var(--red)">Pick a category</span>'; return; }
+  msg.textContent = 'Saving…';
+  const token = localStorage.getItem(AUTH_KEY);
+  const res = await fetch(`${API_BASE}/statements/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ lineId: l.lineId, category: cat, hstMode: hst, vendorKey: l.vendorKey, remember: !!rem }) });
+  const out = await res.json().catch(() => ({}));
+  msg.innerHTML = res.ok ? '<span style="color:var(--green)">Saved ✓</span>' : `<span style="color:var(--red)">${esc(out.error || 'Failed')}</span>`;
+  if (res.ok) { l.pick = false; l.chosen = true; l.category = cat; setTimeout(stmLoad, 1200); }
+}
+
+async function stmClear(i){
+  const l = stmRows[i];
+  const token = localStorage.getItem(AUTH_KEY);
+  await fetch(`${API_BASE}/statements/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ lineId: l.lineId, clear: true }) });
+  stmLoad();
 }
 
 function toast(msg,ms=3500){

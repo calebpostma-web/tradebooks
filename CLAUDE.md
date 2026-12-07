@@ -310,6 +310,19 @@ truth for its vars, cron and bindings.
   pick; Amex 82 lines, 23 to pick. Andrea's own Nov had: Nov 2 TDG −631.72 refund
   entered as a cost; Nov 14 $29.93 is Amazon, not TDG; ~20 lines uncategorized.
 
+## Ask box (2026-12-07)
+
+- "💬 Ask" button bottom-right on every page (`#askFab`, `#askPanel`,
+  `askOpen/askSend`; history in localStorage `tradebooks_ask_history`).
+- `POST /api/ask {question, history}` → `functions/_ask.js`: `ASK_GUIDE` (how
+  the books work, answer only from data, no guessing) + `booksContext()` = TSV
+  tables of the sales journal, e-transfers, TDG docs, Stripe payouts, statements
+  and statement lines from Apr 1 of the fiscal year (as of 120 days ago) to today.
+  The data block is prompt-cached. Model claude-opus-5-5, falls back to
+  claude-sonnet-5-5. Read-only. Every Q/A logged in D1 `ask_log` (migration 0013)
+  — read it to see what Andrea needs and where the data falls short.
+- `/claude-proxy` now refuses calls without a sign-in token (was open).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

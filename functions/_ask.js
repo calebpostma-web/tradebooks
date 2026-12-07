@@ -1,0 +1,94 @@
+// ════════════════════════════════════════════════════════════════════
+// ASK — Andrea's questions about the books, answered from the books.
+//
+// booksContext(data, from, to) turns the same job records the tabs are built
+// from (sales, e-transfers, TDG, Stripe, statement lines) into compact tables
+// for Claude. The answer can only be as good as these tables, so everything
+// the tabs show is here, and nothing else.
+// ════════════════════════════════════════════════════════════════════
+
+import { buildJobs } from './_jobs.js';
+import { salesLog } from './_reports.js';
+import { bankRows, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
+
+const m2 = n => (n == null || n === '' || isNaN(+n)) ? '' : (+n).toFixed(2);
+const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim();
+const tsv = (head, rows) => [head.join('\t'), ...rows.map(r => r.map(clean).join('\t'))].join('\n');
+
+export const ASK_GUIDE = `You are the bookkeeping helper built into AI Bookkeeper (aibookkeeper.ca) for PC Tires, a tire shop in Pain Court, Ontario, run by Postma Contracting Inc. (PCI). You're answering Andrea Postma, who keeps the books, or Caleb Postma, who owns it. They used to email these questions back and forth; now they ask you.
+
+How to answer:
+- Answer only from the BOOKS DATA below. Never guess a number, a name or a match. If the answer isn't in the data, say so plainly and say what's missing (e.g. "the October Amex statement hasn't been uploaded", "the website only numbered walk-in invoices from Nov 10").
+- Be short and direct, Canadian spelling. Lead with the answer. Give invoice / order numbers (PCT-…, #5xxx), dates and amounts to the cent so she can find the line.
+- When you add things up, list what you added and give the total. Do the arithmetic carefully; re-check sums.
+- If something looks wrong in the books (a payment with no sale, a TDG charge with no invoice, a sale still owing), say so and say how to fix it in the app.
+- You can't change the books. Point her to where it's done: Statements tab (pick a category for a statement line, "always for this vendor"), Reports tab (sales log, CSV / PDF), the 🧾 Sales / 💳 Stripe / 🛞 TDG / 🔁 E-transfers / 🏦 Bank / 🟦 Amex tabs in the books Google Sheet (rebuilt automatically every few hours and after each upload or pick).
+- Tax rules and judgment calls (is this deductible, how to treat a shareholder loan): give the facts from the books and say it's a question for the accountant. Don't give tax advice as fact.
+- Plain text. Short lists are fine. No tables wider than 4 columns.
+
+How the books work:
+- Fiscal year ends March 31. Q1 Apr–Jun, Q2 Jul–Sep, Q3 Oct–Dec, Q4 Jan–Mar.
+- Cash basis. HST 13% (13/113 of a total that includes HST). Status-card sales charge 5% instead. Google Ads, bank and Stripe fees, wages, insurance, CRA and Amex payments carry no HST.
+- A "sale" (job) is a website order (PCT-xxxxxx, from the order email) and/or a website invoice (#5000 and up, from Nov 10, 2026), with its payments: Stripe (card, net of the Stripe fee, paid out to BMO in batches called payouts), Interac e-transfer (from the BMO e-transfer emails), cash/cheque (ATM deposits matched to the balance owing, round-up = "Keep the Change"), debit or cash recorded on the website.
+- Tires come from TDG (Tire Discounter Group). TDG emails an invoice (INV…) per order, with the SO number; credit memos (returns, cancellations) come as credits. TDG charges the Amex card. TDG cost in the sales journal is TDG's total incl. HST; profit = sale before HST − TDG cost before HST − Stripe fee (no overhead).
+- Prema is the shop-supplies supplier, paid by e-transfer; the memo is Prema's invoice number.
+- The BMO account also carries Postma Contracting money (Postma Heating payments, school donations, family transfers). Those are labelled, not matched to tire sales.
+- Statement lines: every line of each uploaded BMO / Amex statement, with the category the app chose. "pick" = the app couldn't decide and Andrea needs to choose. "chosen" = Andrea already picked.
+- Andrea's own quarterly Excel workbook (Bank, Amex, Sales Invoices, HST, Home Office tabs) is hers; the app's tabs copy its layout so she can compare. The app never edits her file.`;
+
+/** Compact tables of everything the books know for [from, to]. */
+export function booksContext(data, from, to) {
+  const { jobs, hstByLine, etransfers, deposits, tdg } = buildJobs(data);
+  const inR = d => d && d >= from && d <= to;
+  const out = [];
+
+  // 1. Sales journal
+  const log = salesLog(jobs, from, to);
+  out.push(`SALES JOURNAL (${log.length} sales, ${from} to ${to}; money in $; payments as date method amount)`);
+  out.push(tsv(['date', 'day', 'invoice', 'order', 'customer', 'type', 'what', 'tires', 'TDG invoices', 'TDG SO', 'before HST', 'HST', 'total', 'deposit', 'payments', 'paid', 'owing', 'status', 'TDG cost', 'Stripe fee', 'profit'],
+    log.map(r => [r.date, (r.weekday || '').slice(0, 3), r.invoice, r.order, r.customer, r.type, String(r.description || '').slice(0, 120), r.tires || '', r.tdgInvoices, r.tdgSo,
+      m2(r.subtotal), m2(r.hst), m2(r.total), r.deposit ? m2(r.deposit) : '', (r.payments || []).map(p => `${p.date} ${p.method} ${m2(p.amount)}`).join('; '),
+      m2(r.paid), r.balance ? m2(r.balance) : '', r.status, r.tdgCost ? m2(r.tdgCost) : '', r.stripeFee ? m2(r.stripeFee) : '', m2(r.profit)])));
+
+  // 2. E-transfers
+  const ets = (etransfers || []).filter(r => inR(r.e.et_date));
+  out.push(`\nE-TRANSFERS (${ets.length}; from the Interac emails on the BMO account)`);
+  out.push(tsv(['date', 'in/out', 'name', 'amount', 'message', 'reference', 'what the app made of it'],
+    ets.map(r => [r.e.et_date, r.e.direction === 'in' ? 'in' : 'out', r.e.name, m2(r.e.amount), r.e.memo || '', r.e.ref || '',
+      (r.kind || '') + (r.note ? ': ' + r.note : '') + (r.e.needs_claim ? ' (claim notice, not yet deposited)' : '')])));
+
+  // 3. TDG documents
+  const docs = ((tdg && tdg.docs) || []).filter(d => inR(d.doc_date)).sort((a, b) => a.doc_date.localeCompare(b.doc_date));
+  out.push(`\nTDG INVOICES AND CREDITS (${docs.length}; amounts incl. HST)`);
+  out.push(tsv(['date', 'number', 'kind', 'amount', 'SO', 'RMA', 'sale', 'return of'],
+    docs.map(d => [d.doc_date, d.number, d.kind, m2(d.amount), d.so || '', d.rma || '', d.job ? `${d.job.pct || d.job.key || ''} ${d.job.name || ''}`.trim() : '', d.against || ''])));
+  const open = jobs.filter(j => j.tdgOpen && inR(j.date));
+  if (open.length) out.push('TDG orders with no TDG invoice (probably cancelled; refund owed on the card): ' + open.map(j => `${j.date} ${j.pct} ${j.name} $${m2(j.tdgTotal / 100)}`).join('; '));
+
+  // 4. Stripe payouts
+  const lp = new Map();
+  for (const l of data.lines || []) { if (!lp.has(l.payout_id)) lp.set(l.payout_id, []); lp.get(l.payout_id).push(l); }
+  const pos = (data.payouts || []).filter(p => inR(p.arrival_date)).sort((a, b) => a.arrival_date.localeCompare(b.arrival_date));
+  out.push(`\nSTRIPE PAYOUTS TO BMO (${pos.length})`);
+  out.push(tsv(['arrives', 'amount', 'what is in it'], pos.map(p => [p.arrival_date, m2(p.amount),
+    (lp.get(p.id) || []).map(l => `${l.description || l.category} ${m2(l.gross)} fee ${m2(l.fee)}`).join('; ').slice(0, 600)])));
+
+  // 5. Statements and their lines
+  const stmts = (data.statements || []).filter(s => s.period_end >= from && s.period_start <= to);
+  out.push(`\nSTATEMENTS UPLOADED: ${stmts.length ? stmts.map(s => `${s.account} ${s.period_start} to ${s.period_end} (${s.line_count} lines)`).join('; ') : 'none in this period'}`);
+  const sl = data.statementLines || [];
+  if (sl.length) {
+    const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
+    const ctx = { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vendorChoiceLookup(choices) };
+    const rows = [
+      ...bankRows(sl.filter(l => l.account === 'BMO'), ctx).map(r => ['BMO', r]),
+      ...amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice }).map(r => ['AMEX', r]),
+    ].filter(([, r]) => r.lineId && r.cells[0] && inR(r.date));
+    const byId = new Map(sl.map(l => [l.id, l]));
+    const cat = r => r.cat === 'hstSalesSplit' ? 'Tire sale' : (CATS[r.cat] ? CATS[r.cat][0] : '');
+    out.push(`STATEMENT LINES (${rows.length}; amount as on the statement: BMO + = money in, Amex + = charge)`);
+    out.push(tsv(['account', 'date', 'statement text', 'card', 'amount', 'app name', 'category', 'status', 'note'],
+      rows.map(([a, r]) => { const s = byId.get(r.lineId) || {}; return [a, r.date, s.description || '', a === 'AMEX' ? (s.card || '') : '', m2(s.amount), r.cells[1], cat(r), r.chosen ? 'chosen' : r.pick ? 'pick' : '', r.note || '']; })));
+  }
+  return out.join('\n');
+}

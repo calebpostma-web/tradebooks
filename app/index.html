@@ -2769,6 +2769,23 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 </div><!-- /panel-taxai -->
 
 <div class="toast" id="toast"></div>
+<!-- ASK — questions about the books, answered from the books (functions/api/ask.js) -->
+<button id="askFab" onclick="askOpen()" title="Ask about the books" style="position:fixed;right:1.25rem;bottom:1.25rem;z-index:900;border:none;border-radius:999px;padding:.75rem 1.1rem;background:var(--green);color:#fff;font-weight:600;font-size:.95rem;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer;display:block">💬 Ask</button>
+<style>@media print{#askFab,#askPanel{display:none!important}}</style>
+<div id="askPanel" style="position:fixed;right:1rem;bottom:1rem;z-index:901;width:min(440px,calc(100vw - 2rem));height:min(640px,calc(100vh - 2rem));background:var(--paper,#fff);border:1px solid var(--rule);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden">
+  <div style="display:flex;align-items:center;gap:.5rem;padding:.8rem 1rem;border-bottom:1px solid var(--rule)">
+    <div style="flex:1"><strong>Ask about the books</strong><div style="font-size:.72rem;color:var(--ink3)">Sales, payments, e-transfers, TDG, Stripe and statements. It reads the books; it can't change them.</div></div>
+    <button class="btn btn-outline btn-sm" onclick="askClear()" title="Start over">New</button>
+    <button class="btn btn-outline btn-sm" onclick="askClose()" title="Close">✕</button>
+  </div>
+  <div id="askLog" style="flex:1;overflow-y:auto;padding:.9rem 1rem;font-size:.88rem;line-height:1.45"></div>
+  <form onsubmit="event.preventDefault();askSend()" style="display:flex;gap:.5rem;padding:.75rem;border-top:1px solid var(--rule)">
+    <textarea id="askInput" rows="2" placeholder="e.g. Who paid the $67.80 e-transfer on Nov 17?" style="flex:1;resize:none;font:inherit;font-size:.88rem;padding:.5rem;border:1px solid var(--rule);border-radius:8px"
+      onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askSend()}"></textarea>
+    <button class="btn btn-green" id="askBtn" type="submit">Ask</button>
+  </form>
+</div>
+
 </div><!-- /appContent -->
 
 <script>
@@ -3330,7 +3347,7 @@ function showSignup()     { setScreen('signup'); }
 function showOnboarding() { setScreen('onboarding'); }
 function showApp()        {
   setScreen('app');
-  if (SCAN_MODE) { rcptScanModeInit(); return; }
+  if (SCAN_MODE) { const f = document.getElementById('askFab'); if (f) f.style.display = 'none'; rcptScanModeInit(); return; }
   // Fire-and-forget schema check — banner will appear if migrations are pending.
   // Defined later in the file; guard for definition order.
   if (typeof checkPendingSchemaMigrations === 'function') {
@@ -4103,6 +4120,51 @@ async function stmClear(i){
   const token = localStorage.getItem(AUTH_KEY);
   await fetch(`${API_BASE}/statements/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ lineId: l.lineId, clear: true }) });
   stmLoad();
+}
+
+// ════════════════════════════════════════════════════════════
+// ASK — chat about the books (POST /api/ask). History stays in this browser.
+// ════════════════════════════════════════════════════════════
+const ASK_KEY = 'tradebooks_ask_history';
+let askHistory = [];
+try { askHistory = JSON.parse(localStorage.getItem(ASK_KEY) || '[]').slice(-20); } catch (e) { askHistory = []; }
+const ASK_STARTERS = [
+  'What still needs a category on the statements?',
+  'Which sales still have money owing?',
+  'What did we sell on Saturdays this quarter?',
+  'Which TDG charges have no invoice?',
+];
+function askSave(){ try { localStorage.setItem(ASK_KEY, JSON.stringify(askHistory.slice(-20))); } catch (e) {} }
+function askFmt(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>'); }
+function askRender(pending){
+  const log = document.getElementById('askLog');
+  if (!askHistory.length && !pending) {
+    log.innerHTML = `<div style="color:var(--ink3);font-size:.85rem;margin-bottom:.6rem">Ask the way you'd ask in an email. Try:</div>` +
+      ASK_STARTERS.map(q => `<button class="btn btn-outline btn-sm" style="display:block;margin:.3rem 0;text-align:left;white-space:normal" onclick="document.getElementById('askInput').value=${esc(JSON.stringify(q))};askSend()">${esc(q)}</button>`).join('');
+    return;
+  }
+  const bubble = (who, html) => who === 'q'
+    ? `<div style="margin:.5rem 0 .5rem 2.5rem;padding:.55rem .75rem;background:var(--paper3,#eef3ee);border-radius:10px">${html}</div>`
+    : `<div style="margin:.5rem 2rem .9rem 0;padding:.1rem 0">${html}</div>`;
+  log.innerHTML = askHistory.map(h => bubble('q', askFmt(h.q)) + bubble('a', h.a ? askFmt(h.a) : `<span style="color:var(--red)">${esc(h.err || 'No answer')}</span>`)).join('')
+    + (pending ? bubble('q', askFmt(pending)) + bubble('a', '<span style="color:var(--ink3)">Looking through the books…</span>') : '');
+  log.scrollTop = log.scrollHeight;
+}
+function askOpen(){ document.getElementById('askPanel').style.display = 'flex'; document.getElementById('askFab').style.display = 'none'; askRender(); setTimeout(() => document.getElementById('askInput').focus(), 50); }
+function askClose(){ document.getElementById('askPanel').style.display = 'none'; document.getElementById('askFab').style.display = 'block'; }
+function askClear(){ askHistory = []; askSave(); askRender(); }
+async function askSend(){
+  const box = document.getElementById('askInput'), btn = document.getElementById('askBtn');
+  const q = box.value.trim(); if (!q || btn.disabled) return;
+  box.value = ''; btn.disabled = true; askRender(q);
+  const entry = { q, a: null, at: new Date().toISOString() };
+  try {
+    const res = await fetch(`${API_BASE}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+      body: JSON.stringify({ question: q, history: askHistory.filter(h => h.a).slice(-8).map(h => ({ q: h.q, a: h.a })) }) });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.answer) entry.a = d.answer; else entry.err = d.error || ('Error ' + res.status);
+  } catch (e) { entry.err = 'Could not reach the server: ' + e.message; }
+  askHistory.push(entry); askSave(); askRender(); btn.disabled = false; box.focus();
 }
 
 function toast(msg,ms=3500){

@@ -41,12 +41,11 @@ export async function onRequestPost(context) {
     }
   }
 
-  // If no valid auth and we're in production mode, reject
-  // For now, allow unauthenticated calls during migration
-  // Uncomment the next 3 lines when ready to enforce auth:
-  // if (!userId) {
-  //   return json({ error: 'Authentication required' }, 401);
-  // }
+  // Sign-in required: every caller in the app sends its token, and without this
+  // anyone who found the URL could spend the Anthropic credit (2026-12-07).
+  if (!userId) {
+    return json({ error: 'Sign in required' }, 401);
+  }
 
   // ── Rate limiting (per-user, per-day) ──
   if (userId && env.DB) {

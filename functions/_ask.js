@@ -10,6 +10,7 @@
 import { buildJobs } from './_jobs.js';
 import { salesLog } from './_reports.js';
 import { bankRows, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
+import { HEADING } from './_payables.js';
 
 const m2 = n => (n == null || n === '' || isNaN(+n)) ? '' : (+n).toFixed(2);
 const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim();
@@ -33,6 +34,7 @@ How the books work:
 - Tires come from TDG (Tire Discounter Group). TDG emails an invoice (INV…) per order, with the SO number; credit memos (returns, cancellations) come as credits. TDG charges the Amex card. TDG cost in the sales journal is TDG's total incl. HST; profit = sale before HST − TDG cost before HST − Stripe fee (no overhead).
 - Prema is the shop-supplies supplier, paid by e-transfer; the memo is Prema's invoice number.
 - The BMO account also carries Postma Contracting money (Postma Heating payments, school donations, family transfers). Those are labelled, not matched to tire sales.
+- Andrea's columns roll up to the accountant's headings (cost of sales, advertising and promotion, amortization, conferences, dues and memberships, fuel, insurance, interest and bank charges, management salary, meals and entertainment, professional fees, property taxes, repairs and maintenance, small tools, supplies, telephone, travel, uniforms, utilities, vehicle expenses), shown as "column → heading". The 📕 Payables tab is the payables journal with totals by heading.
 - Statement lines: every line of each uploaded BMO / Amex statement, with the category the app chose. "pick" = the app couldn't decide and Andrea needs to choose. "chosen" = Andrea already picked.
 - Andrea's own quarterly Excel workbook (Bank, Amex, Sales Invoices, HST, Home Office tabs) is hers; the app's tabs copy its layout so she can compare. The app never edits her file.`;
 
@@ -85,7 +87,7 @@ export function booksContext(data, from, to) {
       ...amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice }).map(r => ['AMEX', r]),
     ].filter(([, r]) => r.lineId && r.cells[0] && inR(r.date));
     const byId = new Map(sl.map(l => [l.id, l]));
-    const cat = r => r.cat === 'hstSalesSplit' ? 'Tire sale' : (CATS[r.cat] ? CATS[r.cat][0] : '');
+    const cat = r => r.cat === 'hstSalesSplit' ? 'Tire sale' : r.source === 'stripe' ? 'Stripe payout (sales on the Stripe tab)' : (CATS[r.cat] ? CATS[r.cat][0] + (HEADING[r.cat] ? ' → ' + HEADING[r.cat] : '') : '');
     out.push(`STATEMENT LINES (${rows.length}; amount as on the statement: BMO + = money in, Amex + = charge)`);
     out.push(tsv(['account', 'date', 'statement text', 'card', 'amount', 'app name', 'category', 'status', 'note'],
       rows.map(([a, r]) => { const s = byId.get(r.lineId) || {}; return [a, r.date, s.description || '', a === 'AMEX' ? (s.card || '') : '', m2(s.amount), r.cells[1], cat(r), r.chosen ? 'chosen' : r.pick ? 'pick' : '', r.note || '']; })));

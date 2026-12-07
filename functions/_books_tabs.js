@@ -5,6 +5,7 @@
 //   🛞 TDG Q…      TDG invoices and credits in the Amex layout (phase 3)
 //   🔁 E-transfers Q…  BMO Interac e-Transfers, in and out (phase 4a)
 //   🏦 Bank Q… / 🟦 Amex Q…  uploaded statements in Andrea's Bank and Amex layouts (phase 4b)
+//   📕 Payables Q…  payables journal + totals by the accountant's headings (_payables.js)
 // One data load, one Google token and one metadata read per run.
 // ════════════════════════════════════════════════════════════════════
 
@@ -12,6 +13,7 @@ import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB
 import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
 import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
+import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -58,10 +60,12 @@ export async function writeBooksTabs(env, userId, dates) {
       const qb = bRows.filter(inQ), qa = aRows.filter(inQ);
       if (qb.length) await writeTab(sheets, '🏦 Bank ' + q.label, statementTabValues('bank', q, bRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
       if (qa.length) await writeTab(sheets, '🟦 Amex ' + q.label, statementTabValues('amex', q, aRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
+      const pay = payablesRows(bRows, aRows, data.tdgDocs || [], data.statements || [], q.start, q.end);
+      if (pay.length) await writeTab(sheets, '📕 Payables ' + q.label, payablesTabValues(q, pay, syncedAt), PAYABLES_TAB_OPTS);
       out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length, tdgDocs: tdg.docs.filter(x => x.doc_date >= q.start && x.doc_date <= q.end).length,
         etransfers: qEt.length, etMatched: qEt.filter(r => r.kind === 'sale').length,
         bankLines: qb.filter(r => r.lineId && r.cells[0]).length, bankToPick: qb.filter(r => r.pick).length,
-        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length });
+        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length, payables: pay.length });
     } catch (e) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }

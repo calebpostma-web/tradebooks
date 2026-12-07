@@ -323,6 +323,21 @@ truth for its vars, cron and bindings.
   — read it to see what Andrea needs and where the data falls short.
 - `/claude-proxy` now refuses calls without a sign-in token (was open).
 
+## Andrea's Dec 7 requests
+
+- **Stripe off the Bank tab:** each Stripe payout is now ONE row on 🏦 Bank
+  (HST / sales / fee summed so the columns still equal the deposit; any
+  non-sale remainder, e.g. minimum balance, is in the note). Per-sale detail
+  stays on 💳 Stripe.
+- **Payables journal:** `functions/_payables.js` → tab `📕 Payables Q…`: every
+  purchase from the statements (card payments, CRA, owner money left out) +
+  TDG invoices not yet on an uploaded Amex statement, then totals by the
+  accountant's headings (`HEADING`: her columns → cost of sales, advertising,
+  amortization, … vehicle expenses). Statements picker groups by heading.
+- #5001 = Lionel Hartsom PCT-ODP70A (Nov 11, $780.42, $50 recorded as cash; no
+  balance payment found). The Nov 10 $90.40 is a Stripe walk-in tire swap with
+  no website invoice number (walk-ins got numbers from #5004, Nov 12).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

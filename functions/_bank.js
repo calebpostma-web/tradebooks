@@ -165,11 +165,24 @@ export function bankRows(lines, ctx) {
       if (po) {
         usedPo.add(po.id);
         const { rows, check } = bankRowsForPayout(po, ctx.linesByPayout.get(po.id) || [], ctx.hstByLine);
-        rows.forEach((r, i) => {
-          const cells = r.cells.slice(); while (cells.length < 38) cells.push('');
-          if (i === 0) { cells[0] = date; }
-          push({ cells, note: (i === 0 && !check.ok ? check.detail + ' ' : '') + (r.note || ''), pick: false, source: 'stripe' });
-        });
+        // One line per payout (Andrea, Dec 7: "a Stripe tab so that my BMO tab does not have to
+        // list all the Stripe transactions"). The sales inside it are on the 💳 Stripe tab;
+        // here their HST, sales and fees are added up so the columns still balance.
+        const kids = rows.slice(1);
+        const cells = rows[0].cells.slice(); while (cells.length < 38) cells.push('');
+        cells[0] = date;
+        const sales = kids.filter(k => k.cells[4] !== '' || k.cells[7] !== '').length;
+        cells[1] = `Stripe payout (${sales} sale${sales === 1 ? '' : 's'})`;
+        cells[3] = 'Stripe tab';
+        for (const c of [4, 7, 8, 12]) {
+          const t = kids.reduce((a, k) => a + (typeof k.cells[c] === 'number' ? Math.round(k.cells[c] * 100) : 0), 0);
+          cells[c] = t ? t / 100 : '';
+        }
+        const flagged = kids.filter(k => k.note && !/^Sale taxed at/.test(k.note)).length;
+        const inCols = Math.round(((+cells[4] || 0) + (+cells[7] || 0) + (+cells[8] || 0) - (+cells[12] || 0)) * 100);
+        const rest = Math.round(amt * 100) - inCols;
+        const restNote = rest ? ` $${(Math.abs(rest) / 100).toFixed(2)} of it is ${rest > 0 ? 'not a sale' : 'taken back'} (Stripe minimum balance or adjustment): see the Stripe tab.` : '';
+        push({ cells, note: (check.ok ? '' : check.detail + ' ') + 'Each sale is on the 💳 Stripe tab.' + restNote + (flagged ? ` ${flagged} line(s) there have a note to check.` : ''), pick: false, source: 'stripe' });
         continue;
       }
       push(rowFor('bank', date, 'Stripe payout', amt, null, { note: 'Stripe payout not found in Stripe yet: the next sync fills in the sales.', pick: true }));
@@ -260,7 +273,7 @@ export function amexRows(lines, ctx) {
       const name = `Tire Discounter Group ${doc ? doc.number : ''}${doc && doc.po ? ' ' + doc.po : ''}`.trim();
       push(rowFor('amex', date, name, amt, 'tiresCogs', {
         receipt: doc ? 'TDG email' : '',
-        note: doc ? (doc.so ? 'SO ' + doc.so : '') : (credit ? 'Card refund with no TDG credit memo: a cancelled order.' : 'No TDG invoice found for this charge (yet). If the order was cancelled, look for the refund.'),
+        note: doc ? (doc.so ? (/^SO/i.test(doc.so) ? doc.so : 'SO ' + doc.so) : '') : (credit ? 'Card refund with no TDG credit memo: a cancelled order.' : 'No TDG invoice found for this charge (yet). If the order was cancelled, look for the refund.'),
       }));
       continue;
     }

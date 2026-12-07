@@ -4065,9 +4065,14 @@ async function stmLoad(){
   } catch (e) { st.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
 }
 
+// Grouped under the accountant's headings (Andrea, Dec 7); her own column names inside each group.
 function stmCatOptions(account, selected){
   const cats = (stmData.categories || []).filter(c => account === 'BMO' ? c.bank : c.amex);
-  return cats.map(c => `<option value="${c.key}"${c.key === selected ? ' selected' : ''}>${esc(c.label)}</option>`).join('');
+  const groups = [];
+  for (const c of cats) { const h = c.heading || 'Other'; let g = groups.find(x => x.h === h); if (!g) groups.push(g = { h, cs: [] }); g.cs.push(c); }
+  const rank = h => h === 'Sales (money in)' ? 0 : h === 'Not an expense' ? 2 : 1;
+  groups.sort((a, b) => rank(a.h) - rank(b.h) || a.h.localeCompare(b.h));
+  return groups.map(g => `<optgroup label="${esc(g.h)}">` + g.cs.map(c => `<option value="${c.key}"${c.key === selected ? ' selected' : ''}>${esc(c.label)}</option>`).join('') + '</optgroup>').join('');
 }
 
 function stmRender(){

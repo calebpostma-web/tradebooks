@@ -2,6 +2,7 @@
 import { loadBooksData, buildJobs } from './_jobs.js';
 import { bankRows, amexRows, vendorChoiceLookup, vendorKey, CATS } from './_bank.js';
 import { localDate } from './_stripe.js';
+import { HEADING, NOT_EXPENSE } from './_payables.js';
 
 export const WORKER_SYNC = 'https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync';
 
@@ -53,6 +54,7 @@ export function statementRowsFrom(data, from, to) {
   return {
     statements: (data.statements || []).filter(s => s.period_end >= from && s.period_start <= to),
     lines: [...bank.filter(inRange).map(r => shape(r, 'BMO')), ...amex.filter(inRange).map(r => shape(r, 'AMEX'))],
-    categories: Object.entries(CATS).filter(([k]) => !['hstSales', 'hstPaid'].includes(k)).map(([k, v]) => ({ key: k, label: v[0], bank: v[1] != null, amex: v[2] != null })),
+    categories: Object.entries(CATS).filter(([k]) => !['hstSales', 'hstPaid'].includes(k)).map(([k, v]) => ({ key: k, label: v[0], bank: v[1] != null, amex: v[2] != null,
+      heading: ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(k) ? 'Sales (money in)' : HEADING[k] === null ? 'Not an expense' : (HEADING[k] || 'Other') })),
   };
 }

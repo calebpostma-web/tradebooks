@@ -24,6 +24,7 @@ export function jobType(j) {
   const kind = j.invoice && j.invoice.kind;
   if (j.order || kind === 'order') return 'Tire sale';
   if (kind === 'walkin' || desc) {
+    if (/purchase|new tires?|tires? sale|tires and i/.test(desc)) return 'Tire sale';
     if (/swap|change ?over|seasonal/.test(desc)) return 'Tire swap';
     if (/flat|repair|patch|plug|puncture/.test(desc)) return 'Flat repair';
     if (/balanc|rotat/.test(desc)) return 'Balance & rotation';
@@ -52,10 +53,16 @@ export function salesLog(jobs, from, to) {
         weekday: weekdayOf(j.date),
         invoice: j.invoiceNo ? '#' + j.invoiceNo : '',
         order: j.pct || '',
-        customer: j.name || '',
+        customer: j.stripeOnly ? '' : (j.name || ''),   // card-reader walk-ins have a job label, not a name
         type: jobType(j),
         description: String((j.order && j.order.items) || (j.invoice && j.invoice.description) || j.label || '').slice(0, 120),
         tires: j.order ? (j.order.tires || 0) : 0,
+        tdgInvoices: j.tdgInvoiceNos || '',
+        tdgSo: j.tdgSo || '',
+        deposit: d(j.deposit || 0),
+        // Each payment on its own: date, how, amount (refunds negative)
+        payments: (j.payments || []).filter(p => p.amount).sort((a, b) => String(a.date).localeCompare(String(b.date)))
+          .map(p => ({ date: p.date || '', method: p.method || (p.source === 'etransfer' ? 'E-transfer' : 'Stripe'), amount: d(p.amount) })),
         subtotal: d(j.subtotal),
         hst: d(j.hst),
         total: d(j.total),

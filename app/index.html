@@ -2594,7 +2594,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <div class="page">
   <div class="page-header">
     <h1 class="page-title">Reports</h1>
-    <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales log below is the record of every sale for CRA.</p>
+    <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
 
   <div class="card rp-noprint" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end">
@@ -2614,7 +2614,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <div class="field" style="margin:0"><label>To</label><input type="date" id="rpTo" onchange="document.getElementById('rpPeriod').value='custom'"></div>
     <button class="btn btn-green" onclick="reportsLoad()">Run report</button>
     <div style="flex:1"></div>
-    <button class="btn btn-outline btn-sm" onclick="reportsCsv()">⬇ Sales log (CSV)</button>
+    <button class="btn btn-outline btn-sm" onclick="reportsCsv()">⬇ Sales journal (CSV)</button>
     <button class="btn btn-outline btn-sm" onclick="reportsPrint()">🖨 Print / PDF</button>
   </div>
 
@@ -3880,36 +3880,43 @@ function reportsRender(d){
   const loose = u.count ? `<div class="card" style="padding:1rem 1.25rem;background:var(--paper2)">
       <div style="font-size:.88rem"><strong>${u.count} e-transfers in (${rpMoney(u.total)})</strong> aren't tied to a sale, so they're not counted above: walk-ins before the website, contracting work, or family money. They're on the E-transfers tab in the books.</div></div>` : '';
 
+  const td = (v, x = '') => `<td style="padding:.35rem .5rem;vertical-align:top;${x}">${v}</td>`;
+  const R = 'text-align:right;white-space:nowrap';
+  const shortD = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
   const rows = d.sales.map(r => `<tr style="border-bottom:1px solid var(--paper3)">
-      <td style="padding:.35rem .5rem;white-space:nowrap">${fmtDate(r.date)}</td>
-      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.weekday.slice(0,3))}</td>
-      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.invoice || r.order)}</td>
-      <td style="padding:.35rem .5rem">${esc(r.customer)}</td>
-      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.type)}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.subtotal)}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.hst)}${r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.total)}</td>
-      <td style="padding:.35rem .5rem;white-space:nowrap">${esc(r.methods)}</td>
-      <td style="padding:.35rem .5rem;white-space:nowrap">${r.balance > 0 ? '<span style="color:var(--red)">Owing ' + fmtMoney(r.balance) + '</span>' : (r.paidDate ? 'Paid ' + fmtDate(r.paidDate) : '')}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${fmtMoney(r.profit)}</td></tr>`).join('');
+      ${td(fmtDate(r.date), 'white-space:nowrap')}${td(esc(r.weekday.slice(0, 3)))}
+      ${td(esc([r.order, r.invoice].filter(Boolean).join(' ')), 'white-space:nowrap')}
+      ${td(esc(r.customer))}
+      ${td(esc(r.type) + (r.description ? `<div style="color:var(--ink3);font-size:.72rem;max-width:260px">${esc(r.description)}</div>` : ''))}
+      ${td(esc(r.tdgInvoices || '') + (r.tdgSo ? `<div style="color:var(--ink3);font-size:.72rem">${esc(r.tdgSo)}</div>` : ''), 'white-space:nowrap')}
+      ${td(fmtMoney(r.subtotal), R)}
+      ${td(fmtMoney(r.hst) + (r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''), R)}
+      ${td(fmtMoney(r.total), R)}
+      ${td(r.deposit ? fmtMoney(r.deposit) : '', R)}
+      ${td(r.payments.map(p => `<div style="white-space:nowrap">${shortD(p.date)} · ${esc(p.method)} · ${fmtMoney(p.amount)}</div>`).join(''))}
+      ${td(r.balance > 0 ? '<span style="color:var(--red)">Owing ' + fmtMoney(r.balance) + '</span>' : (r.paidDate ? 'Paid ' + shortD(r.paidDate) : ''), 'white-space:nowrap')}
+      ${td(r.stripeFee ? fmtMoney(r.stripeFee) : '', R)}
+      ${td(fmtMoney(r.profit), R)}</tr>`).join('');
+  const H = (t, right) => `<th style="text-align:${right ? 'right' : 'left'};padding:.4rem .5rem;white-space:nowrap">${t}</th>`;
+  const fee = d.sales.reduce((s, r) => s + (r.stripeFee || 0), 0);
+  const dep = d.sales.reduce((s, r) => s + (r.deposit || 0), 0);
   const log = `<div class="card" style="padding:1.1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem">
-      <div style="font-family:var(--serif);font-size:1.1rem">Sales log</div>
-      <div style="font-size:.75rem;color:var(--ink3)">Every sale: date, invoice or order number, customer, job, amount, HST, how and when it was paid. * HST worked out as 13/113 because there's no sale record.</div>
+      <div style="font-family:var(--serif);font-size:1.1rem">Sales journal</div>
+      <div style="font-size:.75rem;color:var(--ink3)">Every sale: order or invoice number, what was bought, the TDG invoice, deposit and each payment, HST, Stripe fee and profit. * HST worked out as 13/113 because there's no sale record.</div>
     </div>
-    <div class="rp-log-wrap" style="max-height:520px;overflow:auto">
-    <table style="width:100%;border-collapse:collapse;font-size:.78rem">
-      <thead style="position:sticky;top:0;background:var(--white)"><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.68rem;text-transform:uppercase;letter-spacing:.05em">
-        <th style="text-align:left;padding:.4rem .5rem">Date</th><th style="text-align:left;padding:.4rem .5rem">Day</th><th style="text-align:left;padding:.4rem .5rem">Invoice / order</th>
-        <th style="text-align:left;padding:.4rem .5rem">Customer</th><th style="text-align:left;padding:.4rem .5rem">Job</th>
-        <th style="text-align:right;padding:.4rem .5rem">Before HST</th><th style="text-align:right;padding:.4rem .5rem">HST</th><th style="text-align:right;padding:.4rem .5rem">Total</th>
-        <th style="text-align:left;padding:.4rem .5rem">Paid by</th><th style="text-align:left;padding:.4rem .5rem">Status</th><th style="text-align:right;padding:.4rem .5rem">Profit</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="11" style="padding:1rem;text-align:center;color:var(--ink3)">No sales in this period.</td></tr>'}</tbody>
+    <div class="rp-log-wrap" style="max-height:560px;overflow:auto">
+    <table style="width:100%;border-collapse:collapse;font-size:.76rem">
+      <thead style="position:sticky;top:0;background:var(--white)"><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.66rem;text-transform:uppercase;letter-spacing:.05em">
+        ${H('Date')}${H('Day')}${H('Order / invoice')}${H('Customer')}${H('What they bought')}${H('TDG invoice')}
+        ${H('Before HST', 1)}${H('HST', 1)}${H('Total', 1)}${H('Deposit', 1)}${H('Payments')}${H('Status')}${H('Stripe fee', 1)}${H('Profit', 1)}</tr></thead>
+      <tbody>${rows || '<tr><td colspan="14" style="padding:1rem;text-align:center;color:var(--ink3)">No sales in this period.</td></tr>'}</tbody>
       <tfoot><tr style="border-top:1px solid var(--rule);font-weight:500">
-        <td colspan="5" style="padding:.45rem .5rem">Totals</td>
-        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.revenue)}</td><td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.hst)}</td>
-        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.total)}</td><td colspan="2"></td>
-        <td style="padding:.45rem .5rem;text-align:right">${fmtMoney(t.profit)}</td></tr></tfoot>
+        <td colspan="6" style="padding:.45rem .5rem">Totals (${d.sales.length} sales)</td>
+        <td style="padding:.45rem .5rem;${R}">${fmtMoney(t.revenue)}</td><td style="padding:.45rem .5rem;${R}">${fmtMoney(t.hst)}</td>
+        <td style="padding:.45rem .5rem;${R}">${fmtMoney(t.total)}</td><td style="padding:.45rem .5rem;${R}">${fmtMoney(dep)}</td>
+        <td></td><td style="padding:.45rem .5rem;white-space:nowrap">${t.owing ? 'Owing ' + fmtMoney(t.owing) : ''}</td>
+        <td style="padding:.45rem .5rem;${R}">${fmtMoney(fee)}</td><td style="padding:.45rem .5rem;${R}">${fmtMoney(t.profit)}</td></tr></tfoot>
     </table></div></div>`;
   const notes = `<div style="font-size:.75rem;color:var(--ink3);line-height:1.6;margin-top:.5rem">${d.notes.map(n => '• ' + esc(n)).join('<br>')}</div>`;
   return kpis + groups + loose + log + notes;
@@ -3918,15 +3925,17 @@ function reportsRender(d){
 function reportsCsv(){
   const d = reportsData;
   if (!d) { toast('Run a report first'); return; }
-  const cols = [['date','Date'],['weekday','Day'],['invoice','Invoice'],['order','Order'],['customer','Customer'],['type','Job type'],['description','Description'],
-    ['subtotal','Before HST'],['hst','HST'],['total','Total'],['hstBasis','HST basis'],['paid','Paid'],['balance','Owing'],['methods','Paid by'],['paidDate','Paid date'],
-    ['tdgCost','TDG tire cost'],['stripeFee','Stripe fee'],['profit','Profit'],['status','Status']];
+  const cols = [['date','Date'],['weekday','Day'],['order','Order'],['invoice','Invoice'],['customer','Customer'],['type','Job type'],['description','What they bought'],
+    ['tdgInvoices','TDG invoice'],['tdgSo','TDG order'],['subtotal','Before HST'],['hst','HST'],['total','Total'],['hstBasis','HST basis'],['deposit','Deposit'],
+    ['paymentsText','Payments (date method amount)'],['paid','Paid'],['balance','Owing'],['methods','Paid by'],['paidDate','Paid date'],
+    ['tdgCost','TDG tire cost before HST'],['stripeFee','Stripe fee'],['profit','Profit'],['status','Status']];
+  d.sales.forEach(r => { r.paymentsText = (r.payments || []).map(p => `${p.date} ${p.method} ${p.amount.toFixed(2)}`).join('; '); });
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [cols.map(c => c[1]).join(',')].concat(d.sales.map(r => cols.map(c => q(r[c[0]])).join(',')));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `Sales log ${d.from} to ${d.to}.csv`;
+  a.download = `Sales journal ${d.from} to ${d.to}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -3934,7 +3943,8 @@ function reportsCsv(){
 function reportsPrint(){
   if (!reportsData) { toast('Run a report first'); return; }
   document.body.classList.add('print-reports');
-  const done = () => { document.body.classList.remove('print-reports'); window.removeEventListener('afterprint', done); };
+  const pg = document.createElement('style'); pg.textContent = '@page{size:landscape;margin:12mm}'; document.head.appendChild(pg);
+  const done = () => { document.body.classList.remove('print-reports'); pg.remove(); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   window.print();
 }

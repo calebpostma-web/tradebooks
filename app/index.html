@@ -3876,6 +3876,15 @@ async function arapTdgLink(order){
   toast(doc + ' linked to ' + order); arapLoad();
 }
 
+async function arapCardBalance(){
+  const v = document.getElementById('arapCardBal').value;
+  if (!v) { toast('Type the Current Balance from the Amex app'); return; }
+  const res = await fetch(`${API_BASE}/reports/card-balance`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify({ balance: v }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(out.error || 'Could not save'); return; }
+  toast('Amex balance saved'); arapLoad();
+}
+
 // AR and AP today (GET /api/reports/arap)
 async function arapLoad(){
   const box = document.getElementById('arapBody');
@@ -3892,7 +3901,8 @@ async function arapLoad(){
     box.innerHTML = `
       <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.75rem">
         <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:200px"><div style="font-size:.72rem;color:var(--ink3)">Owed to us</div><div style="font-size:1.4rem;font-weight:700;color:var(--ink)">${m(x.arTotal)}</div><div style="font-size:.75rem">${x.ar.customers.length} customer balance(s)${x.ar.stripe.length ? ' + Stripe on its way' : ''}${x.ar.tdgHeld ? ' + ' + m(x.ar.tdgHeld) + ' held by TDG' : ''}</div></div>
-        <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:200px"><div style="font-size:.72rem;color:var(--ink3)">We owe</div><div style="font-size:1.4rem;font-weight:700;color:var(--ink)">${m(x.apTotal)}</div><div style="font-size:.75rem">${a ? 'Amex: ' + m(a.balance) + ' on the ' + fmtDate(a.statementEnd) + ' statement' + (x.ap.tdgSince.length ? ', ' + m(x.ap.tdgSinceTotal) + ' TDG since' : '') : 'Upload an Amex statement to see this'}</div></div>
+        <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:200px"><div style="font-size:.72rem;color:var(--ink3)">We owe</div><div style="font-size:1.4rem;font-weight:700;color:var(--ink)">${m(x.apTotal)}</div><div style="font-size:.75rem">${x.ap.cardApp ? 'Amex app balance ' + m(x.ap.cardApp.balance) + ' on ' + fmtDate(x.ap.cardApp.asOf) + (x.ap.cardApp.tdgAfter.length ? ', ' + m(x.ap.cardApp.tdgAfterTotal) + ' TDG since' : '') : a ? 'Amex: ' + m(a.balance) + ' on the ' + fmtDate(a.statementEnd) + ' statement' + (x.ap.tdgSince.length ? ', ' + m(x.ap.tdgSinceTotal) + ' TDG since' : '') : 'Upload an Amex statement to see this'}</div>
+          <div class="rp-noprint" style="display:flex;gap:.3rem;align-items:center;margin-top:.4rem;font-size:.72rem">Amex app balance today $<input type="text" inputmode="decimal" id="arapCardBal" placeholder="8239.58" style="width:85px;font-size:.75rem;padding:.15rem"><button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapCardBalance()">Save</button></div></div>
       </div>
       ${x.websiteOk === false ? '<div style="color:var(--red);margin-bottom:.5rem">The website invoices could not be read just now, so counter payments are missing.</div>' : ''}
       <details open><summary style="cursor:pointer;color:var(--ink)"><strong>Customers with a balance owing</strong> (${m(x.ar.customersTotal)})</summary>

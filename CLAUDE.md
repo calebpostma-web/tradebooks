@@ -382,6 +382,10 @@ truth for its vars, cron and bindings.
   PCT-NQPUMF (his 2nd order for the same 2 Toyos; PCT-NMAELV was the 1st).
   Broadbent's original Nov 24 Amex charge $1,501.27 was refunded to the Amex on
   Nov 27 (Caleb's Amex app screenshots), i.e. on the December statement.
+- **Amex app balance** (migration 0016 `card_balances`, `POST /api/reports/card-balance`,
+  box on the Reports AR card): AP uses the typed-in Current Balance when it's newer
+  than the last Amex statement (+ TDG docs after it). Dec 7: $8,239.58, $0 due.
+- SP Akribis Leather = tools (Caleb): vendor rule → Small Tools.
 - Amex Nov 28 statement balance $33,487.23 was paid Dec 3 (Amex app). AP keeps
   counting it until the December BMO or Amex statement is uploaded.
 - The website itself has a correction workflow (#5026 / void #5034, Nov 28): if

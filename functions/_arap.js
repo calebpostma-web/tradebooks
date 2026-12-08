@@ -83,6 +83,14 @@ export function arapFrom(data, from, today) {
     tdgSince, tdgSinceTotal: sum(tdgSince, x => x.amount),
   };
   ap.amexOwing = ap.amex ? r2(ap.amex.balance - ap.amex.paidSinceTotal + ap.tdgSinceTotal) : null;
+  // A balance typed in from the Amex app beats the statement estimate when it's newer
+  const cb = data.cardBalance;
+  if (cb && (!amexSt || cb.as_of > amexSt.period_end)) {
+    const after = (data.tdgDocs || []).filter(d => d.doc_date > cb.as_of && d.doc_date <= today)
+      .map(d => ({ date: d.doc_date, number: d.number, kind: d.kind, amount: r2((d.kind === 'credit' ? -1 : 1) * d.amount) }));
+    ap.cardApp = { asOf: cb.as_of, balance: r2(cb.balance), tdgAfter: after, tdgAfterTotal: sum(after, x => x.amount) };
+    ap.amexOwing = r2(cb.balance + ap.cardApp.tdgAfterTotal);
+  }
   // A positive TDG balance is money owed to TDG (AP)
   if (tdgAccount && tdgAccount.balance > 0) ap.tdgOwing = tdgAccount.balance;
   return { asOf: today, from, ar, ap, arTotal: r2(ar.customersTotal + ar.stripeTotal + ar.tdgHeld), apTotal: ap.amexOwing == null ? null : r2(ap.amexOwing + (ap.tdgOwing || 0)) };
@@ -124,7 +132,13 @@ export function arapTabValues(x, syncedAt) {
   blank();
   v.push(['WE OWE (AP)', '', '', '', '', 'Total', x.apTotal == null ? 'No Amex statement uploaded yet' : x.apTotal]);
   blank();
-  if (x.ap.amex) {
+  if (x.ap.cardApp) {
+    const a = x.ap.cardApp;
+    v.push(['Amex', '', '', '', '', '', x.apTotal]);
+    v.push([fmtD(a.asOf), 'Current balance in the Amex app (typed in)', '', '', '', '', a.balance]);
+    for (const t of a.tdgAfter) v.push([fmtD(t.date), t.number, t.kind === 'credit' ? 'TDG credit since' : 'TDG invoice since', '', '', '', t.amount]);
+    v.push(['', 'Update it any time on the Reports page (AR and AP card) with the Amex app\'s Current Balance.']);
+  } else if (x.ap.amex) {
     const a = x.ap.amex;
     v.push(['Amex', '', '', '', '', '', x.apTotal]);
     v.push([fmtD(a.statementEnd), 'Balance on the last Amex statement uploaded', '', '', '', '', a.balance]);

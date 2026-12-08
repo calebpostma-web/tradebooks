@@ -55,6 +55,9 @@ export async function loadBooksData(env, from, to) {
     statements = st.results || []; statementLines = sl.results || []; lineChoices = lc.results || [];
   } catch (e) { /* statements tables not migrated yet */ }
   let adjustments = [];
+  let cardBalance = null;
+  try { cardBalance = await env.DB.prepare("SELECT * FROM card_balances WHERE account = 'AMEX' ORDER BY as_of DESC LIMIT 1").first(); }
+  catch (e) { /* card_balances not migrated yet */ }
   let tdgStatement = null;
   try { const t = await env.DB.prepare('SELECT * FROM tdg_statements ORDER BY stmt_date DESC LIMIT 1').first(); if (t) tdgStatement = { ...t, docs: JSON.parse(t.docs || '[]') }; }
   catch (e) { /* tdg_statements not migrated yet */ }
@@ -75,7 +78,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance,
   };
 }
 

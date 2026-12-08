@@ -673,3 +673,10 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   e-transfers received, Equitable Life, Pier 4 Holding, CSS Lankin, NAHF Real Estate, Factory
   Capital, Chatham Christian, Salus Mutual. Q3 home office now includes auto-added bills
   (insurance + mortgage interest still to pick), so the money page's house share moves.
+- Caleb's answers (Dec 8): 150 Hughson LP $124,371 in = investment ended; the Mar 2 2026 $125k wire =
+  the next investment (hh_choices investOut). Pier 4 / CSS Lankin / NAHF / Factory Capital / Hughson
+  deposits = return of capital (rule → `capReturn`, group `invest`, kept out of Spending, listed on
+  the Tax tab). E-transfers received (not from a Postma) = family/friends paying Andrea back for things
+  she picked up (`paidBack`, 2026 ≈ $70.8k). Equitable Life INS/ASS = life insurance. Chatham Christian
+  = school tuition (`schoolTuition`, tax note on IC75-23 receipt). Still open: Salus Mutual, CSS Lankin
+  INT/INT (2025, $18,820, bank code says interest), Equitable ANN/REN +$36,553 (Sep 2025), 2025 wires.

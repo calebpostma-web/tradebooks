@@ -120,10 +120,14 @@ export function buildJobs(data) {
   }
   // 4. Stripe payments
   const usedPi = new Set();
+  const payLinks = [];
   for (const l of data.lines) {
     if (!/^(charge|refund|partial_capture_reversal)$/.test(l.category)) continue;
     const desc = String(l.description || '');
     let key = (l.payment_intent && keyByPi.get(l.payment_intent)) || (PCT_RE.exec(desc) || [])[0] || null;
+    // Pay-link charge ("PC Tires order INV-VHAPNKF"): no order number on it. Matched below to the
+    // one open sale it pays exactly (Derek Shaw paid $1,106.08 this way on Oct 20 and sat in AR for weeks).
+    if (!key && /\bINV-[A-Z0-9]{5,}\b/i.test(desc) && l.category === 'charge' && l.gross > 0) { payLinks.push(l); if (l.payment_intent) usedPi.add(l.payment_intent); continue; }
     if (!key) {
       // No sale record: a walk-in before the website numbered invoices, an old pay link, or a test
       const ref = desc.replace(/^PC Tires\s+(order\s+)?/i, '').trim() || 'Stripe charge';
@@ -142,6 +146,27 @@ export function buildJobs(data) {
     if (usedPi.has(pi)) continue;
     const key = keyByPi.get(pi);
     job(key).payments.push({ date: localDate(p.at), bankDate: null, method: niceMethod(p.method), amount: c(p.amount), fee: null, source: 'website-card', note: 'Not paid out by Stripe yet' });
+  }
+
+  // 5b. Pay-link charges: the one unpaid sale (within 60 days before) whose balance, or balance less a
+  //     $50 deposit sent by e-transfer, equals the charge. Anything else stays its own line to check.
+  for (const l of payLinks) {
+    const d = localDate(l.created);
+    const due = j => {
+      const total = j.invoice && j.invoice.total != null ? c(j.invoice.total) : j.order && j.order.total != null ? c(j.order.total) : null;
+      if (total == null || j.test) return null;
+      return total - j.payments.reduce((t, p) => t + (p.amount || 0), 0);
+    };
+    const jd = j => (j.order && j.order.order_date) || (j.invoice && localDate(j.invoice.created_at)) || '';
+    const cands = [...jobs.values()].filter(j => {
+      const b = due(j), od = jd(j);
+      return b != null && od && od <= d && od >= addDays(d, -60) && (b === l.gross || b - 5000 === l.gross);
+    });
+    const desc = String(l.description || '');
+    const key = cands.length === 1 ? cands[0].key : 'stripe:' + (l.payment_intent || l.source_id || l.id);
+    if (cands.length !== 1) job(key, { stripeOnly: true, label: desc.replace(/^PC Tires\s+(order\s+)?/i, '').trim() || 'Stripe charge' });
+    job(key).payments.push({ date: d, bankDate: l.payout_date, method: methodForStripe(l, sitePayByPi.get(l.payment_intent)), amount: l.gross, fee: l.fee,
+      source: 'stripe', lineId: l.id, payoutStatus: l.payout_status, desc, note: cands.length === 1 ? 'Pay link ' + ((/INV-[A-Z0-9]+/i.exec(desc) || [])[0] || '') + ': matched by amount' : '' });
   }
 
   // 6. Corrections recorded in the app, by order or invoice number:

@@ -488,6 +488,12 @@ truth for its vars, cron and bindings.
   paid by card Nov 7 as walk-in pi_3UZGcORufNpmOxQP0nJMniIr → `merge` with job_key
   `stripe:<pi>` + `price` 2339.85. Friesen #5019 cash $1,052.88. Rudy Bressette
   PCT-VR1YVD $890 cash Oct 1 + price $940 (lowered for him). AR $21,762 → ~$13,140.
+- **Pay-link charges** ("PC Tires order INV-XXXXXXX", no PCT number): `_jobs.js` step 5b
+  matches each to the ONE unpaid sale (≤60 days before) whose balance, or balance −$50
+  e-transfer deposit, equals the charge; else it stays its own line. Found by hand Dec 7:
+  Derek Shaw $1,106.08 (Oct 20), Maximus Gryspeerdt $1,082.67 (Oct 24); Jonathan Cousins
+  $391.73 (Oct 22) of $491.73 merged by hand, $100 open. Krystle Dillon: $1,085.66
+  e-transfer = balance + $123.45 TPMS → price 1135.66.
 
 ## Local testing
 

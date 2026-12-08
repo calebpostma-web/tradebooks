@@ -445,6 +445,18 @@ truth for its vars, cron and bindings.
 - Q2 (Jul–Sep) loaded from her file: 22 bills, $12,536.05, due to shareholder
   $2,434.20, HST share $73.01 — same as her totals. Her Q3 tab was empty.
 
+## Sheet tidy (2026-12-07)
+
+- Andrea found the books sheet overwhelming. `functions/_tidy.js` runs at the end
+  of every sync that built the current quarter: writes `📖 Start here` (first
+  tab: links to this + last quarter's Bank / Amex / Sales / Payables / HST /
+  Home Office, the to-do counts, where the hidden tabs are) and HIDES the
+  workings (Stripe, TDG, E-transfers, AR & AP, Questions, older quarters) and the
+  original setup tabs (Dashboard … T2 Worksheet). Hidden, never deleted; tabs it
+  doesn't know are left alone. The app is where she works; the sheet is output.
+- Ask box context now starts with WHERE THINGS ARE (sheet link, tab names, app
+  tabs). Her first question (Dec 7) was "where is the sales journal?".
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

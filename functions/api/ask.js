@@ -37,7 +37,14 @@ export async function onRequestPost({ request, env }) {
   try {
     const data = await loadBooksData(env, from, today);
     data.today = today;
-    ctx = booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
+    let sheetId = null;
+    try { sheetId = (await env.DB.prepare('SELECT sheet_id FROM profiles WHERE user_id = ?').bind(auth.userId).first())?.sheet_id || null; } catch (e) {}
+    const where = `WHERE THINGS ARE (give these links when she asks where something is):
+- Books Google Sheet: ${sheetId ? 'https://docs.google.com/spreadsheets/d/' + sheetId : '(not connected)'}. One tab per quarter for each of: 🧾 Sales (sales journal), 💳 Stripe, 🛞 TDG, 🔁 E-transfers, 🏦 Bank, 🟦 Amex, 📕 Payables (AP journal + totals by heading), 🧮 HST, 🏠 Home Office; plus 📌 AR & AP and 💬 Questions. Tab names end with the quarter, e.g. "🧾 Sales Q3 Oct to Dec 2026". The tab list is along the bottom of the sheet.
+- The app (https://aibookkeeper.ca/app): 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines), Receipt Scanner.
+
+`;
+    ctx = where + booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
   } catch (e) {
     return json({ error: 'Could not load the books: ' + e.message }, 500);
   }

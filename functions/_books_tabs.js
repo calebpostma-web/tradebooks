@@ -19,6 +19,7 @@ import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.
 import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
 import { hstReport, hstTabValues, salesJournalHst, HST_TAB_OPTS } from './_hst.js';
 import { homeSummary, homeTabValues, HOME_TAB_OPTS } from './_home.js';
+import { tidyBooksSheet } from './_tidy.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -113,6 +114,12 @@ export async function writeBooksTabs(env, userId, dates) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }
   }
+  // 📖 Start here first, the few tabs to read next to it, the workings hidden (Andrea, Dec 7)
+  try {
+    // only when this run built the current quarter, so the to-do counts are right
+    const cur = out.find(o => o.ok && o.quarter === quarterOf(today).label);
+    if (cur) out.push({ ok: true, tidy: await tidyBooksSheet(sheets, today, { syncedAt, ...cur }) });
+  } catch (e) { out.push({ ok: false, tidy: e.message }); }
   return out;
 }
 

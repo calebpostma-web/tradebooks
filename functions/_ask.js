@@ -84,10 +84,10 @@ export function booksContext(data, from, to) {
   const sl = data.statementLines || [];
   if (sl.length) {
     const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
-    const ctx = { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vendorChoiceLookup(choices) };
+    const ctx = { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vendorChoiceLookup(choices), receipts: data.receipts || [] };
     const rows = [
       ...bankRows(sl.filter(l => l.account === 'BMO'), ctx).map(r => ['BMO', r]),
-      ...amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice }).map(r => ['AMEX', r]),
+      ...amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice, receipts: data.receipts || [] }).map(r => ['AMEX', r]),
     ].filter(([, r]) => r.lineId && r.cells[0] && inR(r.date));
     const byId = new Map(sl.map(l => [l.id, l]));
     const cat = r => r.cat === 'hstSalesSplit' ? 'Tire sale' : r.source === 'stripe' ? 'Stripe payout (sales on the Stripe tab)' : (CATS[r.cat] ? CATS[r.cat][0] + (HEADING[r.cat] ? ' → ' + HEADING[r.cat] : '') : '');
@@ -100,8 +100,8 @@ export function booksContext(data, from, to) {
     try {
       const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
       const vc = vendorChoiceLookup(choices);
-      const bAll = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc });
-      const aAll = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: vc });
+      const bAll = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc, receipts: data.receipts || [] });
+      const aAll = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: vc, receipts: data.receipts || [] });
       const qNow = quarterOf(data.today), qPrev = quarterOf(new Date(Date.parse(qNow.start + 'T12:00:00Z') - 5 * 864e5).toISOString().slice(0, 10));
       for (const q of [qPrev, qNow]) {
         const h = hstReport(q, bAll, aAll, data.statements || [], data.today, { salesHst: salesJournalHst(jobs, q) });

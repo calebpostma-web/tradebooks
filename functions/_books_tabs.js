@@ -49,8 +49,8 @@ export async function writeBooksTabs(env, userId, dates) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const sl = data.statementLines || [];
   const vendorChoice = vendorChoiceLookup(choices);
-  const bRows = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice });
-  const aRows = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
+  const bRows = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [] });
+  const aRows = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   const out = [];
   try {
     data.today = today;

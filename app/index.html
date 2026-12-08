@@ -6206,6 +6206,10 @@ async function rcptSendToSheets(){
       body: JSON.stringify(statementPayload),
     });
     const d = await resp.json();
+    // Record the receipt for the books, so the matching BMO / Amex statement line gets it
+    // (Receipt column, exact HST, category). Best-effort: never blocks the scanner.
+    if (d.ok && !(d.duplicatesBlocked > 0)) fetch('/api/receipts/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify({ date: r.date || '', vendor: r.vendor || '', total: parseFloat(r.total) || 0, hst: r.hst, category: cat, account, driveUrl: driveUrl || '' }) }).catch(() => {});
     if (driveUrl) d.receiptDriveUrl = driveUrl; // existing success-branch code reads this
     if (driveErr) d.receiptDriveError = driveErr;
  

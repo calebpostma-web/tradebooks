@@ -425,6 +425,16 @@ truth for its vars, cron and bindings.
   fix"): every sync writes the last 200 Ask box questions + answers, newest first,
   flagged "Books were missing something" when the answer says the data isn't there.
 
+## Receipt matching (2026-12-07)
+
+- Receipt Scanner → after a successful send, `POST /api/receipts/log` (table
+  `receipts`, migration 0017: date, vendor, total, HST, category, account, Drive link).
+- `attachReceipts()` (end of `bankRows` / `amexRows`, `ctx.receipts`): same amount,
+  charged −2…+7 days from the receipt date → Receipt column D = HYPERLINK to the
+  Drive photo, HST from the receipt replaces 13/113, and a ❓ line takes the
+  receipt's category (`receiptCatKey`). Andrea enters Amex charges from the app
+  during the month and adds receipts later; this does that step for her.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

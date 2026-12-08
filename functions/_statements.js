@@ -40,8 +40,8 @@ export function buildStatementTabs(data) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const vendorChoice = vendorChoiceLookup(choices);
   const sl = data.statementLines || [];
-  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice });
-  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
+  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
+  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   return { ...built, bank, amex };
 }
 
@@ -52,8 +52,8 @@ export function statementRowsFrom(data, from, to) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const vendorChoice = vendorChoiceLookup(choices);
   const sl = (data.statementLines || []);
-  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice });
-  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
+  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
+  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   const byId = new Map(sl.map(l => [l.id, l]));
   const shape = (r, account) => {
     const src = byId.get(r.lineId) || {};

@@ -260,6 +260,7 @@ export function bankRows(lines, ctx) {
     if (rule) { push(rowFor('bank', date, name + (amt > 0 ? ' return' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
     push(rowFor('bank', date, name || l.description, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
+  attachReceipts(out, 'bank', ctx.receipts);
   return out;
 }
 
@@ -296,6 +297,7 @@ export function amexRows(lines, ctx) {
     if (rule) { push(rowFor('amex', date, name + who + (amt < 0 ? ' refund' : ''), amt, rule.cat, { pick: !!rule.pick, note: rule.pick || '' })); continue; }
     push(rowFor('amex', date, name + who, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
+  attachReceipts(out, 'amex', ctx.receipts);
   return out;
 }
 
@@ -389,3 +391,54 @@ export function statementTabValues(layout, q, rows, stmts, syncedAt) {
 }
 
 export const STATEMENT_TAB_OPTS = { cols: 40, money: [[2, 38]], widths: [[1, 300], [39, 380]] };
+
+// ── Receipts from the app's Receipt Scanner ─────────────────────────
+
+/** The scanner's category names → Andrea's columns. */
+const RECEIPT_CAT = [
+  [/meal|entertain/i, 'meals'], [/professional|legal|account/i, 'prof'], [/wage|salar/i, 'wages'], [/small tool|tool/i, 'smallTools'],
+  [/office/i, 'general'], [/supplies/i, 'shopSupply'], [/uniform/i, 'uniforms'], [/dues|member/i, 'dues'], [/vehicle (repair|maint)/i, 'vehicle'],
+  [/fuel|gas/i, 'fuel'], [/insurance/i, 'insurance'], [/interest|bank/i, 'bank'], [/repair|maint/i, 'repairs'], [/property tax/i, 'propTax'],
+  [/telephone|phone|internet/i, 'telephone'], [/utilit/i, 'utilities'], [/conference/i, 'conference'], [/equipment/i, 'equipment'],
+  [/inventory|materials|cogs/i, 'parts'], [/advertis|marketing/i, 'advert'], [/rent/i, 'rental'], [/travel/i, 'travel'],
+];
+export const receiptCatKey = name => { for (const [re, k] of RECEIPT_CAT) if (re.test(name || '')) return k; return null; };
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+
+/**
+ * Attach scanned receipts to statement lines with the same amount, charged 2 days before to 7 days after
+ * the receipt date. Fills the Receipt column with a link, uses the receipt's own HST, and settles ❓ lines.
+ */
+export function attachReceipts(rows, layout, receipts) {
+  if (!receipts || !receipts.length) return rows;
+  const used = new Set();
+  const colOf = k => CATS[k] && CATS[k][layout === 'bank' ? 1 : 2];
+  for (const r of rows) {
+    if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
+    const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
+    if (!(mag > 0)) continue;
+    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= -2 && dayDiff(x.rcpt_date, r.date) <= 7)))
+      .sort((a, b) => Math.abs(dayDiff(a.rcpt_date || r.date, r.date)) - Math.abs(dayDiff(b.rcpt_date || r.date, r.date)))[0];
+    if (!cand) continue;
+    used.add(cand.id);
+    r.receipt = cand;
+    r.cells[3] = cand.drive_url ? `=HYPERLINK("${String(cand.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
+    const notes = ['Receipt' + (cand.vendor ? ' from ' + cand.vendor : '') + (cand.rcpt_date ? ' (' + cand.rcpt_date + ')' : '') + '.'];
+    // The receipt's category settles a line the app couldn't place
+    let cat = r.cat;
+    const rk = receiptCatKey(cand.category);
+    if (r.pick && rk && colOf(rk) != null) {
+      if (cat && colOf(cat) != null) r.cells[colOf(cat)] = '';
+      cat = rk; r.cat = rk; r.pick = false; r.note = ''; notes.push('Category from the receipt: ' + CATS[rk][0] + '.');
+    }
+    // The receipt's HST replaces the 13/113 estimate
+    if (cat && colOf(cat) != null && cand.hst != null && cand.hst >= 0 && cand.hst < mag) {
+      const h = colOf('hstPaid');
+      r.cells[h] = cand.hst || '';
+      r.cells[colOf(cat)] = Math.round((mag - cand.hst) * 100) / 100;
+      notes.push('HST from the receipt.');
+    }
+    r.note = notes.join(' ') + (r.note ? ' ' + r.note : '');
+  }
+  return rows;
+}

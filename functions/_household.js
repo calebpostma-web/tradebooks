@@ -112,7 +112,9 @@ const RULES = [
   [/\bMTO\b/i, 'vehicle'],
   [/SUPPLEMENTARY CARD FEE|CARD FEE/i, 'bankFees'],
   [/LAWN & GARDEN|GLASS LTD/i, 'household'],
-  [/OLYMPIA TRUST/i, null, ['rrsp', 'tfsa', 'bankFees']],
+  [/OLYMPIA TRUST/i, 'rrsp'],                 // Caleb, Dec 8: the RRSP
+  [/MATTS? PAPER/i, 'groceries'],             // bulk / Kirkland store
+  [/SHOPPERS DRUG/i, 'personal'],             // both; prescriptions are claimed from the pharmacy's yearly printout
   [/SOCC\b|SOCCER/i, 'kids'],
   [/CANADA-ESSENTIAL|INCOMING; CANADA\b/i, 'benefits'],
   [/ENBRIDGE/i, 'enbridge'], [/HYDRO ONE/i, 'hydro'], [/ENTEGRUS/i, 'entegrus'],
@@ -305,7 +307,7 @@ export function taxSummary(rows, year) {
   const JOINT = 'Joint = not on anyone\'s return yet: pick whose (Caleb, Andrea or a child) on the line.';
   const NOTES = {
     donation: 'Needs the official receipts (church, charities). Either spouse can claim; usually one claims all.',
-    medical: 'Family medical can be pooled on one return; keep receipts. Insurance repayments reduce it.',
+    medical: 'Family medical can be pooled on one return; keep receipts. Insurance repayments reduce it. Prescriptions: ask Shoppers for the yearly prescription printout (their bank lines are under Health & personal care).',
     rrsp: 'The RRSP slip from the institution is what counts; Jan–Feb contributions can go to last year.',
     fhsa: 'Slip from the institution.', childcare: 'Receipts with the provider name; usually claimed by the lower-income spouse.',
     tuition: 'T2202 from the school.',

@@ -41,6 +41,7 @@ export const HH_CATS = {
   fhsa:        ['FHSA contribution', 'tax', null],
   childcare:   ['Childcare', 'tax', null],
   tuition:     ['Tuition (college / university)', 'tax', null],
+  schoolTuition:['Private school tuition (Chatham Christian)', 'tax', null],
   craPersonal: ['CRA personal tax (paid or refund)', 'tax', null],
 
   groceries:   ['Groceries', 'living', null],
@@ -61,13 +62,17 @@ export const HH_CATS = {
   cash:        ['Cash withdrawn', 'living', null],
   tfsa:        ['TFSA / savings / investing', 'living', null],
   otherOut:    ['Other spending', 'living', null],
+  paidBack:    ['Paid back by family / friends (things we bought for them)', 'living', null],
 
   benefits:    ['Government benefits (CCB, GST credit …)', 'income', null],
   otherIn:     ['Other money in', 'income', null],
 
   transfer:    ['Between our own accounts / card payment', 'move', null],
+
+  investOut:   ['Money invested (private investments)', 'invest', null],
+  capReturn:   ['Investment payout: return of capital', 'invest', null],
 };
-export const HH_GROUPS = { home: 'Home office bills', company: 'Company ↔ household', tax: 'Tax items', living: 'Living costs', income: 'Money in', move: 'Moving our own money' };
+export const HH_GROUPS = { home: 'Home office bills', company: 'Company ↔ household', tax: 'Tax items', living: 'Living costs', income: 'Money in', invest: 'Investments', move: 'Moving our own money' };
 // Bills that charge HST: estimate 13/113 until the bill is checked (Andrea's sheet: "Need invoices to confirm HST")
 const HST_HOME = new Set(['Enbridge Gas', 'Hydro One', 'Entegrus', 'Internet']);
 
@@ -75,10 +80,17 @@ const HST_HOME = new Set(['Enbridge Gas', 'Hydro One', 'Entegrus', 'Internet']);
 const RULES = [
   [/PAYMENT RECEIVED|PAYMENT - THANK YOU|^PAYMENT BMO|BILL PAYMENT, PC MC|PC MC\b|AUTOMATIC OVERDRAFT|STANDING ORDER, \d{4}#|^TRANSFER, \d{4}-|USD TFR|E-TRANSFER - OUT ANDREA|AMEX\s*(BILL|PMT|PAYMENT)|AMERICAN EXPRESS|MASTERCARD (PAYMENT|PMT)|VISA (PAYMENT|PMT)|TRANSFER (TO|FROM) (DEPOSIT |SAVINGS |CHEQUING )?ACC|ONLINE TRANSFER|TF\s+\d{4}|BMO MC|CREDIT CARD PAYMENT/i, 'transfer'],
   [/PAY(PAL)?\s*(BALANCE\s*)?WITH POINTS/i, 'otherIn'],
-  [/DIV\/DIV|HOLDING|\bLP\b|REAL ESTAT|APAR\b/i, null, ['investIncome', 'dividend', 'payFromCo', 'otherIn']],
-  [/WIRE PYMT|WIRE PAYMENT/i, null, ['tfsa', 'toCo', 'otherOut']],
-  [/CHATHAM CHR|DON\/DON/i, null, ['donation', 'kids']],
+  // Caleb, Dec 8: Pier 4, CSS Lankin, NAHF, Factory Capital, 150 Hughson = private investments paying back capital
+  [/AMEX BILL PYMT/i, 'transfer'],
+  [/LANKIN APAR INT/i, null, ['investIncome', 'capReturn']],
+  [/PIER 4|CSS LANKIN|NAHF REAL|FACTORY CAPITAL|HUGHSON/i, 'capReturn'],
+  [/DIV\/DIV|HOLDING|\bLP\b|REAL ESTAT|APAR\b|MSP\/DIV/i, null, ['capReturn', 'investIncome', 'dividend', 'payFromCo', 'otherIn']],
+  [/WIRE (PYMT|PYM|PAYMENT)/i, null, ['investOut', 'capReturn', 'transfer', 'toCo', 'otherOut']],
+  [/WIRE (COMM|HANDLING)|HANDLING CHG/i, 'bankFees'],
+  [/CHATHAM CHR/i, 'schoolTuition'],
+  [/DON\/DON/i, null, ['donation', 'kids']],
   [/TSI INTERNET/i, 'internet'],
+  [/EQUITABLE LIFE INS/i, 'lifeIns'],
   [/SALUS|\bINS\/ASS\b|MUTUAL INS/i, null, ['homeIns', 'carIns', 'lifeIns']],
   [/MNP LLP|ACCOUNTING|CHARTERED/i, null, ['coExpense', 'otherOut']],
   [/PAIN COURT MARKET|MERCATO|PC EXPRESS|RCSS|NO FRI|BAYVIEW MARKET|MEAT PACK|BUTCHER|BAKERY|FARM MARKET/i, 'groceries'],
@@ -169,6 +181,8 @@ export function hhRows(lines, choices, accounts, company) {
     }
     // Money in can't be cash withdrawn (an ABM deposit): let Andrea say what it was
     if (how === 'rule' && cat === 'cash' && l.amount > 0) { cat = null; how = ''; suggest = ['otherIn', 'transfer']; }
+    // E-transfers in (not from ourselves) = family / friends paying Andrea back for things she picked up (Caleb, Dec 8)
+    if (!cat && l.amount > 0 && /E-?TRANSFER|INTERAC/i.test(l.description) && !/POSTMA/i.test(l.description)) { cat = 'paidBack'; how = 'rule'; }
     // A money-in line can't be a purchase category (refunds aside): keep it, but a rule-placed one is a guess
     const def = cat && HH_CATS[cat];
     const person = (own && own.person) || (l.card && /CALEB/i.test(l.card) ? 'Caleb' : l.card && /ANDREA/i.test(l.card) ? 'Andrea' : acct.owner || 'Joint');
@@ -258,7 +272,7 @@ export function spendingSummary(rows, year) {
   const cats = new Map();
   let inTotal = 0, outTotal = 0;
   for (const r of rows) {
-    if (!r.date.startsWith(String(year)) || r.group === 'move') continue;
+    if (!r.date.startsWith(String(year)) || r.group === 'move' || r.group === 'invest') continue;
     const key = r.cat || '?';
     if (!cats.has(key)) cats.set(key, { cat: key, label: r.cat ? r.catLabel : 'Not sorted yet', group: r.group || '?', months: new Array(12).fill(0), total: 0 });
     const c = cats.get(key), m = +r.date.slice(5, 7) - 1;
@@ -271,13 +285,13 @@ export function spendingSummary(rows, year) {
 
 /** Personal tax items for a calendar year, by person. */
 export function taxSummary(rows, year) {
-  const items = rows.filter(r => r.date.startsWith(String(year)) && r.group === 'tax');
+  const items = rows.filter(r => r.date.startsWith(String(year)) && (r.group === 'tax' || r.group === 'invest'));
   const by = new Map();
   for (const r of items) {
     const k = r.cat + '|' + r.person;
     if (!by.has(k)) by.set(k, { cat: r.cat, label: r.catLabel, person: r.person, total: 0, lines: [] });
     const g = by.get(k);
-    g.total = r2(g.total - r.amount);       // money out = positive claim
+    g.total = r2(g.total + (r.cat === 'capReturn' ? r.amount : -r.amount));  // money out = positive claim; capital returned = amount received
     g.lines.push(r);
   }
   // Everything is joint (Caleb, Dec 8): "Joint" items still need a name before filing
@@ -287,7 +301,10 @@ export function taxSummary(rows, year) {
     medical: 'Family medical can be pooled on one return; keep receipts. Insurance repayments reduce it.',
     rrsp: 'The RRSP slip from the institution is what counts; Jan–Feb contributions can go to last year.',
     fhsa: 'Slip from the institution.', childcare: 'Receipts with the provider name; usually claimed by the lower-income spouse.',
-    tuition: 'T2202 from the school.', craPersonal: 'Payments (−) and refunds (+) on personal returns.',
+    tuition: 'T2202 from the school.',
+    schoolTuition: 'Elementary/high school tuition is not a tax credit. If the school is a registered charity that segregates its religious-education costs, it can issue a donation receipt for that part (CRA IC75-23): ask Chatham Christian for it.',
+    investOut: 'Money put into private investments: keep the subscription papers; this is the starting cost (ACB).',
+    capReturn: 'Return of capital is not taxed when received, but lowers the cost (ACB) of the investment; a gain shows up when it ends. The T3 / T5013 slip from each fund is what counts on the return.', craPersonal: 'Payments (−) and refunds (+) on personal returns.',
   };
   return [...by.values()].sort((a, b) => a.label.localeCompare(b.label) || a.person.localeCompare(b.person)).map(g => ({ ...g, note: [NOTES[g.cat] || '', g.person === 'Joint' && g.cat !== 'craPersonal' ? JOINT : ''].filter(Boolean).join(' ') }));
 }

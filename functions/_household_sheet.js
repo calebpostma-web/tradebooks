@@ -66,7 +66,7 @@ export async function writeHouseholdSheet(env, userId, year) {
 
   // Spending by month
   const s = spendingSummary(h.rows, y);
-  const sv = [[`Where the money went ${y}`, `By category and month. Moving our own money (card payments, transfers) left out. Updated ${at}.`], [],
+  const sv = [[`Where the money went ${y}`, `By category and month. Moving our own money (card payments, transfers) and investments in / out left out (see the Tax tab). Updated ${at}.`], [],
     ['Category', 'Group', ...MON, 'Total']];
   for (const c of s.cats) sv.push([c.label, HH_GROUPS[c.group] || '', ...c.months.map(money), c.total]);
   sv.push([]); sv.push(['Money in', '', ...new Array(12).fill(''), s.inTotal]); sv.push(['Money out', '', ...new Array(12).fill(''), -s.outTotal]);

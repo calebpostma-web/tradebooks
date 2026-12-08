@@ -145,7 +145,11 @@ export function bankRowsForPayout(payout, lines, hstByLine) {
     sumNet += l.net;
     if (/minimum_balance/.test(l.category)) { minBal += l.net; continue; }
     const day = shortDate(localDate(l.created));
-    const ref = refFor(l);
+    // Andrea books from these: put the website invoice # and the customer on every sale (Dec 7)
+    const who = hstByLine && hstByLine.get(l.id);
+    let ref = refFor(l);
+    if (who && who.inv && !ref.includes('#' + who.inv)) ref += ' #' + who.inv;
+    if (who && who.name && !/^(Walk-in|\(order email)/.test(who.name) && !ref.toLowerCase().includes(String(who.name).toLowerCase())) ref += ' ' + who.name;
     const name = `${day} ${ref} $${money(Math.abs(l.gross))}${l.gross < 0 ? ' refunded' : ''} payout $${money(l.net)}`;
     const cells = blank();
     cells[1] = name; cells[2] = see; cells[3] = 'Stripe';

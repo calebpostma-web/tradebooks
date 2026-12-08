@@ -257,7 +257,7 @@ function finishJob(j, hstByLine) {
       else h = j.total ? Math.round(p.amount * j.hst / j.total) : 0;
       allocated += h;
       p.hst = h;
-      if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null });
+      if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null, inv: j.invoiceNo, name: j.name, pct: j.pct });
     });
   }
 }

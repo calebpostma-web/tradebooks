@@ -454,6 +454,9 @@ truth for its vars, cron and bindings.
   workings (Stripe, TDG, E-transfers, AR & AP, Questions, older quarters) and the
   original setup tabs (Dashboard … T2 Worksheet). Hidden, never deleted; tabs it
   doesn't know are left alone. The app is where she works; the sheet is output.
+- 💳 Stripe stays VISIBLE (Andrea books card sales from it). Each sale row now
+  carries the website invoice # and the customer name (from the job record via
+  `hstByLine` inv/name) — she used to look up the #5xxx by hand.
 - Ask box context now starts with WHERE THINGS ARE (sheet link, tab names, app
   tabs). Her first question (Dec 7) was "where is the sales journal?".
 

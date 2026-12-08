@@ -4,7 +4,7 @@
 //   📖 Start here  first tab: what to look at, links, what's still to do
 //   visible        this quarter's and last quarter's Sales / Bank / Amex /
 //                  Payables / HST / Home Office
-//   hidden         the app's workings (Stripe, TDG, E-transfers, AR & AP,
+//   hidden         the app's workings (TDG, E-transfers, AR & AP,
 //                  Questions, older quarters) and the original setup tabs.
 //                  Hidden, never deleted: ☰ All sheets (bottom left) shows them.
 // Tabs the app doesn't know are left alone.
@@ -15,13 +15,14 @@ import { quarterOf, writeTab } from './_stripe.js';
 export const START_TAB = '📖 Start here';
 const MAIN = [
   ['🏦 Bank ', 'Your Bank tab, filled from the BMO statements.'],
+  ['💳 Stripe ', 'Every card sale inside each Stripe payout, with the website invoice # and customer. The Bank tab has one line per payout.'],
   ['🟦 Amex ', 'Your Amex tab, filled from the Amex statements.'],
   ['🧾 Sales ', 'Sales journal: every sale, what was paid and what is still owing.'],
   ['📕 Payables ', 'Everything bought, with totals under the accountant\'s headings.'],
   ['🧮 HST ', 'The HST return numbers (your HST Report).'],
   ['🏠 Home Office ', 'Home bills paid from the personal account and the 20% the company claims.'],
 ];
-const WORKINGS = ['💳 Stripe ', '🛞 TDG ', '🔁 E-transfers ', '📌 AR & AP', '💬 Questions'];
+const WORKINGS = ['🛞 TDG ', '🔁 E-transfers ', '📌 AR & AP', '💬 Questions'];
 const LEGACY = ['Dashboard', 'Categories', 'Transactions', 'Invoices', 'HST Returns', 'Year-End', 'Payroll', 'Work Log', 'CRA Remittances', 'Account Balances', 'Adjusting Entries', 'Fixed Assets', 'T2 Worksheet'];
 
 export async function tidyBooksSheet(sheets, today, status) {
@@ -53,7 +54,7 @@ export async function tidyBooksSheet(sheets, today, status) {
   for (const t of todo) v.push(['•', t]);
   v.push([]);
   v.push(['Questions?', 'Use the 💬 Ask button in the app (bottom right). It answers from these books.']);
-  v.push(['Hidden tabs', 'The app\'s workings (Stripe, TDG, e-transfers, AR & AP, questions, older quarters) and the original setup tabs are hidden, not deleted. To see one: ☰ All sheets, bottom left.']);
+  v.push(['Hidden tabs', 'The app\'s workings (TDG, e-transfers, AR & AP, questions, older quarters) and the original setup tabs are hidden, not deleted. To see one: ☰ All sheets, bottom left.']);
 
   await writeTab(sheets, START_TAB, v, { cols: 2, money: [], widths: [[0, 300], [1, 640]] });
 

@@ -480,6 +480,14 @@ truth for its vars, cron and bindings.
 - Q2 vs Andrea's filed Q2 ($2,426.59 payable, = the Oct 19 CRA payment): ours
   $4,191.63 — sales +1,931.72, collected +297.96, paid −1,467.08; 110 ❓ lines.
   Stripe payout PDFs she sent aren't needed (Stripe API has every payout).
+- Andrea's own Q2/Q3 workbook categories copied into `line_choices` (144 lines that
+  were ❓; note 'From Andrea''s own workbook'; INSERT OR IGNORE; her Nov 14 $29.93
+  "TDG" slip left out). After: Q2 complete, Bank 0 / Amex 7 picks, HST $2,719.09 vs
+  her $2,426.59 (paid within $35; rest = how a few Q2 deposits were booked).
+- AR cleared Dec 7 (Caleb): Duquette PCT-YV0KOX = $2,070.66 + HST (no install),
+  paid by card Nov 7 as walk-in pi_3UZGcORufNpmOxQP0nJMniIr → `merge` with job_key
+  `stripe:<pi>` + `price` 2339.85. Friesen #5019 cash $1,052.88. Rudy Bressette
+  PCT-VR1YVD $890 cash Oct 1 + price $940 (lowered for him). AR $21,762 → ~$13,140.
 
 ## Local testing
 

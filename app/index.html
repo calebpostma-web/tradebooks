@@ -2640,6 +2640,14 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <div id="hstBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
   </div>
 
+  <div class="card" id="homeCard" style="padding:1rem 1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div><strong>Home office</strong><div style="font-size:.78rem;color:var(--ink3)">Household bills paid from the personal account; the company claims a share. Same as your Home Office sheet (🏠 tab in the books sheet).</div></div>
+      <div class="rp-noprint" style="font-size:.78rem">Share claimed <input type="number" id="homeRate" min="1" max="100" step="1" style="width:55px;font-size:.78rem;padding:.15rem" onchange="homePost({ action: 'rate', rate: this.value })">%</div>
+    </div>
+    <div id="homeBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
+  </div>
+
   <div class="card" id="arapCard" style="padding:1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
       <div><strong>AR and AP today</strong><div style="font-size:.78rem;color:var(--ink3)">Who owes PC Tires money, and what PC Tires owes. Also on the 📌 AR &amp; AP tab in the books sheet.</div></div>
@@ -3846,6 +3854,49 @@ function reportsInit(){
   hstInit();
 }
 
+// Home office bills for the quarter picked in the HST card (GET/POST /api/home)
+let homeData = null;
+function homeRange(){ const v = document.getElementById('hstQuarter').value || rpYmd(new Date()); const [y, m] = v.split('-').map(Number);
+  const qs = m >= 4 ? Math.floor((m - 4) / 3) * 3 + 4 : 1; const start = new Date(y, qs - 1, 1), end = new Date(y, qs + 2, 0); return [rpYmd(start), rpYmd(end)]; }
+async function homeLoad(){
+  const box = document.getElementById('homeBody');
+  const [from, to] = homeRange();
+  try {
+    const res = await fetch(`${API_BASE}/home?from=${from}&to=${to}`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const d = await res.json(); if (!res.ok) throw new Error(d.error || res.status);
+    homeData = d;
+    document.getElementById('homeRate').value = Math.round(d.rate * 100);
+    const s = d.summary, m = n => '$' + fmtMoney(n);
+    const td = 'style="padding:.3rem .4rem;border-top:1px solid var(--paper3);color:var(--ink)"', tdr = 'style="padding:.3rem .4rem;border-top:1px solid var(--paper3);text-align:right;color:var(--ink)"';
+    const prev = (() => { const [f] = homeRange(); const p = new Date(f + 'T12:00:00'); p.setMonth(p.getMonth() - 3); const e = new Date(f + 'T12:00:00'); e.setDate(e.getDate() - 1); return [rpYmd(p), rpYmd(e)]; })();
+    box.innerHTML = `
+      ${s.rows.length ? `<div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.6rem">
+        <div class="card" style="margin:0;padding:.6rem .9rem;flex:1;min-width:180px"><div style="font-size:.72rem;color:var(--ink3)">Company owes you (due to shareholder)</div><div style="font-size:1.25rem;font-weight:700;color:var(--ink)">${m(s.allocated)}</div></div>
+        <div class="card" style="margin:0;padding:.6rem .9rem;flex:1;min-width:180px"><div style="font-size:.72rem;color:var(--ink3)">HST share (claim with the invoices)</div><div style="font-size:1.25rem;font-weight:700;color:var(--ink)">${m(s.hstShare)}</div></div>
+        <div class="card" style="margin:0;padding:.6rem .9rem;flex:1;min-width:180px"><div style="font-size:.72rem;color:var(--ink3)">Bills this quarter</div><div style="font-size:1.25rem;font-weight:700;color:var(--ink)">${m(s.total)}</div></div></div>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem"><thead><tr style="color:var(--ink3);font-size:.66rem;text-transform:uppercase"><th style="text-align:left;padding:.3rem .4rem">Date</th><th style="text-align:left;padding:.3rem .4rem">Bill</th><th style="text-align:right;padding:.3rem .4rem">Total</th><th style="text-align:right;padding:.3rem .4rem">HST</th><th style="text-align:right;padding:.3rem .4rem">Claimed</th><th></th></tr></thead><tbody>
+      ${s.rows.map(r => `<tr><td ${td}>${fmtDate(r.bill_date)}</td><td ${td}>${esc(r.kind)}${r.note ? '<div style="font-size:.7rem;color:var(--ink3)">' + esc(r.note) + '</div>' : ''}</td><td ${tdr}>${m(r.total)}</td><td ${tdr}>${r.hst ? m(r.hst) : ''}</td><td ${tdr}>${m(r.allocated)}</td><td ${td}><button class="btn btn-outline btn-sm rp-noprint" style="font-size:.68rem;padding:.1rem .4rem" onclick="homePost({ action: 'delete', id: ${r.id} })">✕</button></td></tr>`).join('')}
+      </tbody></table></div>` : `<div style="margin-bottom:.5rem">No home office bills for this quarter yet.</div>`}
+      <div class="rp-noprint" style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.6rem">
+        <input type="date" id="homeDate" value="${rpYmd(new Date())}" style="font-size:.78rem;padding:.2rem">
+        <select id="homeKind" style="font-size:.78rem;padding:.2rem">${d.kinds.map(k => `<option>${esc(k)}</option>`).join('')}</select>
+        <span style="font-size:.75rem">Total $</span><input type="text" inputmode="decimal" id="homeTotal" style="width:80px;font-size:.78rem;padding:.2rem">
+        <span style="font-size:.75rem">HST $</span><input type="text" inputmode="decimal" id="homeHst" placeholder="0" style="width:65px;font-size:.78rem;padding:.2rem">
+        <button class="btn btn-green btn-sm" onclick="homeAdd()">Add bill</button>
+        <button class="btn btn-outline btn-sm" onclick="homePost({ action: 'copy', from: '${prev[0]}', to: '${prev[1]}', months: 3 })" title="Copies last quarter's bills three months forward; fix any amount that changed">Copy last quarter's bills</button>
+      </div>
+      <div style="font-size:.72rem;color:var(--ink3);margin-top:.4rem">Only bills paid from the personal account. Anything paid with the company Amex or BMO is already a business expense.</div>`;
+  } catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
+}
+async function homePost(body){
+  const res = await fetch(`${API_BASE}/home`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(out.error || 'Could not save'); return; }
+  if (body.action === 'copy') toast(out.copied ? out.copied + ' bills copied: check each amount' : 'Nothing to copy from last quarter');
+  homeLoad();
+}
+function homeAdd(){ homePost({ action: 'add', date: document.getElementById('homeDate').value, kind: document.getElementById('homeKind').value, total: document.getElementById('homeTotal').value, hst: document.getElementById('homeHst').value }); }
+
 // HST report for a fiscal quarter (GET /api/reports/hst)
 function hstInit(){
   const sel = document.getElementById('hstQuarter');
@@ -3858,6 +3909,7 @@ function hstInit(){
   hstLoad();
 }
 async function hstLoad(){
+  homeLoad();
   const box = document.getElementById('hstBody');
   box.textContent = 'Loading…';
   try {

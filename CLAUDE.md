@@ -435,6 +435,16 @@ truth for its vars, cron and bindings.
   receipt's category (`receiptCatKey`). Andrea enters Amex charges from the app
   during the month and adds receipts later; this does that step for her.
 
+## Home office (2026-12-07)
+
+- Andrea's "Home Office" sheet: household bills paid from the personal chequing
+  account, company claims 20% (`app_settings.home_office_rate`). Table
+  `home_bills` (migration 0018). `functions/_home.js` (homeSummary, her layout) →
+  tab `🏠 Home Office Q…`; `GET/POST /api/home` (add / delete / rate / copy last
+  quarter forward). Card on Reports under HST, follows the HST quarter picker.
+- Q2 (Jul–Sep) loaded from her file: 22 bills, $12,536.05, due to shareholder
+  $2,434.20, HST share $73.01 — same as her totals. Her Q3 tab was empty.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

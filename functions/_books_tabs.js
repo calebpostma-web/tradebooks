@@ -18,6 +18,7 @@ import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoic
 import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.js';
 import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
 import { hstReport, hstTabValues, salesJournalHst, HST_TAB_OPTS } from './_hst.js';
+import { homeSummary, homeTabValues, HOME_TAB_OPTS } from './_home.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -72,8 +73,16 @@ export async function writeBooksTabs(env, userId, dates) {
       ], { cols: 4, money: [], widths: [[0, 150], [1, 360], [2, 620], [3, 220]] });
     }
   } catch (e) { /* ask_log not there yet */ }
+  let homeBills = [], homeRate = 0.2;
+  try {
+    homeBills = (await env.DB.prepare('SELECT * FROM home_bills WHERE bill_date >= ?1').bind(from).all()).results || [];
+    const hr = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'home_office_rate'").first();
+    if (hr) homeRate = +hr.value;
+  } catch (e) { /* home office tables not migrated yet */ }
   for (const q of quarters) {
     try {
+      const home = homeSummary(homeBills, homeRate, q.start, q.end);
+      if (home.rows.length) await writeTab(sheets, '🏠 Home Office ' + q.label, homeTabValues(q, home, syncedAt), HOME_TAB_OPTS);
       const payouts = data.payouts.filter(p => p.arrival_date >= q.start && p.arrival_date <= q.end);
       const waiting = payouts.filter(p => !p.lines_synced).length;
       await writeTab(sheets, '💳 Stripe ' + q.label,

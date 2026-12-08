@@ -185,7 +185,7 @@ export default {
     if (url.pathname === '/missed-orders') {
       const r = await findMissedOrders(env);
       if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
-      return new Response(JSON.stringify({ ok: r.ok, reason: r.reason, checked: r.checked, missed: (r.missed || []).length, alerted: (r.fresh || []).length }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: r.ok, reason: r.reason, stats: r.stats, checked: r.checked, missed: (r.missed || []).length, alerted: (r.fresh || []).length }), { headers: { 'Content-Type': 'application/json' } });
     }
     if (url.pathname === '/stripe-sync') {
       // Counts only, no amounts. Throttled to one run a minute.

@@ -27,6 +27,8 @@ export async function findMissedOrders(env, nowMs = Date.now()) {
   const due = (body.data || []).filter(pi => pi.status === 'succeeded' && pi.metadata && pi.metadata.source === 'pctires-web'
     && pi.metadata.kind !== 'paylink'
     && ((pi.latest_charge && pi.latest_charge.created) || pi.created) * 1000 <= nowMs - GRACE_MIN * 60e3);
+  const all = body.data || [];
+  const stats = { seen: all.length, succeeded: all.filter(p => p.status === 'succeeded').length, ours: all.filter(p => p.metadata && p.metadata.source === 'pctires-web').length };
   const missed = [];
   for (const pi of due) {
     const order = String(pi.metadata.orderNumber || '').replace(/-DEP$/i, '');
@@ -35,7 +37,7 @@ export async function findMissedOrders(env, nowMs = Date.now()) {
       .bind('order:' + order, pi.id).first().catch(() => ({ unknown: true }));
     if (!found) missed.push({ pi: pi.id, order, amount: pi.amount_received / 100, at: new Date(((pi.latest_charge && pi.latest_charge.created) || pi.created) * 1000).toISOString() });
   }
-  if (!missed.length) return { ok: true, checked: due.length, missed: [] };
+  if (!missed.length) return { ok: true, checked: due.length, stats, missed: [] };
 
   // Alert each PaymentIntent once
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS missed_order_alerts (pi TEXT PRIMARY KEY, order_no TEXT, alerted_at TEXT NOT NULL)').run();
@@ -44,7 +46,7 @@ export async function findMissedOrders(env, nowMs = Date.now()) {
     const res = await env.DB.prepare("INSERT OR IGNORE INTO missed_order_alerts (pi, order_no, alerted_at) VALUES (?1, ?2, datetime('now'))").bind(m.pi, m.order).run();
     if (res.meta && res.meta.changes > 0) fresh.push(m);
   }
-  return { ok: true, checked: due.length, missed, fresh };
+  return { ok: true, checked: due.length, stats, missed, fresh };
 }
 
 export function missedOrdersEmail(fresh) {

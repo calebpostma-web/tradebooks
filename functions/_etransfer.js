@@ -148,7 +148,20 @@ export function matchEtransfers(jobs, etransfers) {
     if (e.direction === 'out') {
       if (/PREMA/i.test(e.name)) { row.kind = 'prema'; row.note = e.memo ? (/invoice/i.test(e.memo) ? e.memo : 'Prema invoice ' + e.memo) : 'Prema payment, no invoice number in the message'; }
       else if (/ANDREA\s+POSTMA|CALEB\s+POSTMA/i.test(e.name)) { row.kind = 'owner'; row.note = 'To ' + e.name; }
-      else { row.kind = 'other-out'; row.note = 'Label this one'; }
+      else {
+        // A refund to a customer: same name as a sale paid in the last 60 days, no more than they paid
+        const says = /return|refund|cancel|overpa/i.test(e.memo || '');
+        const cand = jobs.filter(j => !j.test && j.paid > 0 && cents(e.amount) <= j.paid && inWindow(j, e) && nameScore(j.name, e.name) >= (says ? 2 : 3)
+          && (says || cents(e.amount) === j.paid))
+          .sort((a, b) => nameScore(b.name, e.name) - nameScore(a.name, e.name) || Math.abs(daysBetween(a.date, e.et_date)) - Math.abs(daysBetween(b.date, e.et_date)))[0];
+        if (cand) {
+          cand.payments.push({ date: e.et_date, bankDate: e.et_date, method: 'E-transfer refund', amount: -cents(e.amount), fee: 0, source: 'etransfer', etRef: e.ref, note: e.memo || '' });
+          // Everything (or most) handed back: the order was cancelled; the sale becomes what was kept
+          if (!cand.adjust) cand.adjust = { action: 'cancel', kept: null, note: 'refunded by e-transfer ' + e.et_date + (e.memo ? ': ' + e.memo : '') };
+          touched.add(cand);
+          row.kind = 'refund'; row.job = cand; row.note = `Refund to ${cand.pct || cand.key} ${cand.name || ''}`.trim();
+        } else { row.kind = 'other-out'; row.note = 'Label this one'; }
+      }
       continue;
     }
     // 0. The website already recorded this e-transfer against a sale: link it, don't add it twice.
@@ -187,7 +200,7 @@ export const ETRANSFER_HEADER = ['Date', 'Name', 'Money in', 'Money out', 'What 
 
 export function etransferTabValues(q, rows, syncedAt) {
   const inQ = d => d >= q.start && d <= q.end;
-  const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', notice: 'Notice only' };
+  const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', refund: 'Refund to a customer', notice: 'Notice only' };
   const qRows = rows.filter(r => inQ(r.e.et_date));
   const claims = qRows.some(r => r.e.needs_claim);
   const out = [

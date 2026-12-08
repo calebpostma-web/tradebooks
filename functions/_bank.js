@@ -207,6 +207,10 @@ export function bankRows(lines, ctx) {
           const hst = r2(net - net / (1 + rate));
           push(rowFor('bank', date, `E-transfer from ${title(e.name)} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.trim(), amt, 'hstSalesSplit',
             { hst, keepChange: keep, note: r.note }));
+        } else if (r.kind === 'refund' && r.job) {
+          const j = r.job, rate = j.subtotal ? j.hst / j.subtotal : 0.13;
+          const hst = r2(amt - amt / (1 + rate));            // amt is negative: takes back the sale and its HST
+          push(rowFor('bank', date, `Refund to ${title(e.name)} ${j.pct || ''}`.trim(), amt, 'hstSalesSplit', { hst, note: r.note + (e.memo ? ' (' + e.memo + ')' : '') }));
         } else if (r.kind === 'prema') {
           push(rowFor('bank', date, `E-transfer to Prema South-Central Ontario${e.memo ? ' ' + e.memo : ''}`, amt, 'shopSupply', { note: r.note }));
         } else if (r.kind === 'owner' && /PAYROLL|WAGE|PAY PERIOD|BOOK ?KEEPING/i.test(e.memo || '')) {

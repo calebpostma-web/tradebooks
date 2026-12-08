@@ -356,6 +356,19 @@ truth for its vars, cron and bindings.
   Tuach PCT-PWR9K1 + PCT-DNQNU6: two real orders (same 2 tires twice). Max
   Broadbent PCT-EUSRZH: tires swapped at TDG (original out of stock).
 
+- **E-transfer refunds** (`matchEtransfers`): money out to a customer named on a
+  sale paid in the last 60 days (memo return/refund/cancel, or the exact amount
+  paid) = refund: negative payment on the sale + auto-cancel (kept = what's left).
+  Bank tab books it as a negative sale with its HST. Found: Chandler Wilson $50
+  (Oct 22), Lisa Libby $458.92 (Dec 2).
+- **Health check** now also flags orders saved without date / customer / total
+  (PCT-TVWTNA Hank Renders was saved empty by the Dec 5 backfill; fixed by hand).
+- **Split payments at the counter** (Caleb, Dec 7): pctires.ca/reader order page →
+  "Paid another way (e-transfer / cash)" first (owner password), then "Send $X to
+  reader" sends only what's left. Both land in the website DB → books.
+- TDG also emails a monthly "Statement of Account" to postmacontracting@ — not
+  read yet; it would be the check on TDG AP.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

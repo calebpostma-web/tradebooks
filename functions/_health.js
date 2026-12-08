@@ -103,6 +103,12 @@ export async function runHealthCheck(env) {
     } else {
       add('Order intake', true, 'No failed order emails in the last 24 hours.');
     }
+    // Orders saved without the details the books need (date, customer, TDG cost): they drop out of reports
+    try {
+      const bad = await env.DB.prepare("SELECT group_concat(order_no, ', ') nos, COUNT(*) n FROM web_orders WHERE order_date IS NULL OR customer IS NULL OR total IS NULL").first();
+      if (bad && bad.n) add('Order details', false, `${bad.n} order(s) saved without a date, customer or total: ${bad.nos}.`, 'Ask Claude to re-read those order emails, or paste them into the app (Order intake).');
+      else add('Order details', true, 'Every saved order has its date, customer and total.');
+    } catch (e) { /* web_orders not migrated */ }
     const last = await env.DB.prepare('SELECT MAX(received_at) last FROM intake_events WHERE user_id = ?').bind(userId).first();
     const lastAt = last && last.last ? Date.parse(last.last.replace(' ', 'T') + 'Z') : 0;
     const days = lastAt ? (Date.now() - lastAt) / 864e5 : Infinity;

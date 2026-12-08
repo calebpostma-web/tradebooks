@@ -493,7 +493,12 @@ truth for its vars, cron and bindings.
   e-transfer deposit, equals the charge; else it stays its own line. Found by hand Dec 7:
   Derek Shaw $1,106.08 (Oct 20), Maximus Gryspeerdt $1,082.67 (Oct 24); Jonathan Cousins
   $391.73 (Oct 22) of $491.73 merged by hand, $100 open. Krystle Dillon: $1,085.66
-  e-transfer = balance + $123.45 TPMS → price 1135.66.
+  e-transfer = balance + $123.45 TPMS → price 1135.66. Randy Ives PCT-QJWOHZ cash $276.19.
+  Cousins price 391.73 ($100 off), Jamais Chinnick PCT-WIFKLF price 357.76 ($32 written
+  off), Noah Leschyna #5005 'ok' (invoice not sent). Greg Mcelroy: #5039 PCT-B4KZHQ was a
+  duplicate order (paid by card) → merged into #5032 PCT-1XPD1C (TDG INV717586); TDG
+  deposit CD96410 $1,007.42 on the duplicate SO728994 is owed back. AR end of Dec 7:
+  $7,741.98 = Kerr, Leschyna, Parks, Sedlacek, Conner + TDG holding $887.55.
 
 ## Local testing
 

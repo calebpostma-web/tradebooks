@@ -63,8 +63,13 @@ function yearFor(mon, endYmd) {
 export function readStatement(lines) {
   const text = lines.join('\n');
   if (/American Express/i.test(text) && /Statement of Account/i.test(text)) return readAmex(lines);
-  if (/BMO|Bank of Montreal/i.test(text) && /Business Banking statement|Transaction details/i.test(text)) return readBmo(lines);
-  return { ok: false, error: 'Not a BMO business or American Express statement. Use the general importer for other banks.' };
+  // Business and personal BMO statements share the transaction layout (Opening balance … running balance)
+  if (/BMO|Bank of Montreal/i.test(text) && /Business Banking statement|Transaction details|Opening balance/i.test(text)) {
+    const st = readBmo(lines);
+    st.personal = !/Business Banking|Business Account/i.test(text);   // the Statements page refuses these: they go on Household
+    return st;
+  }
+  return { ok: false, error: 'Not a BMO or American Express statement the app can read yet.' };
 }
 
 // ── BMO Business Banking ────────────────────────────────────────────
@@ -74,7 +79,7 @@ export function readBmo(lines) {
   const endM = /period ending\s+([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})/i.exec(text);
   if (!endM) return { ok: false, error: 'BMO statement: no "period ending" date found' };
   const periodEnd = ymd(endM[1], endM[2], endM[3]);
-  const acct = (/Business Account\s*#\s*([\d\s-]{6,})/.exec(text) || [])[1];
+  const acct = (/Business Account\s*#\s*([\d\s-]{6,})/.exec(text) || /Account\s*(?:#|No\.?|number)\s*:?\s*([\d\s-]{6,})/i.exec(text) || [])[1];
   const sum = /(?:#\s*[\d\s-]{6,}?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/m.exec(text);
   const out = [];
   let bal = null, opening = null, closingTotals = null, last = null;

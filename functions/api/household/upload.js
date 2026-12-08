@@ -65,7 +65,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const debits = r2(-rows.filter(r => r.amt < 0).reduce((s, r) => s + r.amt, 0));
   const credits = r2(rows.filter(r => r.amt > 0).reduce((s, r) => s + r.amt, 0));
   const stmts = [
-    env.DB.prepare(`INSERT OR IGNORE INTO hh_accounts (account, kind, label, owner) VALUES (?1, ?2, ?3, NULL)`)
+    env.DB.prepare(`INSERT OR IGNORE INTO hh_accounts (account, kind, label, owner) VALUES (?1, ?2, ?3, 'Joint')`)
       .bind(account, isCard ? 'card' : 'bank', `${bank === 'AMEX' ? 'Amex' : bank} ${isCard ? 'card' : 'account'} …${last4}`),
     env.DB.prepare('DELETE FROM hh_lines WHERE statement_id = ?1').bind(id),
     env.DB.prepare(`INSERT OR REPLACE INTO hh_statements (id, account, period_start, period_end, opening, closing, debits, credits, line_count, filename)

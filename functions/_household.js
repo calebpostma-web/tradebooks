@@ -253,6 +253,8 @@ export function taxSummary(rows, year) {
     g.total = r2(g.total - r.amount);       // money out = positive claim
     g.lines.push(r);
   }
+  // Everything is joint (Caleb, Dec 8): "Joint" items still need a name before filing
+  const JOINT = 'Joint = not on anyone\'s return yet: pick whose (Caleb, Andrea or a child) on the line.';
   const NOTES = {
     donation: 'Needs the official receipts (church, charities). Either spouse can claim; usually one claims all.',
     medical: 'Family medical can be pooled on one return; keep receipts. Insurance repayments reduce it.',
@@ -260,7 +262,7 @@ export function taxSummary(rows, year) {
     fhsa: 'Slip from the institution.', childcare: 'Receipts with the provider name; usually claimed by the lower-income spouse.',
     tuition: 'T2202 from the school.', craPersonal: 'Payments (−) and refunds (+) on personal returns.',
   };
-  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label) || a.person.localeCompare(b.person)).map(g => ({ ...g, note: NOTES[g.cat] || '' }));
+  return [...by.values()].sort((a, b) => a.label.localeCompare(b.label) || a.person.localeCompare(b.person)).map(g => ({ ...g, note: [NOTES[g.cat] || '', g.person === 'Joint' && g.cat !== 'craPersonal' ? JOINT : ''].filter(Boolean).join(' ') }));
 }
 
 /** Home office bills seen on household statements, as home_bills rows. */

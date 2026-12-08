@@ -3970,7 +3970,7 @@ function hhCatSelect(r){
   return `<select class="hh-cat" style="max-width:100%"><option value="">${r.cat ? '' : 'Pick…'}</option>${first.length ? `<optgroup label="Likely">${first.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join('')}</optgroup>` : ''}${groups}</select>`;
 }
 function hhLineRow(r){
-  const people = ['Joint', 'Caleb', 'Andrea'];
+  const people = ['Joint', 'Caleb', 'Andrea', ...new Set(hhData.rows.map(x => x.person).filter(p => p && !['Joint', 'Caleb', 'Andrea'].includes(p)))];
   const who = people.includes(r.person) ? r.person : 'Joint';
   return `<tr data-id="${esc(r.id)}" data-vk="${esc(r.vendorKey)}">
     <td style="white-space:nowrap">${fmtDate(r.date)}</td>
@@ -3978,7 +3978,7 @@ function hhLineRow(r){
     <td style="text-align:right;white-space:nowrap;color:${r.amount < 0 ? 'inherit' : 'var(--green)'}">${hhMoney(r.amount)}</td>
     <td style="min-width:220px">${hhCatSelect(r)}
       <div style="display:flex;gap:.5rem;align-items:center;margin-top:.3rem;font-size:.78rem">
-        <select class="hh-who">${people.map(p => `<option${p === who ? ' selected' : ''}>${p}</option>`).join('')}</select>
+        <select class="hh-who" onchange="if(this.value==='__other'){const n=prompt('Whose tax return? (first name)');if(n){const o=document.createElement('option');o.textContent=n.trim();o.selected=true;this.insertBefore(o,this.lastElementChild);}else this.value='Joint';}">${people.map(p => `<option${p === who ? ' selected' : ''}>${esc(p)}</option>`).join('')}<option value="__other">Someone else…</option></select>
         ${r.vendorKey ? '<label style="display:flex;gap:.25rem;align-items:center"><input type="checkbox" class="hh-rem"> always for this vendor</label>' : ''}
         <button class="btn btn-sm" onclick="hhSave(this)">Save</button><span class="hh-msg"></span></div></td></tr>`;
 }
@@ -4512,7 +4512,7 @@ function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialize
 
 async function stmLibs(){
   if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
-  if (!stmReader) stmReader = await import('/app/js/statements.js?v=2');
+  if (!stmReader) stmReader = await import('/app/js/statements.js?v=3');
 }
 
 async function stmFiles(files){
@@ -4527,6 +4527,7 @@ async function stmFiles(files){
       const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
       const st = stmReader.readStatement(lines);
       if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. If it's from another bank, use the Statement Importer tab.</div>`; continue; }
+      if (st.personal) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">This is a PERSONAL BMO statement. It goes on the 🏡 Household page, not in the company books. Nothing was saved.</div>`; continue; }
       const c = st.checks;
       const sum = st.account === 'BMO'
         ? `${st.lines.length} lines · out $${fmtMoney(c.debits)} · in $${fmtMoney(c.credits)} · closing $${fmtMoney(c.closing)}`

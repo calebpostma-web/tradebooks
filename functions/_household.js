@@ -62,7 +62,9 @@ export const HH_CATS = {
   cash:        ['Cash withdrawn', 'living', null],
   tfsa:        ['TFSA / savings / investing', 'living', null],
   otherOut:    ['Other spending', 'living', null],
-  paidBack:    ['Paid back by family / friends (things we bought for them)', 'living', null],
+  paidBack:    ['Buying for family / friends (paid out and paid back)', 'living', null],
+  tools:       ['Tools & equipment parts', 'living', null],
+  taxPrep:     ['Personal tax prep (MNP)', 'living', null],
 
   benefits:    ['Government benefits (CCB, GST credit …)', 'income', null],
   otherIn:     ['Other money in', 'income', null],
@@ -92,7 +94,10 @@ const RULES = [
   [/TSI INTERNET/i, 'internet'],
   [/EQUITABLE LIFE INS/i, 'lifeIns'],
   [/SALUS|\bINS\/ASS\b|MUTUAL INS/i, null, ['homeIns', 'carIns', 'lifeIns']],
-  [/MNP LLP|ACCOUNTING|CHARTERED/i, null, ['coExpense', 'otherOut']],
+  [/MNP LLP/i, 'taxPrep'],                 // Caleb, Dec 8: personal tax prep
+  [/ACCOUNTING|CHARTERED/i, null, ['taxPrep', 'coExpense', 'otherOut']],
+  [/PODOLINSKY/i, 'tools'],
+  [/GEMEOS/i, 'investOut'],
   [/PAIN COURT MARKET|MERCATO|PC EXPRESS|RCSS|NO FRI|BAYVIEW MARKET|MEAT PACK|BUTCHER|BAKERY|FARM MARKET/i, 'groceries'],
   [/\bDR\.?\s|ORAL AND|DENT\b|DENTI|EXTRAORDINARY LIFE|FELIX HEALTH|OPTICAL|PHYSIOTHER/i, 'medical'],
   [/VALUE VILLAGE|REITMANS|ATHLETA|MANMADE|OLD NAVY/i, 'clothing'],
@@ -181,8 +186,10 @@ export function hhRows(lines, choices, accounts, company) {
     }
     // Money in can't be cash withdrawn (an ABM deposit): let Andrea say what it was
     if (how === 'rule' && cat === 'cash' && l.amount > 0) { cat = null; how = ''; suggest = ['otherIn', 'transfer']; }
-    // E-transfers in (not from ourselves) = family / friends paying Andrea back for things she picked up (Caleb, Dec 8)
-    if (!cat && l.amount > 0 && /E-?TRANSFER|INTERAC/i.test(l.description) && !/POSTMA/i.test(l.description)) { cat = 'paidBack'; how = 'rule'; }
+    // E-transfers (not to/from ourselves) = Andrea buying and picking things up for family / friends, and them paying her back (Caleb, Dec 8)
+    if (!cat && /E-?TRANSFER|INTERAC/i.test(l.description) && !/POSTMA/i.test(l.description)) { cat = 'paidBack'; how = 'rule'; }
+    // Salus Mutual has all our insurance: early-month payment = home, ~20th = car (as on Andrea's Q2 home office sheet)
+    if (!cat && l.amount < 0 && /SALUS/i.test(l.description)) { cat = +String(l.line_date).slice(8, 10) <= 14 ? 'homeIns' : 'carIns'; how = 'rule'; }
     // A money-in line can't be a purchase category (refunds aside): keep it, but a rule-placed one is a guess
     const def = cat && HH_CATS[cat];
     const person = (own && own.person) || (l.card && /CALEB/i.test(l.card) ? 'Caleb' : l.card && /ANDREA/i.test(l.card) ? 'Andrea' : acct.owner || 'Joint');
@@ -302,7 +309,7 @@ export function taxSummary(rows, year) {
     rrsp: 'The RRSP slip from the institution is what counts; Jan–Feb contributions can go to last year.',
     fhsa: 'Slip from the institution.', childcare: 'Receipts with the provider name; usually claimed by the lower-income spouse.',
     tuition: 'T2202 from the school.',
-    schoolTuition: 'Elementary/high school tuition is not a tax credit. If the school is a registered charity that segregates its religious-education costs, it can issue a donation receipt for that part (CRA IC75-23): ask Chatham Christian for it.',
+    schoolTuition: 'Chatham Christian is a registered charity and has issued a donation receipt for part of the tuition before (CRA IC75-23): get this year\'s receipt. Only the receipted part is claimed, as a donation.',
     investOut: 'Money put into private investments: keep the subscription papers; this is the starting cost (ACB).',
     capReturn: 'Return of capital is not taxed when received, but lowers the cost (ACB) of the investment; a gain shows up when it ends. The T3 / T5013 slip from each fund is what counts on the return.', craPersonal: 'Payments (−) and refunds (+) on personal returns.',
   };

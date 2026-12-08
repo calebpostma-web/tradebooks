@@ -680,3 +680,8 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   she picked up (`paidBack`, 2026 ≈ $70.8k). Equitable Life INS/ASS = life insurance. Chatham Christian
   = school tuition (`schoolTuition`, tax note on IC75-23 receipt). Still open: Salus Mutual, CSS Lankin
   INT/INT (2025, $18,820, bank code says interest), Equitable ANN/REN +$36,553 (Sep 2025), 2025 wires.
+- More answers (Dec 8): Salus Mutual = all our insurance → early-month payment = home, ~20th = car
+  (23/23 split, matches Andrea's Q2 home office sheet). E-transfers SENT (not to a Postma) = Andrea
+  buying for others, same `paidBack` category both ways. Podolinsky = tools & parts (`tools`). Gemeos
+  Trading = investment (`investOut`). MNP LLP on household = personal tax prep (`taxPrep`). Chatham
+  Christian is a registered charity and has issued the IC75-23 receipt before.

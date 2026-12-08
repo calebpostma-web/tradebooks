@@ -386,6 +386,11 @@ truth for its vars, cron and bindings.
   box on the Reports AR card): AP uses the typed-in Current Balance when it's newer
   than the last Amex statement (+ TDG docs after it). Dec 7: $8,239.58, $0 due.
 - SP Akribis Leather = tools (Caleb): vendor rule → Small Tools.
+- **Stripe receipts:** Worker `GET /stripe-receipt?line=txn_…` → 302 to Stripe's
+  receipt page for that card payment (only lines already in stripe_lines). Used for
+  Andrea's Nov 10 $90.40 walk-in (txn_3UaMHTRufNpmOxQP00JX9UDf, receipt #1506-2642).
+- **Ask box billing:** uses ANTHROPIC_API_KEY on the Pages project = Anthropic API
+  (Console) billing, NOT Caleb's Claude subscription. Token counts per question in ask_log.
 - Amex Nov 28 statement balance $33,487.23 was paid Dec 3 (Amex app). AP keeps
   counting it until the December BMO or Amex statement is uploaded.
 - The website itself has a correction workflow (#5026 / void #5034, Nov 28): if

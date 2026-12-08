@@ -466,6 +466,21 @@ truth for its vars, cron and bindings.
 - Ask box context now starts with WHERE THINGS ARE (sheet link, tab names, app
   tabs). Her first question (Dec 7) was "where is the sales journal?".
 
+## Statements Mar–Nov loaded (2026-12-07)
+
+- Andrea emailed BMO (Mar–Nov) and Amex (Mar–Nov) statement PDFs to calebpostma@.
+  Read with `app/js/statements.js` locally, every one reconciles (opening + lines =
+  closing, each month chains to the next), loaded into D1 via the dashboard console
+  (gzip+base64 with a SHA-256 check, so nothing is mistyped).
+- Amex reader fix: a credit listed under "New Payments" that isn't "PAYMENT RECEIVED"
+  (Mar 26 American Express Travel −1,403.16; Sep 3 Pay Balance with Points −1,141.55)
+  is card `Credits`, not a BMO payment. statements.js?v=2.
+- HST gap check: back-to-back statements (opening = previous closing) cover the days
+  between (BMO Sep statement ends Sep 29, Oct starts Oct 1).
+- Q2 vs Andrea's filed Q2 ($2,426.59 payable, = the Oct 19 CRA payment): ours
+  $4,191.63 — sales +1,931.72, collected +297.96, paid −1,467.08; 110 ❓ lines.
+  Stripe payout PDFs she sent aren't needed (Stripe API has every payout).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

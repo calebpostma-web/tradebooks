@@ -20,7 +20,14 @@ const col = (layout, cat) => CATS[cat][layout === 'bank' ? 1 : 2];
 
 /** Gaps in [from, to] not covered by the statements of one account. */
 function gaps(stmts, account, from, to) {
-  const ps = stmts.filter(s => s.account === account && s.period_end >= from && s.period_start <= to)
+  // Back-to-back statements (this one opens at the last one's closing balance) cover the days between them:
+  // BMO's September statement ends Sep 29 and October's starts Oct 1, with nothing in between.
+  const all = stmts.filter(s => s.account === account).map(s => ({ ...s })).sort((a, b) => a.period_end.localeCompare(b.period_end));
+  for (let i = 1; i < all.length; i++) {
+    const p = all[i - 1], s = all[i];
+    if (p.closing != null && s.opening != null && Math.abs(p.closing - s.opening) < 0.005 && s.period_start > addDays(p.period_end, 1)) p.period_end = addDays(s.period_start, -1);
+  }
+  const ps = all.filter(s => s.period_end >= from && s.period_start <= to)
     .map(s => [s.period_start > from ? s.period_start : from, s.period_end < to ? s.period_end : to]).sort((a, b) => a[0].localeCompare(b[0]));
   const out = []; let cur = from;
   for (const [a, b] of ps) { if (a > cur) out.push([cur, addDays(a, -1)]); if (addDays(b, 1) > cur) cur = addDays(b, 1); }

@@ -48,6 +48,9 @@ const money = n => (n ? Math.round(n * 100) / 100 : '');
 
 export async function writeHouseholdSheet(env, userId, year) {
   const y = year || +new Date().toISOString().slice(0, 4);
+  // Home office bills follow every household statement (all years), then the year's tabs
+  let home = null;
+  try { home = await syncHomeBills(env, (await loadHousehold(env, '2000-01-01', '2100-12-31')).rows); } catch (e) { home = { ok: false, error: e.message }; }
   const h = await loadHousehold(env, `${y}-01-01`, `${y}-12-31`);
   if (!h.rows.length && !h.statements.length) return { ok: true, skipped: 'no household statements yet' };
   const sheets = await openHouseholdSheet(env, userId);
@@ -117,5 +120,5 @@ export async function writeHouseholdSheet(env, userId, year) {
   const blank = sheets.tabs.find(x => /^Sheet1$/.test(x.title));
   if (blank) reqs.push({ deleteSheet: { sheetId: blank.sheetId } });
   if (reqs.length) await sheets.api(':batchUpdate', 'POST', { requests: reqs });
-  return { ok: true, sheet: sheets.id, year: y, lines: h.rows.length, picks };
+  return { ok: true, sheet: sheets.id, year: y, lines: h.rows.length, picks, home };
 }

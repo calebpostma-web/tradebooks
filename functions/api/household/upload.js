@@ -36,8 +36,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (c.statementClosing != null && Math.abs(bal - c.statementClosing) > 0.005) return json({ error: 'Closing balance does not match the statement.' }, 400);
   } else if (bank === 'AMEX') {
     const charges = r2(lines.filter(l => l.card !== 'Payments').reduce((s, l) => s + l.amount, 0));
-    if (c.purchases != null && Math.abs(charges - r2(c.purchases - (c.credits || 0) + (c.fees || 0) + (c.interest || 0))) > 0.005)
+    if (c.purchases != null && Math.abs(charges - r2(c.purchases - (c.credits || 0) + (c.fees || 0) + (c.interest || 0) + (c.otherCharges || 0) + (c.advances || 0))) > 0.005)
       return json({ error: 'Charges do not add up to the statement total.' }, 400);
+  } else if (c.previous != null && c.newBalance != null) {
+    // Other cards (PC Mastercard): previous balance + every line = statement balance
+    const sum = r2(lines.reduce((s, l) => s + l.amount, 0));
+    if (Math.abs(r2(c.previous + sum) - c.newBalance) > 0.005) return json({ error: 'The lines do not add up to the statement balance.' }, 400);
   }
 
   // Never only the account number: last 4 digits name the account

@@ -658,3 +658,12 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Company, Home office tabs for the year.
 - Personal BMO statements are probably not the business layout `readBmo` knows: when the
   first PDF arrives, add a reader to `app/js/statements.js` (readStatement routes by text).
+- Dec 8 load (Andrea emailed calebpostma@ from andreamariepostma@): BMO Everyday Banking joint
+  chequing (BMO-5958, Dec 24 2025 – Nov 23 2026, 11 statements), Amex Platinum (AMEX-1006, Dec 17
+  2025 – Nov 16 + activity CSV to Dec 7), PC World Elite Mastercard (PCMC-5680, Dec 12 2025 – Nov 11;
+  her email had the May statement twice), Libro (LIBRO-0000, CSV Jan 31 – Dec 3). Every statement
+  adds up and each month chains to the next. Readers added/fixed in statements.js (v=4):
+  `readPcMastercard` (description sometimes on the line above the date/amount), BMO negative
+  running balances, BMO periodStart = opening-balance date, Amex "Other Charges"/"Funds Advances".
+  Loaded into D1 via the dashboard console (file input + chunks). Worker /household-sync now also
+  runs syncHomeBills (all years) before writing the sheet.

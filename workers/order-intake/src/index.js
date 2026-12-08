@@ -187,7 +187,7 @@ export default {
       let r;
       try { const userId = await booksUserId(env); r = userId ? await writeHouseholdSheet(env, userId) : { ok: false, error: 'no books account' }; }
       catch (e) { r = { ok: false, error: e.message }; }
-      return new Response(JSON.stringify({ ok: r.ok, error: r.error, skipped: r.skipped, lines: r.lines, picks: r.picks }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({ ok: r.ok, error: r.error, skipped: r.skipped, lines: r.lines, picks: r.picks, home: r.home }), { headers: { 'Content-Type': 'application/json' } });
     }
     // Paid-but-not-placed order check, on demand (counts only; alerts as the cron would)
     if (url.pathname === '/missed-orders') {

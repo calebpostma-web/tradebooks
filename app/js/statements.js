@@ -9,7 +9,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-const money = s => Math.round(parseFloat(String(s).replace(/[$,\s]/g, '')) * 100) / 100;
+const money = s => Math.round(parseFloat(String(s).replace(/[$,\s]/g, '')) * 100) / 100;   // '-$1,394.58' → -1394.58
 const r2 = n => Math.round(n * 100) / 100;
 
 /** PDF → text lines. Items on the same baseline are joined left to right; wide gaps become 3 spaces. */
@@ -63,6 +63,7 @@ function yearFor(mon, endYmd) {
 export function readStatement(lines) {
   const text = lines.join('\n');
   if (/American Express/i.test(text) && /Statement of Account/i.test(text)) return readAmex(lines);
+  if (/Choice[\s\u00a0]*Financial|PC[\s\u00a0]*Financial|PC\W*World\W*Elite/i.test(text) && /Mastercard/i.test(text) && /Statement period/i.test(text)) return readPcMastercard(lines);
   // Business and personal BMO statements share the transaction layout (Opening balance … running balance)
   if (/BMO|Bank of Montreal/i.test(text) && /Business Banking statement|Transaction details|Opening balance/i.test(text)) {
     const st = readBmo(lines);
@@ -82,13 +83,13 @@ export function readBmo(lines) {
   const acct = (/Business Account\s*#\s*([\d\s-]{6,})/.exec(text) || /Account\s*(?:#|No\.?|number)\s*:?\s*([\d\s-]{6,})/i.exec(text) || [])[1];
   const sum = /(?:#\s*[\d\s-]{6,}?)\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/m.exec(text);
   const out = [];
-  let bal = null, opening = null, closingTotals = null, last = null;
+  let bal = null, opening = null, closingTotals = null, last = null, openDate = null;
   for (const raw of lines) {
     const ln = raw.replace(/ /g, ' ');
     let m;
-    if ((m = /^\s*([A-Z][a-z]{2})\s+(\d{1,2})\s+Opening balance\s+([\d,]+\.\d{2})\s*$/.exec(ln))) { opening = money(m[3]); bal = opening; last = null; continue; }
+    if ((m = /^\s*([A-Z][a-z]{2})\s+(\d{1,2})\s+Opening balance\s+(-?[\d,]+\.\d{2})\s*$/.exec(ln))) { if (opening == null) openDate = [m[1], m[2]]; opening = opening ?? money(m[3]); bal = money(m[3]); last = null; continue; }
     if ((m = /Closing totals\s+([\d,]+\.\d{2})\s+([\d,]+\.\d{2})/.exec(ln))) { closingTotals = { debits: money(m[1]), credits: money(m[2]) }; last = null; continue; }
-    if ((m = /^\s*([A-Z][a-z]{2})\s+(\d{1,2})\s+(\S.*?)\s{2,}([\d,]+\.\d{2})\s+([\d,]+\.\d{2})\s*$/.exec(ln)) && bal != null) {
+    if ((m = /^\s*([A-Z][a-z]{2})\s+(\d{1,2})\s+(\S.*?)\s{2,}([\d,]+\.\d{2})\s+(-?[\d,]+\.\d{2})\s*$/.exec(ln)) && bal != null) {
       const amt = money(m[4]), nb = money(m[5]);
       let sign;
       if (r2(bal + amt) === nb) sign = 1; else if (r2(bal - amt) === nb) sign = -1;
@@ -123,7 +124,8 @@ export function readBmo(lines) {
   if (checks.statementDebits != null && checks.statementDebits !== debits) problems.push(`debits ${debits} ≠ statement ${checks.statementDebits}`);
   if (checks.statementCredits != null && checks.statementCredits !== credits) problems.push(`credits ${credits} ≠ statement ${checks.statementCredits}`);
   if (checks.statementClosing != null && checks.statementClosing !== bal) problems.push(`closing ${bal} ≠ statement ${checks.statementClosing}`);
-  const periodStart = out.length ? out[0].date.slice(0, 8) + '01' : periodEnd.slice(0, 8) + '01';
+  // The statement's own start: the opening-balance date (personal statements run 24th → 23rd)
+  const periodStart = openDate ? ymd(openDate[0], openDate[1], yearFor(openDate[0], periodEnd)) : (out.length ? out[0].date.slice(0, 8) + '01' : periodEnd.slice(0, 8) + '01');
   return {
     ok: !problems.length && out.length > 0, error: problems.length ? 'BMO statement does not add up: ' + problems.join('; ') : null,
     account: 'BMO', accountNo: acct ? acct.replace(/\s+/g, ' ').trim() : '', periodStart, periodEnd, lines: out, checks,
@@ -138,10 +140,11 @@ export function readAmex(lines) {
   if (!dates) return { ok: false, error: 'Amex statement: no opening / closing dates found' };
   const d = s => { const m = /([A-Z][a-z]{2})\s+(\d{1,2}),\s+(\d{4})/.exec(s); return ymd(m[1], m[2], m[3]); };
   const periodStart = d(dates[1]), periodEnd = d(dates[2]);
-  const grab = label => { const m = new RegExp(label + '\\s+\\$?(-?[\\d,]+\\.\\d{2})').exec(text); return m ? money(m[1]) : null; };
+  const grab = label => { const m = new RegExp(label + '\\s+(-?\\$?-?[\\d,]+\\.\\d{2})').exec(text); return m ? money(m[1]) : null; };
   const summary = {
     previous: grab('Previous\\s+Balance'), payments: grab('Less\\s+Payments'), credits: grab('Less\\s+Other\\s+Credits'),
     interest: grab('Plus\\s+Interest'), purchases: grab('Plus\\s+Purchases'), fees: grab('Plus\\s+Fees'), newBalance: grab('Equals\\s+New\\s+Balance'),
+    otherCharges: grab('Plus\\s+Other\\s+Charges'), advances: grab('Plus\\s+Funds\\s+Advances'),
   };
   const out = [];
   let card = 'Payments', last = null;
@@ -167,11 +170,56 @@ export function readAmex(lines) {
   const purch = r2(out.filter(l => l.card !== 'Payments').reduce((s, l) => s + l.amount, 0));
   const problems = [];
   if (summary.payments != null && r2(-pay) !== summary.payments) problems.push(`payments ${-pay} ≠ statement ${summary.payments}`);
-  const expectedNew = summary.purchases != null ? r2(summary.purchases - (summary.credits || 0) + (summary.fees || 0) + (summary.interest || 0)) : null;
+  const expectedNew = summary.purchases != null ? r2(summary.purchases - (summary.credits || 0) + (summary.fees || 0) + (summary.interest || 0) + (summary.otherCharges || 0) + (summary.advances || 0)) : null;
   if (expectedNew != null && purch !== expectedNew) problems.push(`charges ${purch} ≠ statement ${expectedNew}`);
   return {
     ok: !problems.length && out.length > 0, error: problems.length ? 'Amex statement does not add up: ' + problems.join('; ') : null,
     account: 'AMEX', accountNo: ((/Account Number\s+(X[X\s\d]+)/.exec(text) || [])[1] || '').trim(), periodStart, periodEnd, lines: out,
     checks: { payments: -pay, charges: purch, ...summary },
+  };
+}
+
+// ── PC Financial Mastercard (personal) ─────────────────────────────
+// "dd/mm  dd/mm  DESCRIPTION  CITY  ON  $12.34" (payments −$). Check: previous balance + lines = statement balance.
+export function readPcMastercard(lines) {
+  const text = lines.join('\n');
+  const per = /Statement period:\s+([A-Z][a-z]{2,4})\.?\s+(\d{1,2}),\s+(\d{4})\s*-\s*([A-Z][a-z]{2,4})\.?\s+(\d{1,2}),\s+(\d{4})/.exec(text);
+  if (!per) return { ok: false, error: 'PC Mastercard statement: no statement period found' };
+  const periodStart = ymd(per[1], per[2], per[3]), periodEnd = ymd(per[4], per[5], per[6]);
+  const grab = re => { const m = re.exec(text); return m ? money(m[1]) : null; };
+  const summary = {
+    previous: grab(/Previous Balance\s+(-?\$[\d,]+\.\d{2})/), purchases: grab(/\+ Purchases\s+(-?\$[\d,]+\.\d{2})/),
+    interest: grab(/\+ Interest\s+(-?\$[\d,]+\.\d{2})/), fees: grab(/\+ Fees\s+(-?\$[\d,]+\.\d{2})/),
+    payments: grab(/- Payments[^$\n]*?(-?\$[\d,]+\.\d{2})/), credits: grab(/- Other credits\s+(-?\$[\d,]+\.\d{2})/),
+    newBalance: grab(/Statement Balance\s+(-?\$[\d,]+\.\d{2})/),
+  };
+  const holder = ((/^(?:MRS?|MS|MR)\.?\s+([A-Z][A-Z .]+?)\s*(?:-|$)/m.exec(text) || [])[1] || '').replace(/\s+[A-Z]\s+/, ' ').trim();
+  const cardNo = (/((?:\d{4}|XXXX)\s(?:\d{4}|XXXX)\s(?:\d{4}|XX\d\d)\s\d{4})/.exec(text) || [])[1] || '';
+  const endY = +periodEnd.slice(0, 4), endM = +periodEnd.slice(5, 7);
+  const out = [];
+  let prev = '';
+  for (const raw of lines) {
+    let m = /^\s*(\d{2})\/(\d{2})\s+(\d{2})\/(\d{2})\s+([^\s$-].*?)\s+(-?\$[\d,]+\.\d{2})(?:\s|$)/.exec(raw);
+    // The side panel can push a description onto the line above: "WALMART.CA  MISSISSAUGA ON" then "18/02  19/02  $172.11"
+    if (!m) {
+      const o = /^\s*(\d{2})\/(\d{2})\s+(\d{2})\/(\d{2})\s+(-?\$[\d,]+\.\d{2})(?:\s|$)/.exec(raw);
+      const d = prev.split(/\s{2,}(?:Limit|Available|[+-]\s|Minimum|Payment due|Summary|Statement|Past due|Overlimit|Time to pay|Total)/)[0].trim();
+      if (o && d && !/^\s*\d{2}\/\d{2}\s/.test(prev)) m = [o[0], o[1], o[2], o[3], o[4], d, o[5]];
+    }
+    prev = raw;
+    if (!m) continue;
+    const [, td, tm, pd, pm, desc, amt] = m;
+    const yr = mm => (+mm > endM + 1 ? endY - 1 : endY);
+    const payment = /^PAYMENT\b/i.test(desc.trim());
+    out.push({ date: `${yr(tm)}-${tm}-${td}`, posted: `${yr(pm)}-${pm}-${pd}`, desc: desc.replace(/\s{2,}/g, ' ').replace(/\s+ON$/, '').trim(), amount: money(amt), card: payment ? 'Payments' : (holder || 'Card') });
+  }
+  const sum = r2(out.reduce((t, l) => t + l.amount, 0));
+  const problems = [];
+  if (summary.previous == null || summary.newBalance == null) problems.push('no previous or statement balance');
+  else if (r2(summary.previous + sum) !== summary.newBalance) problems.push(`previous ${summary.previous} + lines ${sum} ≠ statement balance ${summary.newBalance}`);
+  return {
+    ok: !problems.length && out.length > 0, error: problems.length ? 'PC Mastercard statement does not add up: ' + problems.join('; ') : null,
+    account: 'PCMC', kind: 'card', personal: true, accountNo: cardNo.replace(/\D/g, '').slice(-4), periodStart, periodEnd, lines: out,
+    checks: { ...summary, charges: r2(out.filter(l => l.amount > 0).reduce((t, l) => t + l.amount, 0)) },
   };
 }

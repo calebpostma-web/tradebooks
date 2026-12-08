@@ -3935,12 +3935,12 @@ async function hhFiles(files){
       const st = stmReader.readStatement(lines);
       if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.8rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. The app doesn't know this statement's layout yet: send the PDF to Caleb so a reader can be added for it.</div>`; continue; }
       card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center">
-          <div><strong>${st.account === 'AMEX' ? 'Amex' : esc(st.account)} · ${fmtDate(st.periodStart)} to ${fmtDate(st.periodEnd)}</strong>
+          <div><strong>${({ AMEX: 'Amex', PCMC: 'PC Mastercard', BMO: 'BMO' })[st.account] || esc(st.account)} · ${fmtDate(st.periodStart)} to ${fmtDate(st.periodEnd)}</strong>
             <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${st.lines.length} lines</div>
             <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">✓ Adds up to the statement's own totals</div></div>
           <div class="hh-save-state" style="font-size:.85rem">Saving…</div></div>`;
       const res = await fetch(`${API_BASE}/household/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hhTok() },
-        body: JSON.stringify({ filename: f.name, statement: { account: st.account, accountNo: st.accountNo, periodStart: st.periodStart, periodEnd: st.periodEnd, checks: st.checks,
+        body: JSON.stringify({ filename: f.name, statement: { account: st.account, kind: st.kind || null, accountNo: st.accountNo, periodStart: st.periodStart, periodEnd: st.periodEnd, checks: st.checks,
           lines: st.lines.map(l => ({ date: l.date, posted: l.posted || null, desc: l.desc, amount: l.amount, balance: l.balance ?? null, card: l.card || null })) } }) });
       const out = await res.json();
       card.querySelector('.hh-save-state').innerHTML = res.ok ? `<span style="color:var(--green)">Saved to the household books ✓</span>` : `<span style="color:var(--red)">${esc(out.error || 'Save failed')}</span>`;
@@ -4512,7 +4512,7 @@ function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialize
 
 async function stmLibs(){
   if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
-  if (!stmReader) stmReader = await import('/app/js/statements.js?v=3');
+  if (!stmReader) stmReader = await import('/app/js/statements.js?v=4');
 }
 
 async function stmFiles(files){

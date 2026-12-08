@@ -1,6 +1,6 @@
 // Shared by the statements routes.
 import { loadBooksData, buildJobs } from './_jobs.js';
-import { bankRows, amexRows, vendorChoiceLookup, vendorKey, CATS } from './_bank.js';
+import { bankRows, withPendingBmo, amexRows, vendorChoiceLookup, vendorKey, CATS } from './_bank.js';
 import { localDate } from './_stripe.js';
 import { HEADING, NOT_EXPENSE } from './_payables.js';
 
@@ -40,7 +40,7 @@ export function buildStatementTabs(data) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const vendorChoice = vendorChoiceLookup(choices);
   const sl = data.statementLines || [];
-  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
+  const bank = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
   const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   return { ...built, bank, amex };
 }
@@ -52,7 +52,7 @@ export function statementRowsFrom(data, from, to) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const vendorChoice = vendorChoiceLookup(choices);
   const sl = (data.statementLines || []);
-  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
+  const bank = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [] });
   const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   const byId = new Map(sl.map(l => [l.id, l]));
   const shape = (r, account) => {

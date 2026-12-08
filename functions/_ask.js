@@ -9,7 +9,7 @@
 
 import { buildJobs } from './_jobs.js';
 import { salesLog } from './_reports.js';
-import { bankRows, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
+import { bankRows, withPendingBmo, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
 import { HEADING } from './_payables.js';
 import { arapFrom } from './_arap.js';
 import { hstReport, salesJournalHst } from './_hst.js';
@@ -86,7 +86,7 @@ export function booksContext(data, from, to) {
     const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
     const ctx = { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vendorChoiceLookup(choices), receipts: data.receipts || [] };
     const rows = [
-      ...bankRows(sl.filter(l => l.account === 'BMO'), ctx).map(r => ['BMO', r]),
+      ...bankRows(withPendingBmo(sl, data), ctx).map(r => ['BMO', r]),
       ...amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice, receipts: data.receipts || [] }).map(r => ['AMEX', r]),
     ].filter(([, r]) => r.lineId && r.cells[0] && inR(r.date));
     const byId = new Map(sl.map(l => [l.id, l]));
@@ -100,7 +100,7 @@ export function booksContext(data, from, to) {
     try {
       const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
       const vc = vendorChoiceLookup(choices);
-      const bAll = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc, receipts: data.receipts || [] });
+      const bAll = bankRows(withPendingBmo(sl, data), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc, receipts: data.receipts || [] });
       const aAll = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: vc, receipts: data.receipts || [] });
       const qNow = quarterOf(data.today), qPrev = quarterOf(new Date(Date.parse(qNow.start + 'T12:00:00Z') - 5 * 864e5).toISOString().slice(0, 10));
       for (const q of [qPrev, qNow]) {

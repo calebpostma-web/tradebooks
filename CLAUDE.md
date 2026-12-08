@@ -515,6 +515,17 @@ truth for its vars, cron and bindings.
 - Noah Leschyna #5005: Andrea's invoice $2,511.94 (4 Falken AT4W at $555.74) vs website
   $1,303.16 → price 2511.94.
 
+## Money not on a statement yet (2026-12-07)
+
+- Andrea's Q3 was $9,966 higher: she enters December deposits from the BMO app as they
+  come (Dec 7 Stripe payout $9,742.60, Dec e-transfers); the app stopped at the last
+  statement (Nov 30). `withPendingBmo(sl, data)` (_bank.js) adds Stripe payouts and done
+  e-transfers dated after the last BMO statement as `PENDING|…` lines (pick=false, note
+  "Not on a BMO statement yet"); they drop out when the statement is uploaded. Used by
+  every bankRows call. HST report says how much of the quarter is pending.
+- Oct–Nov alone the app was $3,144 HIGHER than her: her uncategorized Nov customer
+  e-transfers (Dillon, Gomez Tovar, Wecker, Khan, Alex).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

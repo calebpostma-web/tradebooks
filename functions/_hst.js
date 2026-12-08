@@ -57,8 +57,10 @@ export function hstReport(q, bRows, aRows, stmts, today, opts = {}) {
   const until = today < q.end ? today : q.end;
   const bmo = gaps(stmts, 'BMO', q.start, until), amex = gaps(stmts, 'AMEX', q.start, until);
   const picks = [...b, ...a].filter(r => r.pick);
+  const pend = b.filter(r => r.pending);
+  const pending = { lines: pend.length, sales: r2(pend.reduce((t, r) => t + [col('bank', 'consulting'), col('bank', 'lawn'), col('bank', 'tireSales'), col('bank', 'keepChange')].reduce((u, c) => u + (typeof r.cells[c] === 'number' ? r.cells[c] : 0), 0), 0)), from: pend.length ? pend[0].date : null };
   const complete = !bmo.gaps.length && !amex.gaps.length && today > q.end;
-  return { q, sales, collected, paid, net, bmo, amex, picks: picks.length, complete, until,
+  return { q, sales, collected, paid, net, bmo, amex, picks: picks.length, pending, complete, until,
     salesHst: opts.salesHst ?? null, expensesBefore: opts.expensesBefore ?? null,
     profit: opts.expensesBefore != null ? r2(sales.total - opts.expensesBefore) : null };
 }
@@ -94,6 +96,7 @@ export function hstTabValues(x, syncedAt) {
   v.push([]);
   v.push(['Checks']);
   v.push(['', `Statements in: BMO ${x.bmo.covered.map(span).join(', ') || 'none'}; Amex ${x.amex.covered.map(span).join(', ') || 'none'}.`]);
+  if (x.pending && x.pending.lines) v.push(['', `Includes ${x.pending.lines} deposit(s) from ${shortDate(x.pending.from)} on that aren't on a BMO statement yet (Stripe payouts and e-transfers, $${x.pending.sales.toFixed(2)} of sales). They're replaced by the statement lines when it's uploaded.`]);
   if (x.picks) v.push(['', `${x.picks} statement line(s) still marked ❓ are counted under the app's best guess. Pick them under Statements in the app before filing.`]);
   if (x.salesHst != null) v.push(['', `HST on customer payments received this quarter, from the sales journal: $${x.salesHst.toFixed(2)}. HST collected above comes from what reached the bank, so the two differ by card sales not yet paid out, cash not yet deposited, and Postma Heating consulting (not in the sales journal).`]);
   if (x.profit != null) { v.push([]); v.push(['', 'Sales (from above)', x.sales.total]); v.push(['', 'Expenses before HST (Payables tab)', x.expensesBefore]); v.push(['', 'Quarter profit (rough: no home office, wages from BMO only)', x.profit]); }

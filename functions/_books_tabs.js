@@ -14,7 +14,7 @@
 import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
 import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
-import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
+import { bankRows, withPendingBmo, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
 import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.js';
 import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
 import { hstReport, hstTabValues, salesJournalHst, HST_TAB_OPTS } from './_hst.js';
@@ -51,7 +51,7 @@ export async function writeBooksTabs(env, userId, dates) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const sl = data.statementLines || [];
   const vendorChoice = vendorChoiceLookup(choices);
-  const bRows = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [] });
+  const bRows = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [] });
   const aRows = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
   const out = [];
   try {

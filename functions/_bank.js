@@ -261,6 +261,11 @@ export function bankRows(lines, ctx) {
     push(rowFor('bank', date, name || l.description, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
   attachReceipts(out, 'bank', ctx.receipts);
+  // Money after the last BMO statement (from Stripe and the e-transfer emails): counted now, marked, never asked about
+  for (const r of out) if (String(r.lineId || '').startsWith('PENDING|')) {
+    r.pending = true; r.pick = false;
+    r.note = 'Not on a BMO statement yet (from ' + (/STRIPE/.test(r.lineId) ? 'Stripe' : 'the e-transfer email') + '). Replaced by the statement line when it is uploaded.' + (r.note ? ' ' + r.note : '');
+  }
   return out;
 }
 
@@ -441,4 +446,32 @@ export function attachReceipts(rows, layout, receipts) {
     r.note = notes.join(' ') + (r.note ? ' ' + r.note : '');
   }
   return rows;
+}
+
+
+/**
+ * BMO statement lines, plus the money that reached BMO after the last uploaded statement:
+ * Stripe payouts (from Stripe) and finished e-transfers (from the Interac emails). Andrea enters
+ * these from the BMO app as they come in, so the quarter's running totals match hers; the real
+ * lines take over when the statement is uploaded (nothing pending is dated on or before its end).
+ */
+export function withPendingBmo(sl, data, today) {
+  const bmo = sl.filter(l => l.account === 'BMO');
+  const ends = (data.statements || []).filter(s => s.account === 'BMO').map(s => s.period_end).sort();
+  const end = ends.length ? ends[ends.length - 1] : null;
+  if (!end) return bmo;
+  const t = today || new Date().toISOString().slice(0, 10);
+  const seen = {}, out = [];
+  const add = (date, desc, amount, tag) => {
+    const k = `PENDING|${tag}|${date}|${amount.toFixed(2)}`; seen[k] = (seen[k] || 0) + 1;
+    out.push({ id: k + '|' + seen[k], statement_id: null, account: 'BMO', line_date: date, description: desc, amount, balance: null, card: null, seq: 9000 + out.length, pending: true });
+  };
+  for (const p of data.payouts || []) {
+    if (p.arrival_date > end && p.arrival_date <= t && /paid|in_transit|pending/.test(p.status || 'paid') && p.amount > 0) add(p.arrival_date, 'Direct Deposit, STRIPE MSP/DIV', Math.round(p.amount) / 100, 'STRIPE');
+  }
+  for (const e of data.etransfers || []) {
+    if (!e.done || !(e.et_date > end) || e.et_date > t || !(e.amount > 0)) continue;
+    add(e.et_date, e.direction === 'out' ? 'INTERAC e-Transfer Sent' : 'INTERAC e-Transfer Received', e.direction === 'out' ? -e.amount : +e.amount, 'ET');
+  }
+  return [...bmo, ...out.sort((a, b) => a.line_date.localeCompare(b.line_date))];
 }

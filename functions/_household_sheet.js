@@ -78,7 +78,7 @@ export async function writeHouseholdSheet(env, userId, year) {
     ['Item', 'Whose', 'Amount', 'What is needed']];
   for (const g of t) tv.push([g.label, g.person, g.total, g.note]);
   tv.push([]); tv.push(['Detail']); tv.push(['Date', 'Item', 'Amount', 'Description']);
-  for (const g of t) for (const r of g.lines) tv.push([r.date, g.label, -r.amount, "'" + r.desc]);
+  for (const g of t) for (const r of g.lines) tv.push([r.date, g.label, g.cat === 'capReturn' ? r.amount : -r.amount, "'" + r.desc]);
   await writeTab(sheets, T.tax, tv, { cols: 4, money: [[2, 3]], widths: [[0, 280], [1, 120], [3, 520]] });
 
   // Company ↔ household

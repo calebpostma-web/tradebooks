@@ -31,6 +31,20 @@ export async function statementRows(env, from, to) {
   return statementRowsFrom(data, from, to);
 }
 
+/** Bank and Amex tab rows (all statement lines) + the job records, from loaded books data. */
+export function buildStatementTabs(data) {
+  const built = buildJobs(data);
+  const { hstByLine, etransfers, deposits } = built;
+  const linesByPayout = new Map();
+  for (const l of data.lines) { if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []); linesByPayout.get(l.payout_id).push(l); }
+  const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
+  const vendorChoice = vendorChoiceLookup(choices);
+  const sl = data.statementLines || [];
+  const bank = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice });
+  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
+  return { ...built, bank, amex };
+}
+
 export function statementRowsFrom(data, from, to) {
   const { hstByLine, etransfers, deposits } = buildJobs(data);
   const linesByPayout = new Map();

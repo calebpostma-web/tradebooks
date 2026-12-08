@@ -12,6 +12,8 @@ import { salesLog } from './_reports.js';
 import { bankRows, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
 import { HEADING } from './_payables.js';
 import { arapFrom } from './_arap.js';
+import { hstReport, salesJournalHst } from './_hst.js';
+import { quarterOf } from './_stripe.js';
 
 const m2 = n => (n == null || n === '' || isNaN(+n)) ? '' : (+n).toFixed(2);
 const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim();
@@ -93,6 +95,21 @@ export function booksContext(data, from, to) {
     out.push(tsv(['account', 'date', 'statement text', 'card', 'amount', 'app name', 'category', 'status', 'note'],
       rows.map(([a, r]) => { const s = byId.get(r.lineId) || {}; return [a, r.date, s.description || '', a === 'AMEX' ? (s.card || '') : '', m2(s.amount), r.cells[1], cat(r), r.chosen ? 'chosen' : r.pick ? 'pick' : '', r.note || '']; })));
   }
+  // 5b. HST for this quarter and last (from the Bank and Amex tabs)
+  if (sl.length && data.today) {
+    try {
+      const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
+      const vc = vendorChoiceLookup(choices);
+      const bAll = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc });
+      const aAll = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: vc });
+      const qNow = quarterOf(data.today), qPrev = quarterOf(new Date(Date.parse(qNow.start + 'T12:00:00Z') - 5 * 864e5).toISOString().slice(0, 10));
+      for (const q of [qPrev, qNow]) {
+        const h = hstReport(q, bAll, aAll, data.statements || [], data.today, { salesHst: salesJournalHst(jobs, q) });
+        out.push(`\nHST ${q.label} (same formulas as Andrea's HST Report sheet; ${h.complete ? 'complete' : 'NOT complete: missing BMO ' + (h.bmo.gaps.map(g => g.join(' to ')).join(', ') || 'none') + ', Amex ' + (h.amex.gaps.map(g => g.join(' to ')).join(', ') || 'none')}): sales $${m2(h.sales.total)} (consulting $${m2(h.sales.consulting)}, tires $${m2(h.sales.tires)}), HST collected $${m2(h.collected.total)} (line 105), HST paid $${m2(h.paid.total)} (line 108), net $${m2(h.net)} (line 109, negative = refund); ${h.picks} line(s) still to pick.`);
+      }
+    } catch (e) { /* HST is extra */ }
+  }
+
   // 6. AR and AP today
   if (data.today) {
     try {

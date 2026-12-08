@@ -2632,6 +2632,14 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
 
+  <div class="card" id="hstCard" style="padding:1rem 1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div><strong>HST</strong><div style="font-size:.78rem;color:var(--ink3)">Same as your HST Report sheet, from the Bank and Amex tabs. Also on the 🧮 HST tab in the books sheet.</div></div>
+      <select id="hstQuarter" class="rp-noprint" onchange="hstLoad()" style="font-size:.8rem;padding:.25rem"></select>
+    </div>
+    <div id="hstBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
+  </div>
+
   <div class="card" id="arapCard" style="padding:1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
       <div><strong>AR and AP today</strong><div style="font-size:.78rem;color:var(--ink3)">Who owes PC Tires money, and what PC Tires owes. Also on the 📌 AR &amp; AP tab in the books sheet.</div></div>
@@ -3835,6 +3843,40 @@ function reportsInit(){
   reportsInitialized = true;
   reportsPeriodChanged();
   arapLoad();
+  hstInit();
+}
+
+// HST report for a fiscal quarter (GET /api/reports/hst)
+function hstInit(){
+  const sel = document.getElementById('hstQuarter');
+  if (!sel.options.length) {
+    // this quarter and the three before it, by any date inside each
+    const d = new Date(); const opts = [];
+    for (let i = 0; i < 4; i++) { const x = new Date(d.getFullYear(), d.getMonth() - 3 * i, 15); opts.push(rpYmd(x)); }
+    sel.innerHTML = opts.map((v, i) => `<option value="${v}">${i === 0 ? 'This quarter' : i === 1 ? 'Last quarter' : i + ' quarters ago'}</option>`).join('');
+  }
+  hstLoad();
+}
+async function hstLoad(){
+  const box = document.getElementById('hstBody');
+  box.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/reports/hst?date=${document.getElementById('hstQuarter').value}`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const x = await res.json();
+    if (!res.ok) throw new Error(x.error || res.status);
+    const m = n => '$' + fmtMoney(Math.abs(n));
+    const missing = [x.bmo.gaps.length ? 'BMO statement for ' + x.bmo.gaps.map(g => fmtDate(g[0]) + (g[1] !== g[0] ? ' to ' + fmtDate(g[1]) : '')).join(', ') : '', x.amex.gaps.length ? 'Amex statement for ' + x.amex.gaps.map(g => fmtDate(g[0]) + (g[1] !== g[0] ? ' to ' + fmtDate(g[1]) : '')).join(', ') : ''].filter(Boolean);
+    const row = (l, v, line) => `<tr><td style="padding:.3rem .4rem;color:var(--ink)">${l}</td><td style="padding:.3rem .4rem;text-align:right;color:var(--ink);white-space:nowrap">${v}</td><td style="padding:.3rem .4rem;font-size:.72rem;color:var(--ink3)">${line || ''}</td></tr>`;
+    box.innerHTML = `<div style="font-weight:600;color:var(--ink);margin-bottom:.4rem">${esc(x.q.label)}</div>
+      ${x.complete ? '<div style="color:var(--green);margin-bottom:.4rem">✓ Every statement for the quarter is in.</div>' : `<div style="color:var(--red);margin-bottom:.4rem"><strong>Not complete yet.</strong> ${missing.length ? 'Still needed: ' + esc(missing.join('; ')) + '.' : ''} ${x.q.end > x.until ? 'The quarter ends ' + fmtDate(x.q.end) + '.' : ''}</div>`}
+      <table style="border-collapse:collapse;font-size:.85rem">
+        ${row('Sales', m(x.sales.total), 'line 101')}
+        ${row('HST collected', m(x.collected.total), 'line 105')}
+        ${row('HST paid on expenses', m(x.paid.total), 'line 108')}
+        ${row('<strong>' + (x.net >= 0 ? 'Owing to CRA' : 'Refund from CRA') + '</strong>', '<strong>' + m(x.net) + '</strong>', 'line 109')}
+      </table>
+      ${x.picks ? `<div style="font-size:.78rem;margin-top:.4rem">${x.picks} statement line(s) still need a category (Statements page). They're counted under the app's best guess until then.</div>` : ''}`;
+  } catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
 }
 
 // Corrections to a sale: cancelled with an amount kept, or checked as correct (POST /api/jobs/adjust)

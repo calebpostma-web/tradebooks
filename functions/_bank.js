@@ -455,6 +455,7 @@ export function attachReceipts(rows, layout, receipts) {
  * these from the BMO app as they come in, so the quarter's running totals match hers; the real
  * lines take over when the statement is uploaded (nothing pending is dated on or before its end).
  */
+const addDaysYmd = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export function withPendingBmo(sl, data, today) {
   const bmo = sl.filter(l => l.account === 'BMO');
   const ends = (data.statements || []).filter(s => s.account === 'BMO').map(s => s.period_end).sort();
@@ -469,8 +470,15 @@ export function withPendingBmo(sl, data, today) {
   for (const p of data.payouts || []) {
     if (p.arrival_date > end && p.arrival_date <= t && /paid|in_transit|pending/.test(p.status || 'paid') && p.amount > 0) add(p.arrival_date, 'Direct Deposit, STRIPE MSP/DIV', Math.round(p.amount) / 100, 'STRIPE');
   }
+  // An e-transfer whose email is dated just after the statement can already be on it (John Kerr's $500:
+  // on the Nov 30 statement, email dated Dec 1). Each statement e-transfer near the end covers one email.
+  const near = bmo.filter(l => /E-?TRANSFER/i.test(l.description) && !/FEE/i.test(l.description) && l.line_date >= addDaysYmd(end, -3));
+  const usedNear = new Set();
   for (const e of data.etransfers || []) {
     if (!e.done || !(e.et_date > end) || e.et_date > t || !(e.amount > 0)) continue;
+    const signed = e.direction === 'out' ? -e.amount : +e.amount;
+    const dup = near.find(l => !usedNear.has(l) && Math.abs(l.amount - signed) < 0.005 && e.et_date <= addDaysYmd(end, 3));
+    if (dup) { usedNear.add(dup); continue; }
     add(e.et_date, e.direction === 'out' ? 'INTERAC e-Transfer Sent' : 'INTERAC e-Transfer Received', e.direction === 'out' ? -e.amount : +e.amount, 'ET');
   }
   return [...bmo, ...out.sort((a, b) => a.line_date.localeCompare(b.line_date))];

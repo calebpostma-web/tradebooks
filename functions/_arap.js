@@ -47,7 +47,7 @@ export function arapFrom(data, from, today) {
 
   // ── AR (to check): TDG orders with no TDG invoice after a week
   const tdgCheck = jobs.filter(j => j.tdgOpen && j.date >= from && j.date <= today)
-    .map(j => ({ date: j.date, order: j.pct || '', customer: j.name || '', tdgCost: j.tdgTotal != null ? r2(j.tdgTotal / 100) : null, so: j.tdgSo || '',
+    .map(j => ({ date: j.date, order: j.pct || '', customer: j.name || '', waiting: !!(j.adjust && j.adjust.action === 'ok'), waitNote: j.adjust && j.adjust.note || '', tdgCost: j.tdgTotal != null ? r2(j.tdgTotal / 100) : null, so: j.tdgSo || '',
       // TDG invoices no sale claims, from the order date to 3 weeks after: the likely replacement if the tires were swapped
       candidates: ((tdg && tdg.purchases) || []).filter(d => days(j.date, d.doc_date) >= -1 && days(j.date, d.doc_date) <= 21)
         .map(d => ({ number: d.number, date: d.doc_date, amount: r2(d.amount), so: d.so || '' })) }));
@@ -59,10 +59,11 @@ export function arapFrom(data, from, today) {
   if (ts) {
     const docs = ts.docs.map(d => {
       const job = tdgCheck.find(t => t.tdgCost != null && Math.abs(t.tdgCost + d.owing) < 0.01) || null;
-      return { ...d, age: days(d.date, ts.stmt_date), order: job ? job.order : '', customer: job ? job.customer : '' };
+      // Caleb marked the order "checked" (e.g. tires only just arrived): TDG's invoice will use the deposit, nothing owed back
+      return { ...d, age: days(d.date, ts.stmt_date), order: job ? job.order : '', customer: job ? job.customer : '', waiting: !!(job && job.waiting), waitNote: job ? job.waitNote : '' };
     });
     for (const d of docs) if (d.order) { const t = tdgCheck.find(x => x.order === d.order); t.heldByTdg = `${d.number} on TDG's ${ts.stmt_date} statement`; }
-    tdgAccount = { date: ts.stmt_date, balance: r2(ts.balance), docs, held: r2(-docs.filter(d => d.owing < 0 && d.age > 7).reduce((a, d) => a + d.owing, 0)) };
+    tdgAccount = { date: ts.stmt_date, balance: r2(ts.balance), docs, held: r2(-docs.filter(d => d.owing < 0 && d.age > 7 && !d.waiting).reduce((a, d) => a + d.owing, 0)) };
   }
 
   // ── AP: Amex
@@ -121,7 +122,7 @@ export function arapTabValues(x, syncedAt) {
     v.push([`TDG account (their statement of ${t.date}): ${t.balance < 0 ? 'TDG owes us $' + (-t.balance).toFixed(2) : t.balance > 0 ? 'we owe TDG $' + t.balance.toFixed(2) : 'nothing owing'}`, '', '', '', '', '', x.ar.tdgHeld || '']);
     v.push(['Date', 'TDG document', 'Type', 'Order (if matched)', 'Amount', '', '', 'Days', 'Note']);
     for (const d of t.docs) v.push([fmtD(d.date), d.number, d.type, [d.order, d.customer].filter(Boolean).join(' '), d.owing, '', '', d.age,
-      d.owing < 0 ? (d.age > 7 ? 'TDG charged the card and is holding the money: ask for a refund to the Amex, or use it on the next order. Counted as owed to us.' : 'Order on its way: TDG\'s invoice will use this up.') : '']);
+      d.owing < 0 ? (d.waiting ? 'Order on its way (checked' + (d.waitNote ? ': ' + d.waitNote : '') + '): TDG\'s invoice will use this up.' : d.age > 7 ? 'TDG charged the card and is holding the money: ask for a refund to the Amex, or use it on the next order. Counted as owed to us.' : 'Order on its way: TDG\'s invoice will use this up.') : '']);
   }
   if (x.ar.tdgCheck.length) {
     blank();

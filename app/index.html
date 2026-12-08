@@ -2594,6 +2594,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <div class="panel" id="panel-statements">
 <div class="page">
   <div class="page-header">
+    <a class="btn btn-outline btn-sm books-sheet-link rp-noprint" target="_blank" rel="noopener" style="float:right;display:none">📗 Open the books sheet</a>
     <h1 class="page-title">Statements</h1>
     <p class="page-sub">Drop in the monthly BMO and Amex statements (PDF, as downloaded). The app reads them, checks they add up, fills in everything it can from Stripe, the e-transfer emails, TDG and the website, and builds the Bank and Amex tabs in your layout. You only pick categories for what's left.</p>
   </div>
@@ -2626,6 +2627,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <div class="panel" id="panel-reports">
 <div class="page">
   <div class="page-header">
+    <a class="btn btn-outline btn-sm books-sheet-link rp-noprint" target="_blank" rel="noopener" style="float:right;display:none">📗 Open the books sheet</a>
     <h1 class="page-title">Reports</h1>
     <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
@@ -3825,7 +3827,10 @@ function showTab(t){
 let reportsInitialized = false;
 let reportsData = null;
 
+// Point every "Open the books sheet" button at the connected Google Sheet
+function booksSheetLinks(){ const u = (typeof USER_CONFIG !== 'undefined' && USER_CONFIG && USER_CONFIG.sheetUrl) || ''; document.querySelectorAll('.books-sheet-link').forEach(a => { if (u) { a.href = u; a.style.display = ''; } }); }
 function reportsInit(){
+  booksSheetLinks();
   if (reportsInitialized) return;
   reportsInitialized = true;
   reportsPeriodChanged();
@@ -4111,7 +4116,7 @@ const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min
 const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
 let stmInitialized = false, stmData = null, stmPdfjs = null, stmReader = null;
 
-function stmInit(){ if (stmInitialized) return; stmInitialized = true; stmLoad(); }
+function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialized = true; stmLoad(); }
 
 async function stmLibs(){
   if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }

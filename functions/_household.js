@@ -167,6 +167,8 @@ export function hhRows(lines, choices, accounts, company) {
         }
       }
     }
+    // Money in can't be cash withdrawn (an ABM deposit): let Andrea say what it was
+    if (how === 'rule' && cat === 'cash' && l.amount > 0) { cat = null; how = ''; suggest = ['otherIn', 'transfer']; }
     // A money-in line can't be a purchase category (refunds aside): keep it, but a rule-placed one is a guess
     const def = cat && HH_CATS[cat];
     const person = (own && own.person) || (l.card && /CALEB/i.test(l.card) ? 'Caleb' : l.card && /ANDREA/i.test(l.card) ? 'Andrea' : acct.owner || 'Joint');

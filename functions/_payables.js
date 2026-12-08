@@ -15,6 +15,7 @@
 import { CATS } from './_bank.js';
 
 const r2 = n => Math.round(n * 100) / 100;
+const daysTo = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 
 /** Andrea's column → the accountant's heading. null = not an expense (money moving between accounts). */
 export const HEADING = {
@@ -65,8 +66,20 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
   // TDG invoices / credits whose card charge isn't on an uploaded Amex statement yet
   const seen = new Set(out.map(r => r.invoice).filter(Boolean));
   const amexEnd = (stmts || []).filter(s => s.account === 'AMEX').map(s => s.period_end).sort().slice(-1)[0] || '0000';
+  const amexPeriods = (stmts || []).filter(s => s.account === 'AMEX' && s.period_start);
+  // TDG charges the card when the order is placed, often days before the invoice: only judge invoices
+  // whose order-time charge (up to 14 days earlier) would also fall inside an uploaded statement
+  const covered = dt => amexPeriods.some(p => daysTo(p.period_start, dt) >= 14 && dt <= p.period_end);
   for (const d of tdgDocs || []) {
-    if (!inR(d.doc_date) || seen.has(d.number) || d.doc_date <= amexEnd) continue;
+    if (!inR(d.doc_date) || seen.has(d.number)) continue;
+    // In a month whose Amex statement is uploaded, but never charged to the card: TDG paid it from money it was holding
+    if (covered(d.doc_date) && daysTo(d.doc_date, amexEnd) >= 4) {
+      const sign = d.kind === 'credit' ? -1 : 1, total = sign * d.amount, hst = r2(total * 13 / 113);
+      out.push({ date: d.doc_date, supplier: 'Tire Discounter Group', invoice: d.number, column: CATS.tiresCogs[0], heading: 'Cost of sales', expense: true,
+        before: r2(total - hst), hst, total: r2(total), paid: 'TDG credit (not on the card)', note: 'No matching Amex charge: TDG probably paid it from a deposit it was holding (see the TDG account on the AR & AP tab).', pick: false });
+      continue;
+    }
+    if (d.doc_date <= amexEnd) continue;
     const sign = d.kind === 'credit' ? -1 : 1;
     const total = sign * d.amount, hst = r2(total * 13 / 113);
     out.push({ date: d.doc_date, supplier: 'Tire Discounter Group', invoice: d.number, column: CATS.tiresCogs[0], heading: 'Cost of sales', expense: true,

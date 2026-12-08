@@ -52,6 +52,19 @@ export function arapFrom(data, from, today) {
       candidates: ((tdg && tdg.purchases) || []).filter(d => days(j.date, d.doc_date) >= -1 && days(j.date, d.doc_date) <= 21)
         .map(d => ({ number: d.number, date: d.doc_date, amount: r2(d.amount), so: d.so || '' })) }));
 
+  // ── TDG account (their monthly statement): negative = TDG owes us. Customer Deposits = TDG charged the
+  //    card for an order it hasn't invoiced. Recent ones are orders on their way; old ones are money TDG is holding.
+  const ts = data.tdgStatement || null;
+  let tdgAccount = null;
+  if (ts) {
+    const docs = ts.docs.map(d => {
+      const job = tdgCheck.find(t => t.tdgCost != null && Math.abs(t.tdgCost + d.owing) < 0.01) || null;
+      return { ...d, age: days(d.date, ts.stmt_date), order: job ? job.order : '', customer: job ? job.customer : '' };
+    });
+    for (const d of docs) if (d.order) { const t = tdgCheck.find(x => x.order === d.order); t.heldByTdg = `${d.number} on TDG's ${ts.stmt_date} statement`; }
+    tdgAccount = { date: ts.stmt_date, balance: r2(ts.balance), docs, held: r2(-docs.filter(d => d.owing < 0 && d.age > 7).reduce((a, d) => a + d.owing, 0)) };
+  }
+
   // ── AP: Amex
   const amexSt = (data.statements || []).filter(s => s.account === 'AMEX').sort((a, b) => a.period_end.localeCompare(b.period_end)).slice(-1)[0] || null;
   const since = amexSt ? amexSt.period_end : null;
@@ -64,13 +77,15 @@ export function arapFrom(data, from, today) {
   const bmoEnd = (data.statements || []).filter(s => s.account === 'BMO').map(s => s.period_end).sort().slice(-1)[0] || null;
 
   const sum = (a, f) => r2(a.reduce((t, x) => t + (+f(x) || 0), 0));
-  const ar = { customers, customersTotal: sum(customers, x => x.owing), stripe, stripeTotal: sum(stripe, x => x.amount), tdgCheck };
+  const ar = { customers, customersTotal: sum(customers, x => x.owing), stripe, stripeTotal: sum(stripe, x => x.amount), tdgCheck, tdgAccount, tdgHeld: tdgAccount ? tdgAccount.held : 0 };
   const ap = {
     amex: amexSt ? { statementEnd: amexSt.period_end, balance: amexSt.closing, paidSince, paidSinceTotal: sum(paidSince, x => x.amount), bmoEnd } : null,
     tdgSince, tdgSinceTotal: sum(tdgSince, x => x.amount),
   };
   ap.amexOwing = ap.amex ? r2(ap.amex.balance - ap.amex.paidSinceTotal + ap.tdgSinceTotal) : null;
-  return { asOf: today, from, ar, ap, arTotal: r2(ar.customersTotal + ar.stripeTotal), apTotal: ap.amexOwing };
+  // A positive TDG balance is money owed to TDG (AP)
+  if (tdgAccount && tdgAccount.balance > 0) ap.tdgOwing = tdgAccount.balance;
+  return { asOf: today, from, ar, ap, arTotal: r2(ar.customersTotal + ar.stripeTotal + ar.tdgHeld), apTotal: ap.amexOwing == null ? null : r2(ap.amexOwing + (ap.tdgOwing || 0)) };
 }
 
 const fmtD = ymd => ymd;
@@ -92,11 +107,19 @@ export function arapTabValues(x, syncedAt) {
   v.push(['Stripe card sales on their way to BMO', '', '', '', '', '', x.ar.stripeTotal]);
   if (!x.ar.stripe.length) v.push(['', 'None: every Stripe payout has reached the bank.']);
   for (const s of x.ar.stripe) v.push([fmtD(s.date), 'Stripe payout', s.status.replace('_', ' '), '', '', '', s.amount]);
+  if (x.ar.tdgAccount) {
+    const t = x.ar.tdgAccount;
+    blank();
+    v.push([`TDG account (their statement of ${t.date}): ${t.balance < 0 ? 'TDG owes us $' + (-t.balance).toFixed(2) : t.balance > 0 ? 'we owe TDG $' + t.balance.toFixed(2) : 'nothing owing'}`, '', '', '', '', '', x.ar.tdgHeld || '']);
+    v.push(['Date', 'TDG document', 'Type', 'Order (if matched)', 'Amount', '', '', 'Days', 'Note']);
+    for (const d of t.docs) v.push([fmtD(d.date), d.number, d.type, [d.order, d.customer].filter(Boolean).join(' '), d.owing, '', '', d.age,
+      d.owing < 0 ? (d.age > 7 ? 'TDG charged the card and is holding the money: ask for a refund to the Amex, or use it on the next order. Counted as owed to us.' : 'Order on its way: TDG\'s invoice will use this up.') : '']);
+  }
   if (x.ar.tdgCheck.length) {
     blank();
     v.push(['To check: TDG orders with no TDG invoice after a week (if the order was cancelled, TDG owes a refund on the Amex)']);
     v.push(['Date', 'Order', 'Customer', 'TDG SO', 'TDG cost', '', '', '', 'Unlinked TDG invoices from around then (link the right one in the app: Reports, AR and AP)']);
-    for (const t of x.ar.tdgCheck) v.push([fmtD(t.date), t.order, t.customer, t.so, t.tdgCost == null ? '' : t.tdgCost, '', '', '', t.candidates.map(d => `${d.number} ${d.date} $${d.amount.toFixed(2)}${d.so ? ' ' + d.so : ''}`).join('; ') || 'none']);
+    for (const t of x.ar.tdgCheck) v.push([fmtD(t.date), t.order, t.customer, t.so, t.tdgCost == null ? '' : t.tdgCost, '', '', '', t.heldByTdg ? 'TDG is holding this money as a credit: ' + t.heldByTdg : (t.candidates.map(d => `${d.number} ${d.date} $${d.amount.toFixed(2)}${d.so ? ' ' + d.so : ''}`).join('; ') || 'none')]);
   }
   blank();
   v.push(['WE OWE (AP)', '', '', '', '', 'Total', x.apTotal == null ? 'No Amex statement uploaded yet' : x.apTotal]);

@@ -100,6 +100,7 @@ export function booksContext(data, from, to) {
       out.push(`\nAR AND AP AS OF ${data.today} (same as the 📌 AR & AP tab). Owed to us $${m2(x.arTotal)}; we owe ${x.apTotal == null ? 'unknown (no Amex statement)' : '$' + m2(x.apTotal)}.`);
       out.push(tsv(['AR customer', 'date', 'invoice/order', 'total', 'paid', 'owing', 'note'], x.ar.customers.map(c => [c.customer, c.date, [c.invoice, c.order].filter(Boolean).join(' / '), m2(c.total), m2(c.paid), m2(c.owing), c.note])));
       if (x.ar.stripe.length) out.push('Stripe payouts on their way: ' + x.ar.stripe.map(p => `${p.date} $${m2(p.amount)} ${p.status}`).join('; '));
+      if (x.ar.tdgAccount) out.push(`TDG account (their statement ${x.ar.tdgAccount.date}): balance $${m2(x.ar.tdgAccount.balance)} (negative = TDG owes us). Open items: ` + x.ar.tdgAccount.docs.map(d => `${d.number} ${d.type} ${d.date} $${m2(d.owing)}${d.order ? ' = ' + d.order + ' ' + d.customer : ''}`).join('; ') + '. A Customer Deposit is TDG holding money it charged to the Amex for an order it has not invoiced.');
       if (x.ap.amex) out.push(`AP Amex: $${m2(x.ap.amex.balance)} on the ${x.ap.amex.statementEnd} statement; paid from BMO since $${m2(x.ap.amex.paidSinceTotal)}; TDG since (from emails) $${m2(x.ap.tdgSinceTotal)}. Other card purchases since then aren't known until the next statement. Not included: HST owing, unpaid Prema invoices, cash.`);
     } catch (e) { /* AR/AP is extra */ }
   }

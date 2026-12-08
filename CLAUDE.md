@@ -366,8 +366,15 @@ truth for its vars, cron and bindings.
 - **Split payments at the counter** (Caleb, Dec 7): pctires.ca/reader order page →
   "Paid another way (e-transfer / cash)" first (owner password), then "Send $X to
   reader" sends only what's left. Both land in the website DB → books.
-- TDG also emails a monthly "Statement of Account" to postmacontracting@ — not
-  read yet; it would be the check on TDG AP.
+- **TDG Statement of Account** (monthly PDF, same sender as invoices, so the
+  existing Gmail filter already forwards it): `functions/_tdg_statement.js` reads
+  the PDF without a library (Identity-H fonts via ToUnicode maps, DecompressionStream)
+  → table `tdg_statements` (migration 0015) → AR & AP shows the TDG account.
+  "Customer Deposit" = TDG charged the Amex for an order it hasn't invoiced; >7 days
+  old = TDG holding our money (counted in AR), else order in progress. Old deposits
+  do come back as Amex refunds (Sep 22 CD74227 $631.72 = the Nov 2 Amex refund).
+  Dec 1 statement: −$1,894.97 = CD83735 $887.55 (chris bond PCT-UIY4MG, Oct 28) +
+  CD96410 $1,007.42 (Greg Mcelroy PCT-B4KZHQ, Nov 29).
 
 - **Merge + manual payments** (Dec 7, Tikesha Brown PCT-QKX7WV): she paid $450
   cash + $211.69 Visa, and Caleb charged the card part as walk-in **#5056** "Tire

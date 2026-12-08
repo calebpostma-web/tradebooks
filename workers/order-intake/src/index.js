@@ -20,6 +20,7 @@ import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
 import { syncStripe, localDate } from '../../../functions/_stripe.js';
 import { isTdgDocEmail, parseTdgEmail, saveTdgDoc } from '../../../functions/_tdg.js';
+import { isTdgStatementEmail, parseTdgStatementPdf, saveTdgStatement } from '../../../functions/_tdg_statement.js';
 import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../functions/_etransfer.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
@@ -67,6 +68,19 @@ export default {
 
     if (!userId) {
       await logIntake(env, { to, from: headerFrom, subject, kind: 'ignored', status: 'needs_review', detail: 'No account matches this intake address' });
+      return;
+    }
+
+    // ── TDG monthly Statement of Account (PDF attached) ──
+    if (isTdgStatementEmail(subject, headerFrom)) {
+      const pdf = (parsedMail.attachments || []).find(a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || ''));
+      if (!pdf) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg_statement', status: 'needs_review', detail: 'No PDF attached' }); return; }
+      const bytes = pdf.content instanceof Uint8Array ? pdf.content : new Uint8Array(pdf.content);
+      const st = await parseTdgStatementPdf(bytes);
+      if (!st.ok) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg_statement', status: 'needs_review', detail: st.error }); return; }
+      await saveTdgStatement(env, st, pdf.filename);
+      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg_statement', status: 'booked',
+        detail: `Statement ${st.date}: balance $${st.balance.toFixed(2)}, ${st.docs.length} open item(s)`, payload: st });
       return;
     }
 

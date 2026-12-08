@@ -691,3 +691,6 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   counts on the new order, balance $166.45. `merge` now also drops a website "paid another way" entry
   on the new order equal (±$1) to the moved money or naming the old order, so it's never counted twice.
   The 18" TDG invoice is left unmatched until Caleb says return (credit memo) or keep as stock.
+  Caleb (Dec 8): TDG takes the 18" back (credit memo expected against INV730683). Customer's mistake, so
+  Caleb charges a return fee = the Stripe fee on the first charge, $26.01 + HST = $29.39 (to be added
+  on the website order; NOT added as a `price` adjustment, so it isn't counted twice).

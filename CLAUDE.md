@@ -607,3 +607,15 @@ By March 31, 2027 (end of FY2027), Caleb's wife's workflow:
 7. Email link to MNP → they review (not prepare), verify, file
 
 That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-only).
+
+## Phone money page (2026-12-08)
+
+- aibookkeeper.ca/money → `/app/?mode=money` (`_redirects`; flag in sessionStorage `tb_money_mode`, like scan
+  mode). `moneyModeInit/moneyLoad`, panel `panel-money`, home-screen icon `app/money-icon-180.png`.
+- `GET /api/reports/phone`: tire-shop net this quarter (sales log − TDG − Stripe fee = margin; minus payables
+  except tires, advertising, management salary, fixed assets; ❓ lines counted as "Not sorted yet"), then minus
+  the home office share (this quarter's bills, else last quarter's as an estimate). Bar vs Caleb's lines:
+  10% minimum, 15% growth. Also AR (arapFrom), money in over the last 7 days (e-transfers in, Stripe payouts
+  arrived), Stripe on the way, TDG holding, Amex owing.
+- Caleb (Dec 7): advertising has stopped; Prema supplies are part of the install; weights go on every
+  balanced wheel (new tires and off-rim swaps, not on-rim swaps). Shop-supplies pricing NOT changed yet (he said wait).

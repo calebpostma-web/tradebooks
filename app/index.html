@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TradeBooks — AI Bookkeeping</title>
+<link rel="apple-touch-icon" href="/app/money-icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -244,6 +245,22 @@ body.scan-mode #rcptZone .upload-hint{display:none}
 body.scan-mode #rcptZone.loaded{padding:.75rem}
 body.scan-mode #rcptZone.loaded .receipt-icon,body.scan-mode #rcptZone.loaded .upload-title{display:none}
 body.scan-mode #rcptResultCard{margin-top:1rem}
+/* Phone money page (aibookkeeper.ca/money) */
+body.money-mode header,body.money-mode .tabs{display:none!important}
+body.money-mode{background:#f4f2ec}
+#panel-money .mpage{max-width:520px;margin:0 auto;padding:1rem .85rem 5rem}
+#panel-money .mtile{background:#fff;border-radius:14px;padding:1rem 1.05rem;margin-bottom:.8rem;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+#panel-money .mlab{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3)}
+#panel-money .mbig{font-size:2.1rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+#panel-money .mrow{display:flex;justify-content:space-between;gap:.75rem;padding:.42rem 0;border-top:1px solid #eeeae2;font-size:.92rem}
+#panel-money .mrow:first-of-type{border-top:none}
+#panel-money .mrow span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+#panel-money .msub{font-size:.76rem;color:var(--ink3)}
+#panel-money .mbar{position:relative;height:10px;border-radius:5px;background:#eeeae2;margin:.7rem 0 1.1rem}
+#panel-money .mbar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+#panel-money .mbar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink2)}
+#panel-money .mbar em{position:absolute;top:13px;font-size:.66rem;font-style:normal;color:var(--ink3);transform:translateX(-50%)}
+
 body.scan-mode .btn-row{flex-direction:column}
 body.scan-mode .btn-row .btn{width:100%;padding:1rem;font-size:1.05rem}
 body.scan-mode #rcptSheetsStatus{font-size:.95rem;margin-top:.75rem}
@@ -2624,11 +2641,23 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 </div>
 </div>
 
+<div class="panel" id="panel-money">
+<div class="mpage">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin:.2rem 0 .8rem">
+    <div><div style="font-size:1.15rem;font-weight:600">PC Tires money</div><div class="msub" id="moneyAsOf">Loading…</div></div>
+    <button class="btn btn-outline btn-sm" onclick="moneyLoad()">↻</button>
+  </div>
+  <div id="moneyBody"></div>
+  <div class="msub" style="text-align:center;margin-top:1rem"><a href="/app/" onclick="try{sessionStorage.removeItem('tb_money_mode')}catch(e){}">Open the full app</a></div>
+</div>
+</div>
+
 <div class="panel" id="panel-reports">
 <div class="page">
   <div class="page-header">
     <a class="btn btn-outline btn-sm books-sheet-link rp-noprint" target="_blank" rel="noopener" style="float:right;display:none">📗 Open the books sheet</a>
     <h1 class="page-title">Reports</h1>
+    <a href="/money" class="rp-noprint" style="font-size:.8rem">📱 Phone money page</a>
     <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
 
@@ -3255,6 +3284,13 @@ const SCAN_MODE = (() => {
   } catch(e) { return false; }
 })();
 const PROFILE_KEY = 'tradebooks_profile';
+// /money → /app/?mode=money (Cloudflare _redirects): Caleb's phone page. Parked in sessionStorage like scan mode.
+const MONEY_MODE = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('mode') === 'money') sessionStorage.setItem('tb_money_mode','1');
+    return sessionStorage.getItem('tb_money_mode') === '1';
+  } catch(e) { return false; }
+})();
 const API_BASE = '/api'; // Cloudflare Worker endpoints
 
 // Check for existing session on page load
@@ -3377,6 +3413,7 @@ function showApp()        {
   setScreen('app');
   setTimeout(() => { try { invOpenFromLink(); } catch (e) { console.warn(e); } }, 400);
   if (SCAN_MODE) { const f = document.getElementById('askFab'); if (f) f.style.display = 'none'; rcptScanModeInit(); return; }
+  if (MONEY_MODE) { moneyModeInit(); return; }
   // Fire-and-forget schema check — banner will appear if migrations are pending.
   // Defined later in the file; guard for definition order.
   if (typeof checkPendingSchemaMigrations === 'function') {
@@ -3838,6 +3875,92 @@ function showTab(t){
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
   if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
+}
+// ════════════════════════════════════════════════════════════
+// PHONE MONEY PAGE (aibookkeeper.ca/money) — GET /api/reports/phone
+// Net margin vs Caleb's lines: 10% minimum, 15% for growth.
+// ════════════════════════════════════════════════════════════
+const MONEY_MIN = 10, MONEY_GROW = 15;
+function moneyModeInit(){
+  document.body.classList.add('money-mode');
+  document.title = 'PC Tires money';
+  showTab('money');
+  moneyLoad();
+}
+async function moneyLoad(){
+  const box = document.getElementById('moneyBody'), asOf = document.getElementById('moneyAsOf');
+  asOf.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/reports/phone`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const x = await res.json();
+    if (!res.ok) throw new Error(x.error || res.status);
+    const m = n => n == null ? '—' : (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
+    const mc = n => n == null ? '—' : (n < 0 ? '−$' : '$') + fmtMoney(Math.abs(n));
+    const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const day = ymd => { const [y, mo, d] = ymd.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }); };
+    const col = p => p >= MONEY_GROW ? 'var(--green2)' : p >= MONEY_MIN ? '#b7791f' : '#c0392b';
+    const word = p => p >= MONEY_GROW ? 'Growth level' : p >= MONEY_MIN ? 'Above minimum' : 'Below minimum';
+    const s = x.shop, scale = 25, w = p => Math.max(0, Math.min(100, p / scale * 100));
+    const bar = p => `<div class="mbar"><i style="width:${w(p)}%;background:${col(p)}"></i><b style="left:${w(MONEY_MIN)}%"></b><b style="left:${w(MONEY_GROW)}%"></b><em style="left:${w(MONEY_MIN)}%">10%</em><em style="left:${w(MONEY_GROW)}%">15%</em></div>`;
+    const thr = s.costsThrough || {};
+    const through = [thr.bmo && 'BMO to ' + day(thr.bmo), thr.amex && 'Amex to ' + day(thr.amex)].filter(Boolean).join(', ');
+    asOf.textContent = `${x.quarter} · as of ${day(x.asOf)}`;
+
+    const ar = x.ar;
+    const arRows = ar.customers.map(c => `<div class="mrow"><span>${esc(c.customer || c.order || c.invoice)}<div class="msub">${esc(c.invoice || c.order)} · ${c.age} days</div></span><span>${mc(c.owing)}</span></div>`).join('');
+    const cashRows = x.cashIn.map(c => `<div class="mrow"><span>${esc(c.name)}<div class="msub">${day(c.date)} · ${esc(c.what)}${c.note ? ' · ' + esc(c.note) : ''}</div></span><span>${mc(c.amount)}</span></div>`).join('')
+      || '<div class="msub">Nothing in the last 7 days.</div>';
+    const onWay = ar.stripe.map(p => `<div class="mrow"><span>Stripe payout<div class="msub">arrives ${day(p.date)}</div></span><span>${mc(p.amount)}</span></div>`).join('');
+
+    box.innerHTML = `
+      <div class="mtile">
+        <div class="mlab">Tire shop net, this quarter</div>
+        <div style="display:flex;gap:1.2rem;align-items:flex-end;margin-top:.3rem">
+          <div><div class="mbig" style="color:${col(s.netAfterHousePct)}">${s.netAfterHousePct}%</div><div class="msub">after the house share</div></div>
+          <div><div style="font-size:1.35rem;font-weight:600;color:${col(s.netPct)}">${s.netPct}%</div><div class="msub">before it</div></div>
+        </div>
+        ${bar(s.netAfterHousePct)}
+        <div class="msub">${word(s.netAfterHousePct)}. ${m(s.netAfterHouse)} on ${m(s.sales)} of sales.</div>
+      </div>
+
+      <div class="mtile">
+        <div class="mlab">How it adds up</div>
+        <div class="mrow"><span>Tire sales before HST<div class="msub">${s.jobs} jobs · ${s.tires} tires</div></span><span>${m(s.sales)}</span></div>
+        <div class="mrow"><span>Tires from TDG</span><span>−${m(s.tdg)}</span></div>
+        <div class="mrow"><span>Stripe fees</span><span>−${m(s.fees)}</span></div>
+        <div class="mrow" style="font-weight:600"><span>Margin (${s.grossPct}%)</span><span>${m(s.gross)}</span></div>
+        <details><summary class="mrow" style="list-style:none;cursor:pointer"><span>Shop costs ▾</span><span>−${m(s.costs)}</span></summary>
+          ${s.costLines.map(c => `<div class="mrow msub" style="font-size:.82rem"><span>${esc(c.heading)}</span><span>${m(c.amount)}</span></div>`).join('')}
+        </details>
+        <div class="mrow" style="font-weight:600"><span>Net (${s.netPct}%)</span><span>${m(s.net)}</span></div>
+        <div class="mrow"><span>House share${s.house.estimate ? '<div class="msub">this quarter not entered: using ' + esc(s.house.from) + '</div>' : ''}</span><span>−${m(s.house.amount)}</span></div>
+        <div class="mrow" style="font-weight:600"><span>Net after house (${s.netAfterHousePct}%)</span><span>${m(s.netAfterHouse)}</span></div>
+        <div class="msub" style="margin-top:.4rem">Costs are from statements uploaded so far (${esc(through || 'none')}) plus TDG and Prema emails since. Advertising, wages and equipment aren't counted. Nobody's labour is paid out of this.</div>
+      </div>
+
+      <div class="mtile">
+        <div class="mlab">Owed to you</div>
+        <div class="mbig">${m(ar.total)}</div>
+        <div style="margin-top:.5rem">${arRows}</div>
+        ${ar.stripeTotal ? `<div class="mrow"><span>Stripe payouts on the way</span><span>${mc(ar.stripeTotal)}</span></div>` : ''}
+        ${ar.tdgHeld ? `<div class="mrow"><span>TDG is holding</span><span>${mc(ar.tdgHeld)}</span></div>` : ''}
+      </div>
+
+      <div class="mtile">
+        <div class="mlab">Money in, last 7 days</div>
+        <div class="mbig">${m(x.cashInTotal)}</div>
+        <div style="margin-top:.5rem">${cashRows}</div>
+      </div>
+
+      <div class="mtile">
+        <div class="mlab">Waiting</div>
+        ${onWay || '<div class="msub">No Stripe payouts on the way.</div>'}
+        <div class="mrow"><span>Amex owing<div class="msub">${x.amexAsOf ? 'from ' + day(x.amexAsOf) + ' + TDG since' : ''}</div></span><span>${mc(x.amexOwing)}</span></div>
+      </div>`;
+  } catch (e) {
+    asOf.textContent = '';
+    box.innerHTML = `<div class="mtile">Couldn't load: ${String(e.message || e).replace(/</g, '&lt;')}</div>`;
+  }
 }
 // ════════════════════════════════════════════════════════════
 // REPORTS — sales by job type / weekday / month + CRA sales log

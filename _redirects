@@ -1,2 +1,4 @@
 /scan   /app/?mode=scan   302
 /scan/  /app/?mode=scan   302
+/money   /app/?mode=money   302
+/money/  /app/?mode=money   302

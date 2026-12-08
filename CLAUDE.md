@@ -667,3 +667,9 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   running balances, BMO periodStart = opening-balance date, Amex "Other Charges"/"Funds Advances".
   Loaded into D1 via the dashboard console (file input + chunks). Worker /household-sync now also
   runs syncHomeBills (all years) before writing the sheet.
+- Dec 8, later: 2025 loaded too (Andrea's second email) — 36 statements, 1,613 lines; both years
+  71 statements / 2,962 lines, every month chains. ABM deposits are no longer "Cash withdrawn"
+  (money in → ask). Big 2026 items waiting on Andrea: $125k wire out / 150 Hughson LP $124k in,
+  e-transfers received, Equitable Life, Pier 4 Holding, CSS Lankin, NAHF Real Estate, Factory
+  Capital, Chatham Christian, Salus Mutual. Q3 home office now includes auto-added bills
+  (insurance + mortgage interest still to pick), so the money page's house share moves.

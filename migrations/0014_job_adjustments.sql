@@ -15,3 +15,14 @@ CREATE TABLE IF NOT EXISTS tdg_links (
   job_key TEXT NOT NULL,             -- PCT-… order number
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- Money taken at the counter that the website didn't record (e.g. cash on a split payment)
+CREATE TABLE IF NOT EXISTS manual_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  job_key TEXT NOT NULL,             -- PCT-… or #5xxx
+  pay_date TEXT NOT NULL,            -- YYYY-MM-DD
+  method TEXT NOT NULL,              -- Cash, Cheque, E-transfer, Debit …
+  amount REAL NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

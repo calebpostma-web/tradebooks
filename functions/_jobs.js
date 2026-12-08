@@ -55,9 +55,11 @@ export async function loadBooksData(env, from, to) {
     statements = st.results || []; statementLines = sl.results || []; lineChoices = lc.results || [];
   } catch (e) { /* statements tables not migrated yet */ }
   let adjustments = [];
-  let tdgLinks = [];
-  try { adjustments = (await env.DB.prepare('SELECT * FROM job_adjustments').all()).results || []; tdgLinks = (await env.DB.prepare('SELECT * FROM tdg_links').all()).results || []; }
-  catch (e) { /* job_adjustments / tdg_links not migrated yet */ }
+  let tdgLinks = [], manualPayments = [];
+  try {
+    const [a1, a2, a3] = await env.DB.batch([env.DB.prepare('SELECT * FROM job_adjustments'), env.DB.prepare('SELECT * FROM tdg_links'), env.DB.prepare('SELECT * FROM manual_payments')]);
+    adjustments = a1.results || []; tdgLinks = a2.results || []; manualPayments = a3.results || [];
+  } catch (e) { /* job_adjustments / tdg_links / manual_payments not migrated yet */ }
   let invoices = [], payments = [], websiteOk = false;
   if (env.WEBSITE_DB) {
     try {
@@ -70,7 +72,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments,
   };
 }
 
@@ -133,8 +135,24 @@ export function buildJobs(data) {
     job(key).payments.push({ date: localDate(p.at), bankDate: null, method: niceMethod(p.method), amount: c(p.amount), fee: null, source: 'website-card', note: 'Not paid out by Stripe yet' });
   }
 
-  // 6. Corrections recorded in the app (cancelled orders, "not a duplicate"), by order or invoice number
-  const adj = new Map((data.adjustments || []).map(a => [String(a.job_key).toUpperCase().replace(/^#?(\d+)$/, '#$1'), a]));
+  // 6. Corrections recorded in the app, by order or invoice number:
+  //    merge (a walk-in charge that was really part of an order), manual payments (cash the website missed),
+  //    cancel / ok (below)
+  const normKey = k => String(k || '').trim().toUpperCase().replace(/^#?(\d+)$/, '#$1');
+  const keysOf = j => [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(normKey);
+  const findJob = k => { k = normKey(k); for (const j of jobs.values()) if (keysOf(j).includes(k)) return j; return null; };
+  for (const a of (data.adjustments || []).filter(a => a.action === 'merge')) {
+    const from = findJob(a.job_key), into = findJob(a.note);
+    if (!from || !into || from === into) continue;
+    for (const p of from.payments) into.payments.push({ ...p, note: ((p.note || '') + ' (charged as ' + normKey(a.job_key) + ')').trim() });
+    into.mergedFrom = (into.mergedFrom ? into.mergedFrom + ', ' : '') + normKey(a.job_key);
+    for (const [k, v] of jobs) if (v === from) jobs.delete(k);
+  }
+  for (const m of data.manualPayments || []) {
+    const j = findJob(m.job_key);
+    if (j) j.payments.push({ date: m.pay_date, bankDate: null, method: m.method, amount: c(m.amount), fee: 0, source: 'manual', note: m.note || 'recorded in AI Bookkeeper' });
+  }
+  const adj = new Map((data.adjustments || []).filter(a => a.action !== 'merge').map(a => [normKey(a.job_key), a]));
   if (adj.size) for (const j of jobs.values()) {
     const keys = [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(k => String(k).toUpperCase());
     j.adjust = keys.map(k => adj.get(k)).find(Boolean) || null;
@@ -185,6 +203,12 @@ function finishJob(j, hstByLine) {
     j.subtotal = j.total - j.hst;
     j.paid = paid;
     j.balance = j.total - paid;
+    // A walk-in charge folded into this order paid a little more than the order (the card-fee surcharge):
+    // that extra is part of the sale, HST included
+    if (j.mergedFrom && j.balance < 0 && j.balance > -5000) {
+      const x = -j.balance, xh = Math.round(x * 13 / 113);
+      j.surcharge = x; j.total += x; j.hst += xh; j.subtotal = j.total - j.hst; j.balance = 0;
+    }
     const depPaid = j.payments.filter(p => /-DEP\b/.test(p.desc || '')).reduce((t, p) => t + p.amount, 0);
     j.deposit = o && o.deposit > 0 ? c(o.deposit) : depPaid;
     j.stripeFee = j.payments.reduce((s, p) => s + (p.fee || 0), 0);
@@ -199,7 +223,7 @@ function finishJob(j, hstByLine) {
     if (depositOnly) { j.deposit = paid; }
     if (j.test) j.status = 'Test charge, not a sale';
     else if (depositOnly) j.status = `Deposit $${d(paid).toFixed(2)} received; order total unknown`;
-    else if (j.total > 0 && j.balance <= 0) j.status = 'PAID ' + longDate(last ? last.date : j.date) + (j.balance < 0 ? ` (overpaid $${d(-j.balance).toFixed(2)})` : '');
+    else if (j.total > 0 && j.balance <= 0) j.status = 'PAID ' + longDate(last ? last.date : j.date) + (j.balance < 0 ? ` (overpaid $${d(-j.balance).toFixed(2)})` : '') + (j.surcharge ? ` (incl. $${d(j.surcharge).toFixed(2)} card fee, charged as ${j.mergedFrom})` : '');
     else if (paid > 0) j.status = `Balance owing $${d(j.balance).toFixed(2)}`;
     else j.status = 'Not paid';
     j.methods = [...new Set(j.payments.map(p => p.method))].join(', ');

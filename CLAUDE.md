@@ -369,6 +369,17 @@ truth for its vars, cron and bindings.
 - TDG also emails a monthly "Statement of Account" to postmacontracting@ — not
   read yet; it would be the check on TDG AP.
 
+- **Merge + manual payments** (Dec 7, Tikesha Brown PCT-QKX7WV): she paid $450
+  cash + $211.69 Visa, and Caleb charged the card part as walk-in **#5056** "Tire
+  install" (3% card fee added, HST charged again). `job_adjustments` action
+  `merge` (job_key #5056, note = PCT-QKX7WV) folds a walk-in into its order; any
+  overpayment becomes a card-fee surcharge inside the sale (HST 13/113 of it, so
+  HST isn't double-counted). `manual_payments` (migration 0014) = money the website
+  didn't record; "Paid…" button on the AR list. Recorded cash later deposited at
+  the ATM is matched by `matchDeposits` (cashOf) so it isn't counted twice.
+  Website-side fix to ask for: a way to take part of an order's balance on the
+  reader (the order page only sends the full balance).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

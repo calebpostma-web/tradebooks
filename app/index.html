@@ -3841,15 +3841,29 @@ function arapCancelForm(key, paid){
     <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${key}','cancel')">Save</button>
     <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>`;
 }
+// Money taken at the counter that the website didn't record (cash on a split payment, a cheque…)
+function arapPayForm(key, owing){
+  const id = key.replace(/[^A-Z0-9]/gi, '');
+  const box = document.getElementById('arapAct_' + id);
+  if (!box) return;
+  const today = rpYmd(new Date());
+  box.innerHTML = `<input type="date" value="${today}" id="arapPDate_${id}" style="font-size:.75rem;padding:.15rem">
+    <select id="arapPMethod_${id}" style="font-size:.75rem;padding:.15rem"><option>Cash</option><option>Cheque</option><option>E-transfer</option><option>Debit</option><option>Card</option></select>
+    <span style="font-size:.72rem">$</span><input type="number" step="0.01" min="0" value="${(+owing || 0).toFixed(2)}" id="arapPAmt_${id}" style="width:80px;font-size:.75rem;padding:.15rem">
+    <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${key}','payment')">Save</button>
+    <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>
+    <div style="font-size:.7rem;width:100%">Only for money the website didn't record. Card or debit through the reader is already counted.</div>`;
+}
 async function arapAdjust(key, action){
   const id = key.replace(/[^A-Z0-9]/gi, '');
   const body = { key, action };
   if (action === 'cancel') { body.kept = document.getElementById('arapKept_' + id).value; body.note = document.getElementById('arapNote_' + id).value; }
   if (action === 'ok') body.note = 'correct as it is';
+  if (action === 'payment') { body.date = document.getElementById('arapPDate_' + id).value; body.method = document.getElementById('arapPMethod_' + id).value; body.amount = document.getElementById('arapPAmt_' + id).value; }
   const res = await fetch(`${API_BASE}/jobs/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify(body) });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) { toast(out.error || 'Could not save'); return; }
-  toast(action === 'cancel' ? key + ' marked cancelled' : action === 'ok' ? key + ' marked checked' : 'Undone');
+  toast(action === 'cancel' ? key + ' marked cancelled' : action === 'ok' ? key + ' marked checked' : action === 'payment' ? 'Payment recorded on ' + key : 'Undone');
   arapLoad();
 }
 
@@ -3885,6 +3899,7 @@ async function arapLoad(){
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;color:var(--ink)"><thead><tr><th ${th}>Date</th><th ${th}>Invoice / order</th><th ${th}>Customer</th><th ${th}>Total</th><th ${th}>Paid</th><th ${th}>Owing</th><th ${th}>Note</th></tr></thead><tbody>
       ${x.ar.customers.map(c => `<tr><td ${td}>${fmtDate(c.date)}</td><td ${td}>${esc([c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' / '))}</td><td ${td}>${esc(c.customer)}</td><td ${tdr}>${m(c.total)}</td><td ${tdr}>${m(c.paid)}</td><td ${tdr}><strong>${m(c.owing)}</strong></td><td style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top;font-size:.75rem;color:var(--ink3)">${esc(c.note || '')}
         ${c.key ? `<div class="rp-noprint" style="margin-top:.3rem;display:flex;gap:.3rem;flex-wrap:wrap" id="arapAct_${esc(c.key.replace(/[^A-Z0-9]/gi, ''))}">
+          <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapPayForm('${esc(c.key)}', ${c.owing})">Paid…</button>
           <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapCancelForm('${esc(c.key)}', ${c.paid})">Cancelled…</button>
           ${c.checked ? `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','clear')">Undo check</button>` : `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','ok')">Mark checked</button>`}
         </div>` : ''}</td></tr>`).join('') || `<tr><td ${td} colspan="7">None</td></tr>`}

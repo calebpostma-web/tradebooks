@@ -236,7 +236,7 @@ export function bankRows(lines, ctx) {
       const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
       const net = amt - dep.keepChange;
       push(rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
-        amt, 'hstSalesSplit', { hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
+        amt, 'hstSalesSplit', { hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
       continue;
     }
     // 4. Fixed rules
@@ -324,7 +324,15 @@ export function matchDeposits(jobs, bmoLines) {
     const cands = jobs.filter(j => !j.test && j.balance > 0 && c >= j.balance && c - j.balance <= 500
       && daysApart(j.date, l.line_date) >= -1 && daysApart(j.date, l.line_date) <= 75)
       .sort((a, b) => (c - a.balance) - (c - b.balance) || daysApart(b.date, l.line_date) - daysApart(a.date, l.line_date));
-    if (!cands.length) continue;
+    if (!cands.length) {
+      // Cash already recorded against a sale (website or the app), now taken to the bank
+      const cash = [];
+      for (const j of jobs) for (const p of j.payments) if (!j.test && !p.depositLine && /cash|cheque/i.test(p.method || '') && p.amount > 0 && c >= p.amount && c - p.amount <= 500
+        && daysApart(p.date, l.line_date) >= 0 && daysApart(p.date, l.line_date) <= 45) cash.push({ j, p });
+      cash.sort((a, b) => (c - a.p.amount) - (c - b.p.amount) || daysApart(a.p.date, l.line_date) - daysApart(b.p.date, l.line_date));
+      if (cash[0]) { cash[0].p.depositLine = l.id; cash[0].p.bankDate = l.line_date; out.set(l.id, { job: cash[0].j, keepChange: r2((c - cash[0].p.amount) / 100), cashOf: true }); }
+      continue;
+    }
     const j = cands[0];
     const keep = r2((c - j.balance) / 100);
     j.payments.push({ date: l.line_date, bankDate: l.line_date, method: /ABM|ATM/i.test(l.description) ? 'Cash/cheque (ATM)' : 'Deposit', amount: j.balance, fee: 0, source: 'deposit', note: l.description });

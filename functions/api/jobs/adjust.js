@@ -1,4 +1,6 @@
-// POST /api/jobs/adjust  { key: 'PCT-…' | '#5001', action: 'cancel' | 'ok' | 'clear', kept?, note? }
+// POST /api/jobs/adjust  { key: 'PCT-…' | '#5001', action: 'cancel' | 'ok' | 'merge' | 'clear', kept?, note?, into? }
+// merge: key is a walk-in invoice (#5056) that was really part of order `into` (PCT-…)
+// payment: { key, action: 'payment', date, method, amount, note? } records money the website missed
 // Corrections to a sale the website and Stripe can't know about (functions/_jobs.js applies them).
 import { authenticateRequest, json, options } from '../../_shared.js';
 
@@ -18,6 +20,16 @@ export async function onRequestPost({ request, env, waitUntil }) {
     await env.DB.prepare(`INSERT INTO job_adjustments (job_key, action, kept, note) VALUES (?1,?2,?3,?4)
       ON CONFLICT(job_key) DO UPDATE SET action = excluded.action, kept = excluded.kept, note = excluded.note, created_at = datetime('now')`)
       .bind(key, b.action, kept, b.note ? String(b.note).slice(0, 300) : null).run();
+  } else if (b.action === 'merge') {
+    const into = String(b.into || '').trim().toUpperCase().replace(/^#?(\d+)$/, '#$1');
+    if (!/^(PCT-[A-Z0-9]{4,}|#\d{4,})$/.test(into) || into === key) return json({ error: 'Which order was it part of? (PCT-…)' }, 400);
+    await env.DB.prepare(`INSERT INTO job_adjustments (job_key, action, kept, note) VALUES (?1,'merge',NULL,?2)
+      ON CONFLICT(job_key) DO UPDATE SET action = 'merge', kept = NULL, note = excluded.note, created_at = datetime('now')`).bind(key, into).run();
+  } else if (b.action === 'payment') {
+    const amount = Math.round(+b.amount * 100) / 100;
+    if (!(amount > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '')) return json({ error: 'Give a date and an amount' }, 400);
+    const method = ['Cash', 'Cheque', 'E-transfer', 'Debit', 'Card'].includes(b.method) ? b.method : 'Cash';
+    await env.DB.prepare('INSERT INTO manual_payments (job_key, pay_date, method, amount, note) VALUES (?1,?2,?3,?4,?5)').bind(key, b.date, method, amount, b.note ? String(b.note).slice(0, 300) : null).run();
   } else return json({ error: 'Unknown action' }, 400);
   // Rebuild the books tabs (the Worker throttles itself to once a minute)
   const p = fetch('https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync').catch(() => null);

@@ -221,6 +221,7 @@ export function bankRows(lines, ctx) {
           const rule = matchRule(e.name);
           if (vc) push(applyChoice('bank', l, vc, label));
           else if (rule && !rule.pick) push(rowFor('bank', date, label, amt, rule.cat, {}));
+          else if (dir === 'in' && /ANDREA\s+POSTMA|CALEB\s+POSTMA/i.test(e.name)) push(rowFor('bank', date, label, amt, 'andreaLoan', { pick: true, note: 'Money from Andrea or Caleb: a loan to the company or a correction, not a sale. Confirm, or pick what it was.' }));
           else if (dir === 'in') push(rowFor('bank', date, label, amt, 'hstSalesSplit', { pick: true, note: 'No sale found for this e-transfer. Put in as a tire sale for now: confirm, or pick what it was.' }));
           else push(rowFor('bank', date, label, amt, null, { pick: true, note: 'Pick a category.' }));
         }
@@ -243,7 +244,13 @@ export function bankRows(lines, ctx) {
     if (/FEE|SERVICE CHARGE|PLAN FEE|OVERDRAFT|INTEREST/.test(D) && amt < 0) { push(rowFor('bank', date, 'Banking fee', amt, 'bank', { note: l.description })); continue; }
     if (/AMEX|AMERICAN EXPRESS/.test(D) && amt < 0) { push(rowFor('bank', date, 'Amex bill payment', amt, 'amexPay')); continue; }
     if (/CRA|RECEIVER GENERAL|CANADA REVENUE/.test(D) && amt < 0) { push(rowFor('bank', date, 'Canada Revenue Agency', amt, 'craTax', { pick: true, note: 'CRA payment: HST, payroll or corporate tax? Log it in CRA Remittances too.' })); continue; }
-    if (/POSTMA/.test(D) && amt > 0) { push(rowFor('bank', date, 'Payment from Postma Heating', amt, 'hstSalesSplit', { pick: true, note: 'Postma Heating payment: tire sale or consulting? Which invoice?' })); continue; }
+    // Postma Heating pays PCI monthly for consulting (Andrea: "PCI-OCT2026" $34,465.09 → Consulting revenue + HST);
+    // small deposits are tires it bought (Nov 6 $203.40 "Invoice #342317" → Tire sales + HST)
+    if (/POSTMA/.test(D) && amt > 0) {
+      if (amt >= 2500) push(rowFor('bank', date, 'Payment from Postma Heating & Cooling (PCI monthly)', amt, 'hstSalesSplit', { revCat: 'consulting', note: 'Consulting revenue from Postma Heating, HST 13% included.' }));
+      else push(rowFor('bank', date, 'Payment from Postma Heating (tires)', amt, 'hstSalesSplit', { note: 'Tires sold to Postma Heating, HST 13% included. Add the invoice number in the name if you have it.' }));
+      continue;
+    }
     if (amt > 0 && /DEPOSIT/.test(D)) { push(rowFor('bank', date, l.description, amt, 'hstSalesSplit', { pick: true, note: 'Deposit with no matching sale balance. Put in as a tire sale for now: which sale was it?' })); continue; }
     // 5. Andrea's choice for this vendor, then her habits
     const rule = matchRule(l.description);

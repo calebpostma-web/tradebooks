@@ -408,6 +408,19 @@ truth for its vars, cron and bindings.
   Website-side fix to ask for: a way to take part of an order's balance on the
   reader (the order page only sends the full balance).
 
+## HST report (2026-12-07)
+
+- `functions/_hst.js` → tab `🧮 HST Q…`: Andrea's own "HST Report" formulas
+  (Sales = Bank F+G+H+I; HST collected = Bank E + Amex E; HST paid = Bank K +
+  Amex J; net = collected − paid) from the app's Bank/Amex tabs, with GST34 lines
+  101/105/108/109, a loud "NOT COMPLETE" until every month's BMO + Amex statement
+  is in, ❓ count, sales-journal HST cross-check, rough quarter profit.
+- Postma Heating deposits (POSTMA MSP/DIV): ≥ $2,500 = consulting revenue + HST
+  (monthly "PCI-OCT2026" $34,465.09), smaller = tire sale + HST (Andrea's Nov 6).
+- E-transfers in from Andrea/Caleb Postma → Andrea Loan (pick), never a sale.
+- Nov check vs Andrea: HST paid within ~$40; our HST collected/sales are higher
+  only because 5 of her Nov customer e-transfers are still uncategorized.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

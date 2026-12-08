@@ -6,6 +6,7 @@
 //   🔁 E-transfers Q…  BMO Interac e-Transfers, in and out (phase 4a)
 //   🏦 Bank Q… / 🟦 Amex Q…  uploaded statements in Andrea's Bank and Amex layouts (phase 4b)
 //   📌 AR & AP     who owes what today (_arap.js), one tab, rewritten each run
+//   🧮 HST Q…      Andrea's HST Report from the Bank + Amex tabs (_hst.js)
 //   📕 Payables Q…  payables journal + totals by the accountant's headings (_payables.js)
 // One data load, one Google token and one metadata read per run.
 // ════════════════════════════════════════════════════════════════════
@@ -16,6 +17,7 @@ import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
 import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
 import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.js';
 import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
+import { hstReport, hstTabValues, salesJournalHst, HST_TAB_OPTS } from './_hst.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -73,10 +75,17 @@ export async function writeBooksTabs(env, userId, dates) {
       if (qa.length) await writeTab(sheets, '🟦 Amex ' + q.label, statementTabValues('amex', q, aRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
       const pay = payablesRows(bRows, aRows, data.tdgDocs || [], data.statements || [], q.start, q.end);
       if (pay.length) await writeTab(sheets, '📕 Payables ' + q.label, payablesTabValues(q, pay, syncedAt), PAYABLES_TAB_OPTS);
+      let hst = null;
+      if (qb.length || qa.length) {
+        hst = hstReport(q, bRows, aRows, data.statements || [], today, {
+          salesHst: salesJournalHst(jobs, q),
+          expensesBefore: Math.round(pay.filter(r => r.expense).reduce((t, r) => t + r.before, 0) * 100) / 100 });
+        await writeTab(sheets, '🧮 HST ' + q.label, hstTabValues(hst, syncedAt), HST_TAB_OPTS);
+      }
       out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length, tdgDocs: tdg.docs.filter(x => x.doc_date >= q.start && x.doc_date <= q.end).length,
         etransfers: qEt.length, etMatched: qEt.filter(r => r.kind === 'sale').length,
         bankLines: qb.filter(r => r.lineId && r.cells[0]).length, bankToPick: qb.filter(r => r.pick).length,
-        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length, payables: pay.length });
+        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length, payables: pay.length, hst: hst ? { net: hst.net, complete: hst.complete } : null });
     } catch (e) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }

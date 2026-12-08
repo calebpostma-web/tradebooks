@@ -169,6 +169,16 @@ export default {
   // stay in D1). Throttled to one live run per 2 minutes; never emails.
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Stripe's own receipt for a card payment in the books: /stripe-receipt?line=txn_… → Stripe's receipt page
+    if (url.pathname === '/stripe-receipt') {
+      const line = url.searchParams.get('line') || '';
+      const row = /^txn_[A-Za-z0-9]+$/.test(line) ? await env.DB.prepare('SELECT source_id FROM stripe_lines WHERE id = ?1').bind(line).first() : null;
+      if (!row || !/^ch_|^py_/.test(row.source_id || '')) return new Response('Not a card payment in the books', { status: 404 });
+      const r = await fetch('https://api.stripe.com/v1/charges/' + row.source_id, { headers: { Authorization: 'Bearer ' + env.STRIPE_READ_KEY } });
+      const ch = await r.json().catch(() => ({}));
+      if (!r.ok || !ch.receipt_url) return new Response('Stripe has no receipt for this payment', { status: 404 });
+      return Response.redirect(ch.receipt_url, 302);
+    }
     if (url.pathname === '/stripe-sync') {
       // Counts only, no amounts. Throttled to one run a minute.
       const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-1 minutes') LIMIT 1").first().catch(() => null);

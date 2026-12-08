@@ -146,7 +146,7 @@ const RULES = [
   [/DAYCARE|DAY CARE|CHILD ?CARE|BEFORE AND AFTER|EARLY LEARNING/i, 'childcare'],
   [/COLLEGE|UNIVERSITY|ST\.? CLAIR COLLEGE|FANSHAWE|WESTERN U|U OF W/i, null, ['tuition', 'kids']],
   [/SERVICE CHARGE|MONTHLY FEE|PLAN FEE|OVERDRAFT|\bNSF\b|ANNUAL FEE|INTEREST CHARGE|PURCHASE INTEREST|MEMBERSHIP FEE/i, 'bankFees'],
-  [/\bATM\b|\bABM\b|CASH WITHDRAWAL/i, 'cash'],
+  [/\bATM\b|\bABM\b|CASH WITHDRAWAL|^WITHDRAWAL\b/i, 'cash'],
   [/AMAZON|AMZN/i, null, ['household', 'kids', 'clothing', 'personal', 'gifts', 'coExpense']],
   [/E-?TRANSFER|INTERAC/i, null, []],
 ];

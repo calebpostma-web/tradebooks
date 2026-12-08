@@ -18,7 +18,7 @@ const r2 = n => Math.round(n * 100) / 100;
 const days = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 
 export function arapFrom(data, from, today) {
-  const { jobs } = buildJobs(data);
+  const { jobs, tdg } = buildJobs(data);
 
   // ── AR: customers
   const customers = salesLog(jobs, from, today)
@@ -26,9 +26,16 @@ export function arapFrom(data, from, today) {
     .map(r => ({ date: r.date, invoice: r.invoice || '', order: r.order || '', customer: r.customer || '', what: String(r.description || r.type || '').slice(0, 80),
       total: r.total, paid: r.paid, owing: r.balance, age: days(r.date, today), deposit: r.deposit || 0 }))
     .sort((a, b) => a.date.localeCompare(b.date));
+  const byKey = new Map(jobs.map(j => [j.pct || ('#' + j.invoiceNo), j]));
   for (const c of customers) {
-    const twin = customers.find(o => o !== c && o.customer && o.customer.toLowerCase() === c.customer.toLowerCase() && Math.abs(o.total - c.total) < 0.01 && Math.abs(days(o.date, c.date)) <= 21);
-    c.note = twin ? `Same customer and amount as ${twin.order || twin.invoice} (${twin.date}): probably a duplicate order. Cancel one on the website.`
+    const j = byKey.get(c.order) || byKey.get('#' + String(c.invoice).replace(/^#/, ''));
+    c.key = c.order || (c.invoice ? '#' + String(c.invoice).replace(/^#/, '') : '');
+    if (j && j.adjust && j.adjust.action === 'ok') { c.note = 'Checked: ' + (j.adjust.note || 'correct as it is.'); c.checked = true; }
+  }
+  for (const c of customers) {
+    if (c.checked) continue;
+    const twin = customers.find(o => o !== c && !o.checked && o.customer && o.customer.toLowerCase() === c.customer.toLowerCase() && Math.abs(o.total - c.total) < 0.01 && Math.abs(days(o.date, c.date)) <= 21);
+    c.note = twin ? `Same customer and amount as ${twin.order || twin.invoice} (${twin.date}): a duplicate order? If both are real, mark it checked.`
       : c.age > 30 ? 'Over 30 days. If it was paid in cash, by cheque or at the counter before Nov 10, the app can\'t see it: confirm and record the payment on the website.'
       : c.paid > 0 ? 'Deposit paid; balance due at install.' : '';
   }
@@ -40,7 +47,10 @@ export function arapFrom(data, from, today) {
 
   // ── AR (to check): TDG orders with no TDG invoice after a week
   const tdgCheck = jobs.filter(j => j.tdgOpen && j.date >= from && j.date <= today)
-    .map(j => ({ date: j.date, order: j.pct || '', customer: j.name || '', tdgCost: j.tdgTotal != null ? r2(j.tdgTotal / 100) : null }));
+    .map(j => ({ date: j.date, order: j.pct || '', customer: j.name || '', tdgCost: j.tdgTotal != null ? r2(j.tdgTotal / 100) : null, so: j.tdgSo || '',
+      // TDG invoices no sale claims, from the order date to 3 weeks after: the likely replacement if the tires were swapped
+      candidates: ((tdg && tdg.purchases) || []).filter(d => days(j.date, d.doc_date) >= -1 && days(j.date, d.doc_date) <= 21)
+        .map(d => ({ number: d.number, date: d.doc_date, amount: r2(d.amount), so: d.so || '' })) }));
 
   // ── AP: Amex
   const amexSt = (data.statements || []).filter(s => s.account === 'AMEX').sort((a, b) => a.period_end.localeCompare(b.period_end)).slice(-1)[0] || null;
@@ -85,8 +95,8 @@ export function arapTabValues(x, syncedAt) {
   if (x.ar.tdgCheck.length) {
     blank();
     v.push(['To check: TDG orders with no TDG invoice after a week (if the order was cancelled, TDG owes a refund on the Amex)']);
-    v.push(['Date', 'Order', 'Customer', '', 'TDG cost']);
-    for (const t of x.ar.tdgCheck) v.push([fmtD(t.date), t.order, t.customer, '', t.tdgCost == null ? '' : t.tdgCost]);
+    v.push(['Date', 'Order', 'Customer', 'TDG SO', 'TDG cost', '', '', '', 'Unlinked TDG invoices from around then (link the right one in the app: Reports, AR and AP)']);
+    for (const t of x.ar.tdgCheck) v.push([fmtD(t.date), t.order, t.customer, t.so, t.tdgCost == null ? '' : t.tdgCost, '', '', '', t.candidates.map(d => `${d.number} ${d.date} $${d.amount.toFixed(2)}${d.so ? ' ' + d.so : ''}`).join('; ') || 'none']);
   }
   blank();
   v.push(['WE OWE (AP)', '', '', '', '', 'Total', x.apTotal == null ? 'No Amex statement uploaded yet' : x.apTotal]);

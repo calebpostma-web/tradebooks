@@ -20,6 +20,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 
 export function jobType(j) {
   if (j.test) return 'Test charge';
+  if (j.cancelled) return 'Cancelled order (fee kept)';
   const desc = String((j.invoice && j.invoice.description) || j.label || '').toLowerCase();
   const kind = j.invoice && j.invoice.kind;
   if (j.order || kind === 'order') return 'Tire sale';

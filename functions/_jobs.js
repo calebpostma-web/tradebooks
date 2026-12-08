@@ -54,6 +54,10 @@ export async function loadBooksData(env, from, to) {
     ]);
     statements = st.results || []; statementLines = sl.results || []; lineChoices = lc.results || [];
   } catch (e) { /* statements tables not migrated yet */ }
+  let adjustments = [];
+  let tdgLinks = [];
+  try { adjustments = (await env.DB.prepare('SELECT * FROM job_adjustments').all()).results || []; tdgLinks = (await env.DB.prepare('SELECT * FROM tdg_links').all()).results || []; }
+  catch (e) { /* job_adjustments / tdg_links not migrated yet */ }
   let invoices = [], payments = [], websiteOk = false;
   if (env.WEBSITE_DB) {
     try {
@@ -66,7 +70,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks,
   };
 }
 
@@ -129,7 +133,13 @@ export function buildJobs(data) {
     job(key).payments.push({ date: localDate(p.at), bankDate: null, method: niceMethod(p.method), amount: c(p.amount), fee: null, source: 'website-card', note: 'Not paid out by Stripe yet' });
   }
 
-  // 6. Finish each job: totals, tax, balance, status, HST per Stripe payment
+  // 6. Corrections recorded in the app (cancelled orders, "not a duplicate"), by order or invoice number
+  const adj = new Map((data.adjustments || []).map(a => [String(a.job_key).toUpperCase().replace(/^#?(\d+)$/, '#$1'), a]));
+  if (adj.size) for (const j of jobs.values()) {
+    const keys = [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(k => String(k).toUpperCase());
+    j.adjust = keys.map(k => adj.get(k)).find(Boolean) || null;
+  }
+  // 7. Finish each job: totals, tax, balance, status, HST per Stripe payment
   const hstByLine = new Map();
   for (const j of jobs.values()) finishJob(j, hstByLine);
   const all = [...jobs.values()];
@@ -139,13 +149,19 @@ export function buildJobs(data) {
   // 8. Cash / cheque deposits on the BMO statement (phase 4b)
   const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'));
   for (const { job: j } of deposits.values()) finishJob(j, hstByLine);
-  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()));
+  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
   for (const j of all) {
     if (j.tdgActual != null) {
       j.tdgExpected = j.tdgTotal;
       j.tdgTotal = j.tdgActual;
       j.tdgHst = Math.round(j.tdgTotal * 13 / 113);
       j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
+    }
+    if (j.cancelled) {
+      // Tires went back to TDG: no TDG invoice is expected; an invoice with no credit means the credit is still to come
+      j.tdgOpen = false;
+      if (j.tdgActual == null) { j.tdgTotal = null; j.tdgHst = null; j.profit = j.subtotal - j.stripeFee; }
+      else if (j.tdgActual > 0) j.status += '. TDG invoiced it and no credit memo yet: watch for TDG\'s credit.';
     }
   }
   return { jobs: all, hstByLine, tdg, etransfers: et.rows, deposits };
@@ -187,6 +203,16 @@ function finishJob(j, hstByLine) {
     else if (paid > 0) j.status = `Balance owing $${d(j.balance).toFixed(2)}`;
     else j.status = 'Not paid';
     j.methods = [...new Set(j.payments.map(p => p.method))].join(', ');
+
+    // Cancelled order: the sale becomes what we kept (HST 13/113 of it); nothing more is owed
+    if (j.adjust && j.adjust.action === 'cancel') {
+      const kept = j.adjust.kept != null ? c(j.adjust.kept) : paid;
+      j.cancelled = true; j.orderTotal = j.total;
+      j.total = kept; j.hst = Math.round(kept * 13 / 113); j.taxBasis = 'sale'; j.subtotal = j.total - j.hst;
+      j.balance = j.total - paid; j.tdgTotal = null; j.tdgHst = null;
+      j.profit = j.subtotal - j.stripeFee;
+      j.status = `CANCELLED: $${d(kept).toFixed(2)} kept${j.adjust.note ? ' (' + j.adjust.note + ')' : ''}` + (j.balance > 0 ? `; $${d(j.balance).toFixed(2)} still to collect` : j.balance < 0 ? `; $${d(-j.balance).toFixed(2)} to refund` : '');
+    }
 
     // HST share of each payment, in proportion to the sale; the final payment
     // of a fully paid sale takes the remainder so the sale's HST adds up exactly.

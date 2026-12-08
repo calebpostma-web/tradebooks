@@ -55,7 +55,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.pa
  *  5. An order with a TDG cost but no invoice 7+ days later: probably
  *     cancelled. TDG charged the card at order time, so a refund is owed.
  */
-export function matchTdg(jobs, docs, today) {
+export function matchTdg(jobs, docs, today, links) {
   const bySo = new Map();
   const open = jobs.filter(j => j.order && j.order.tdg_total > 0);
   for (const j of open) { j.tdgDocs = []; if (j.order.tdg_so) bySo.set(j.order.tdg_so, j); }
@@ -64,7 +64,16 @@ export function matchTdg(jobs, docs, today) {
   const docJob = new Map();
   const attach = (d, j) => { j.tdgDocs.push(d); docJob.set(d.number, j); };
 
-  for (const d of invoices) { const j = d.so && bySo.get(d.so); if (j && !j.tdgDocs.length) attach(d, j); }
+  // 0. Links made by hand in the app (tires swapped, order changed): they win
+  if (links && links.length) {
+    const byPct = new Map(jobs.filter(j => j.order).map(j => [String(j.order.order_no).toUpperCase(), j]));
+    for (const l of links) {
+      const d = docs.find(x => x.number === l.doc_number), j = byPct.get(String(l.job_key).toUpperCase());
+      if (d && j) { if (!j.tdgDocs) j.tdgDocs = []; if (!open.includes(j)) open.push(j); d.linked = true; attach(d, j); }
+    }
+  }
+
+  for (const d of invoices) { if (docJob.has(d.number)) continue; const j = d.so && bySo.get(d.so); if (j && !j.tdgDocs.length) attach(d, j); }
   for (const d of invoices) {
     if (docJob.has(d.number)) continue;
     const cands = open.filter(j => !j.tdgDocs.length && cents(j.order.tdg_total) === cents(d.amount)

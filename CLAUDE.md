@@ -347,6 +347,15 @@ truth for its vars, cron and bindings.
   balance on the last uploaded statement − BMO payments since + TDG docs since.
   Not yet: HST owing, unpaid Prema, cash.
 
+- **Corrections to sales** (migration 0014): `job_adjustments` (key PCT-…/#5xxx;
+  `cancel` + `kept` → sale becomes the kept amount, HST 13/113 of it, nothing owed,
+  no TDG invoice expected; `ok` → "checked", clears the duplicate warning) via
+  `POST /api/jobs/adjust`; `tdg_links` (TDG invoice → order by hand, wins in
+  `matchTdg` step 0) via `POST /api/jobs/tdg-link`. Buttons on the Reports AR card.
+  Lionel Hartsom PCT-ODP70A: cancelled, tires returned, $50 kept (Caleb). Marcie
+  Tuach PCT-PWR9K1 + PCT-DNQNU6: two real orders (same 2 tires twice). Max
+  Broadbent PCT-EUSRZH: tires swapped at TDG (original out of stock).
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

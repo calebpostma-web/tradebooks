@@ -3832,6 +3832,36 @@ function reportsInit(){
   arapLoad();
 }
 
+// Corrections to a sale: cancelled with an amount kept, or checked as correct (POST /api/jobs/adjust)
+function arapCancelForm(key, paid){
+  const box = document.getElementById('arapAct_' + key.replace(/[^A-Z0-9]/gi, ''));
+  if (!box) return;
+  box.innerHTML = `<span style="font-size:.72rem">Kept $</span><input type="number" step="0.01" min="0" value="${(+paid || 0).toFixed(2)}" style="width:80px;font-size:.75rem;padding:.15rem" id="arapKept_${key.replace(/[^A-Z0-9]/gi, '')}">
+    <input type="text" placeholder="note (optional)" style="width:150px;font-size:.75rem;padding:.15rem" id="arapNote_${key.replace(/[^A-Z0-9]/gi, '')}">
+    <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${key}','cancel')">Save</button>
+    <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>`;
+}
+async function arapAdjust(key, action){
+  const id = key.replace(/[^A-Z0-9]/gi, '');
+  const body = { key, action };
+  if (action === 'cancel') { body.kept = document.getElementById('arapKept_' + id).value; body.note = document.getElementById('arapNote_' + id).value; }
+  if (action === 'ok') body.note = 'correct as it is';
+  const res = await fetch(`${API_BASE}/jobs/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(out.error || 'Could not save'); return; }
+  toast(action === 'cancel' ? key + ' marked cancelled' : action === 'ok' ? key + ' marked checked' : 'Undone');
+  arapLoad();
+}
+
+async function arapTdgLink(order){
+  const doc = document.getElementById('tdgPick_' + order).value;
+  if (!doc) { toast('Pick a TDG invoice first'); return; }
+  const res = await fetch(`${API_BASE}/jobs/tdg-link`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify({ doc, key: order }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(out.error || 'Could not link'); return; }
+  toast(doc + ' linked to ' + order); arapLoad();
+}
+
 // AR and AP today (GET /api/reports/arap)
 async function arapLoad(){
   const box = document.getElementById('arapBody');
@@ -3853,9 +3883,16 @@ async function arapLoad(){
       ${x.websiteOk === false ? '<div style="color:var(--red);margin-bottom:.5rem">The website invoices could not be read just now, so counter payments are missing.</div>' : ''}
       <details open><summary style="cursor:pointer;color:var(--ink)"><strong>Customers with a balance owing</strong> (${m(x.ar.customersTotal)})</summary>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;color:var(--ink)"><thead><tr><th ${th}>Date</th><th ${th}>Invoice / order</th><th ${th}>Customer</th><th ${th}>Total</th><th ${th}>Paid</th><th ${th}>Owing</th><th ${th}>Note</th></tr></thead><tbody>
-      ${x.ar.customers.map(c => `<tr><td ${td}>${fmtDate(c.date)}</td><td ${td}>${esc([c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' / '))}</td><td ${td}>${esc(c.customer)}</td><td ${tdr}>${m(c.total)}</td><td ${tdr}>${m(c.paid)}</td><td ${tdr}><strong>${m(c.owing)}</strong></td><td style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top;font-size:.75rem;color:var(--ink3)">${esc(c.note || '')}</td></tr>`).join('') || `<tr><td ${td} colspan="7">None</td></tr>`}
+      ${x.ar.customers.map(c => `<tr><td ${td}>${fmtDate(c.date)}</td><td ${td}>${esc([c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' / '))}</td><td ${td}>${esc(c.customer)}</td><td ${tdr}>${m(c.total)}</td><td ${tdr}>${m(c.paid)}</td><td ${tdr}><strong>${m(c.owing)}</strong></td><td style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top;font-size:.75rem;color:var(--ink3)">${esc(c.note || '')}
+        ${c.key ? `<div class="rp-noprint" style="margin-top:.3rem;display:flex;gap:.3rem;flex-wrap:wrap" id="arapAct_${esc(c.key.replace(/[^A-Z0-9]/gi, ''))}">
+          <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapCancelForm('${esc(c.key)}', ${c.paid})">Cancelled…</button>
+          ${c.checked ? `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','clear')">Undo check</button>` : `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','ok')">Mark checked</button>`}
+        </div>` : ''}</td></tr>`).join('') || `<tr><td ${td} colspan="7">None</td></tr>`}
       </tbody></table></div></details>
-      ${x.ar.tdgCheck.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>To check:</strong> ${x.ar.tdgCheck.length} TDG order(s) with no TDG invoice (TDG may owe a refund)</summary><div style="margin-top:.3rem">${x.ar.tdgCheck.map(t => `${fmtDate(t.date)} · ${esc(t.order)} · ${esc(t.customer)}${t.tdgCost != null ? ' · ' + m(t.tdgCost) : ''}`).join('<br>')}</div></details>` : ''}
+      ${x.ar.tdgCheck.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>To check:</strong> ${x.ar.tdgCheck.length} TDG order(s) with no TDG invoice (TDG may owe a refund)</summary><div style="margin-top:.3rem;font-size:.8rem">If the tires were swapped, pick TDG's invoice for the replacement. If the order was cancelled, use "Cancelled…" on the sale.</div>
+        <div style="margin-top:.3rem">${x.ar.tdgCheck.map(t => `<div style="padding:.35rem 0;border-top:1px solid var(--paper3)">${fmtDate(t.date)} · <strong>${esc(t.order)}</strong> · ${esc(t.customer)}${t.tdgCost != null ? ' · TDG ' + m(t.tdgCost) : ''}${t.so ? ' · ' + esc(t.so) : ''}
+          ${t.candidates.length ? `<div class="rp-noprint" style="margin-top:.25rem;display:flex;gap:.3rem;align-items:center;flex-wrap:wrap"><select id="tdgPick_${esc(t.order)}" style="font-size:.75rem;padding:.15rem;max-width:340px"><option value="">TDG invoice for the replacement…</option>${t.candidates.map(d => `<option value="${esc(d.number)}">${fmtDate(d.date)} · ${esc(d.number)} · ${m(d.amount)}${d.so ? ' · ' + esc(d.so) : ''}</option>`).join('')}</select>
+            <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapTdgLink('${esc(t.order)}')">Link</button></div>` : '<div style="font-size:.75rem;color:var(--ink3)">No unlinked TDG invoice from around then.</div>'}</div>`).join('')}</div></details>` : ''}
       ${x.ap.tdgSince.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>TDG since the last Amex statement</strong> (${m(x.ap.tdgSinceTotal)})</summary><div style="margin-top:.3rem">${x.ap.tdgSince.map(t => `${fmtDate(t.date)} · ${esc(t.number)} · ${m(t.amount)}`).join('<br>')}</div></details>` : ''}
       <div style="font-size:.72rem;color:var(--ink3);margin-top:.6rem">Not included yet: HST owing to CRA, unpaid Prema invoices, cash.</div>`;
   } catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }

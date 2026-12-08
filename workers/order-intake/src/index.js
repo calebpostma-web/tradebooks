@@ -24,9 +24,11 @@ import { isTdgStatementEmail, parseTdgStatementPdf, saveTdgStatement } from '../
 import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../functions/_etransfer.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
+import { findMissedOrders, missedOrdersEmail } from '../../../functions/_missed_orders.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
+const MISSED_CRON = '*/15 * * * *';   // paid-but-not-placed order alarm; must match wrangler.toml
 
 export default {
   async email(message, env, ctx) {
@@ -179,6 +181,12 @@ export default {
       if (!r.ok || !ch.receipt_url) return new Response('Stripe has no receipt for this payment', { status: 404 });
       return Response.redirect(ch.receipt_url, 302);
     }
+    // Paid-but-not-placed order check, on demand (counts only; alerts as the cron would)
+    if (url.pathname === '/missed-orders') {
+      const r = await findMissedOrders(env);
+      if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
+      return new Response(JSON.stringify({ ok: r.ok, reason: r.reason, checked: r.checked, missed: (r.missed || []).length, alerted: (r.fresh || []).length }), { headers: { 'Content-Type': 'application/json' } });
+    }
     if (url.pathname === '/stripe-sync') {
       // Counts only, no amounts. Throttled to one run a minute.
       const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-1 minutes') LIMIT 1").first().catch(() => null);
@@ -208,6 +216,14 @@ export default {
   // when something is broken, and once more when it recovers.
   async scheduled(event, env, ctx) {
     // Separate cron times keep each run inside the Workers Free limits
+    if (event.cron === MISSED_CRON) {
+      try {
+        const r = await findMissedOrders(env);
+        console.log('missed-orders', JSON.stringify({ ok: r.ok, checked: r.checked, missed: (r.missed || []).length, reason: r.reason }));
+        if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
+      } catch (e) { console.error('missed-order check failed', e.message); }
+      return;
+    }
     if (event.cron === STRIPE_CRON) {
       try { console.log('stripe', JSON.stringify(await stripeJob(env))); }
       catch (e) { console.error('stripe sync failed', e.message); }

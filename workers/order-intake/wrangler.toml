@@ -34,7 +34,7 @@ ALERT_TO = "postmacontracting@gmail.com"
 # Health check (functions/_health.js): 6:30 am and 6:30 pm Toronto in winter
 # (11:30 and 23:30 UTC). Needs migration 0006.
 [triggers]
-crons = ["30 11,23 * * *", "15 */4 * * *"]   # health check; Stripe sync (STRIPE_CRON in src/index.js)
+crons = ["30 11,23 * * *", "15 */4 * * *", "*/15 * * * *"]   # health check; Stripe sync (STRIPE_CRON); paid-order-not-placed alarm (MISSED_CRON)
 
 # Alert email. The destination must be a verified address under
 # Email Routing → Destination addresses.

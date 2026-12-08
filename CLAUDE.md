@@ -619,3 +619,17 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   arrived), Stripe on the way, TDG holding, Amex owing.
 - Caleb (Dec 7): advertising has stopped; Prema supplies are part of the install; weights go on every
   balanced wheel (new tires and off-rim swaps, not on-rim swaps). Shop-supplies pricing NOT changed yet (he said wait).
+
+## Card orders: webhook only + missed-order alarm (2026-12-08)
+
+- Caleb got every card/deposit order email twice (customers too): pctires.ca's browser path
+  (`send-order-email.js`) and the Stripe webhook both ran `processOrder` within ms; the KV
+  dedup marker hadn't propagated. Fixed in the pctires repo (4a1b980): card/Affirm orders are
+  placed ONLY by the webhook (browser path checks the payment, makes sure `order:<pi>` is
+  stashed in KV, returns `queued`); owner no-charge orders still use the browser path;
+  `processOrder` takes an atomic D1 claim (`order_claims` in pctires-invoices) because Stripe
+  can deliver the same webhook twice. TDG was never double-ordered (same TDG # in both copies).
+- Alarm: `functions/_missed_orders.js` on the order-intake Worker, cron `*/15 * * * *`
+  (MISSED_CRON) + `GET /missed-orders` (counts only). Succeeded `pctires-web` PaymentIntents
+  from the last 6 h, older than 15 min, with no `invoices.ref = 'order:<n>'` and no payment
+  with that `stripe_pi` in WEBSITE_DB → one email per PI (table `missed_order_alerts`).

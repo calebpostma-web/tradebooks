@@ -151,6 +151,8 @@ export function readAmex(lines) {
         date: ymd(tm, td, yearFor(tm, periodEnd)), posted: ymd(pm, pd, yearFor(pm, periodEnd)),
         desc: desc.replace(/\s{2,}/g, ' | ').trim(), amount: money(amt), card,
       };
+      // A credit listed under New Payments (points redeemed, travel credit) is not a payment from the bank
+      if (card === 'Payments' && !/PAYMENT RECEIVED/i.test(desc)) last.card = 'Credits';
       out.push(last);
       continue;
     }

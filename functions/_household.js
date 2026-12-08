@@ -59,6 +59,7 @@ export const HH_CATS = {
   gifts:       ['Gifts', 'living', null],
   lifeIns:     ['Life / other insurance', 'living', null],
   bankFees:    ['Bank fees & card interest', 'living', null],
+  investFees:  ['RRSP / investment account fees', 'living', null],
   cash:        ['Cash withdrawn', 'living', null],
   tfsa:        ['TFSA / savings / investing', 'living', null],
   otherOut:    ['Other spending', 'living', null],
@@ -112,7 +113,7 @@ const RULES = [
   [/\bMTO\b/i, 'vehicle'],
   [/SUPPLEMENTARY CARD FEE|CARD FEE/i, 'bankFees'],
   [/LAWN & GARDEN|GLASS LTD/i, 'household'],
-  [/OLYMPIA TRUST/i, 'rrsp'],                 // Caleb, Dec 8: the RRSP
+  [/OLYMPIA TRUST/i, 'investFees'],           // Caleb, Dec 8: fees for running the RRSP account, not contributions
   [/MATTS? PAPER/i, 'groceries'],             // bulk / Kirkland store
   [/SHOPPERS DRUG/i, 'personal'],             // both; prescriptions are claimed from the pharmacy's yearly printout
   [/SOCC\b|SOCCER/i, 'kids'],

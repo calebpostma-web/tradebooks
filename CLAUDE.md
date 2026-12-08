@@ -685,3 +685,9 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   buying for others, same `paidBack` category both ways. Podolinsky = tools & parts (`tools`). Gemeos
   Trading = investment (`investOut`). MNP LLP on household = personal tax prep (`taxPrep`). Chatham
   Christian is a registered charity and has issued the IC75-23 receipt before.
+- **Wrong-size order moved to a new order** (Dec 8, Adam Bezaire): PCT-I416AN (Dec 3, 2× 265/60R18, $886.62
+  paid by card, TDG INV730683 $717.64) was the wrong size; PCT-9N2RVC (Dec 8, 2× 265/60R20, $1,053.07,
+  SO747261) is the real one. `merge` PCT-I416AN → PCT-9N2RVC: old sale disappears, its card payment
+  counts on the new order, balance $166.45. `merge` now also drops a website "paid another way" entry
+  on the new order equal (±$1) to the moved money or naming the old order, so it's never counted twice.
+  The 18" TDG invoice is left unmatched until Caleb says return (credit memo) or keep as stock.

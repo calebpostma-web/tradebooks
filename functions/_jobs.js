@@ -178,7 +178,12 @@ export function buildJobs(data) {
   for (const a of (data.adjustments || []).filter(a => a.action === 'merge')) {
     const from = findJob(a.job_key), into = findJob(a.note);
     if (!from || !into || from === into) continue;
-    for (const p of from.payments) into.payments.push({ ...p, note: ((p.note || '') + ' (charged as ' + normKey(a.job_key) + ')').trim() });
+    // The same money may also have been typed onto the new order on the website ("Paid another way",
+    // e.g. Bezaire Dec 8: 18" order PCT-I416AN moved to the 20" order PCT-9N2RVC) — drop that copy
+    const moved = from.payments.reduce((t, p) => t + p.amount, 0), fromKey = normKey(a.job_key);
+    into.payments = into.payments.filter(p => !(p.source === 'website' && !/card|stripe/i.test(p.method || '')
+      && (Math.abs(p.amount - moved) <= 100 || String(p.note || '').toUpperCase().includes(fromKey))));
+    for (const p of from.payments) into.payments.push({ ...p, note: ((p.note || '') + ' (charged as ' + fromKey + ')').trim() });
     into.mergedFrom = (into.mergedFrom ? into.mergedFrom + ', ' : '') + normKey(a.job_key);
     for (const [k, v] of jobs) if (v === from) jobs.delete(k);
   }

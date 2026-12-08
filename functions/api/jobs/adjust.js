@@ -1,4 +1,4 @@
-// POST /api/jobs/adjust  { key: 'PCT-…' | '#5001', action: 'cancel' | 'ok' | 'merge' | 'clear', kept?, note?, into? }
+// POST /api/jobs/adjust  { key: 'PCT-…' | '#5001', action: 'cancel' | 'price' | 'ok' | 'merge' | 'clear', kept?, note?, into? }
 // merge: key is a walk-in invoice (#5056) that was really part of order `into` (PCT-…)
 // payment: { key, action: 'payment', date, method, amount, note? } records money the website missed
 // Corrections to a sale the website and Stripe can't know about (functions/_jobs.js applies them).
@@ -15,8 +15,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!/^(PCT-[A-Z0-9]{4,}|#\d{4,})$/.test(key)) return json({ error: 'Give an order number (PCT-…) or invoice number (#5…)' }, 400);
   if (b.action === 'clear') {
     await env.DB.prepare('DELETE FROM job_adjustments WHERE job_key = ?1').bind(key).run();
-  } else if (b.action === 'cancel' || b.action === 'ok') {
-    const kept = b.action === 'cancel' && b.kept !== '' && b.kept != null && isFinite(+b.kept) ? Math.round(+b.kept * 100) / 100 : null;
+  } else if (b.action === 'cancel' || b.action === 'ok' || b.action === 'price') {
+    if (b.action === 'price' && !(+b.kept > 0)) return json({ error: 'What was the price?' }, 400);
+    const kept = b.action !== 'ok' && b.kept !== '' && b.kept != null && isFinite(+b.kept) ? Math.round(+b.kept * 100) / 100 : null;
     await env.DB.prepare(`INSERT INTO job_adjustments (job_key, action, kept, note) VALUES (?1,?2,?3,?4)
       ON CONFLICT(job_key) DO UPDATE SET action = excluded.action, kept = excluded.kept, note = excluded.note, created_at = datetime('now')`)
       .bind(key, b.action, kept, b.note ? String(b.note).slice(0, 300) : null).run();

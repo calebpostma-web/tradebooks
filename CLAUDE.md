@@ -356,6 +356,12 @@ truth for its vars, cron and bindings.
   Tuach PCT-PWR9K1 + PCT-DNQNU6: two real orders (same 2 tires twice). Max
   Broadbent PCT-EUSRZH: tires swapped at TDG (original out of stock).
 
+- **Price changed at the counter** (`job_adjustments` action `price`, kept = agreed
+  price): sale = that price, HST 13/113, TDG cost stays (tires went out). Marcie
+  Tuach PCT-PWR9K1 + PCT-DNQNU6: $250 each, cash Oct 22 / Oct 29 (Caleb: price cut
+  for a customer who couldn't afford it). Oct payments from Andrea's Q3 Bank tab
+  recorded as manual_payments (Oct BMO not uploaded): Kramer cheque $1,611.47,
+  Caron cheque $658.54 (+$0.10), Nissen cash $808.35 (+$1.65).
 - **E-transfer refunds** (`matchEtransfers`): money out to a customer named on a
   sale paid in the last 60 days (memo return/refund/cancel, or the exact amount
   paid) = refund: negative payment on the sale + auto-cancel (kept = what's left).

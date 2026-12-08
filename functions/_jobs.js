@@ -226,6 +226,15 @@ function finishJob(j, hstByLine) {
     j.tdgTotal = o && o.tdg_total != null ? c(o.tdg_total) : null;
     j.tdgHst = o && o.tdg_hst != null ? c(o.tdg_hst) : (j.tdgTotal != null ? Math.round(j.tdgTotal * 13 / 113) : null);
     j.profit = j.subtotal - (j.tdgTotal != null ? j.tdgTotal - j.tdgHst : 0) - j.stripeFee;
+    // Price changed at the counter (Caleb, Dec 7: Marcie Tuach): the sale is the agreed price,
+    // HST 13/113 of it; the tires still went out, so the TDG cost stays.
+    if (j.adjust && j.adjust.action === 'price' && j.adjust.kept != null) {
+      j.orderTotal = j.total;
+      j.total = c(j.adjust.kept); j.hst = Math.round(j.total * 13 / 113); j.taxBasis = 'sale'; j.subtotal = j.total - j.hst;
+      j.balance = j.total - paid;
+      j.profit = j.subtotal - (j.tdgTotal != null ? j.tdgTotal - j.tdgHst : 0) - j.stripeFee;
+      j.priceNote = ` (price changed at the counter from $${d(j.orderTotal).toFixed(2)}${j.adjust.note ? ': ' + j.adjust.note : ''})`;
+    }
     const last = j.payments.filter(p => p.amount > 0).slice(-1)[0];
     j.missingOrder = !!(j.pct && !o);
     const depositOnly = !o && !i && j.payments.length && j.payments.every(p => /-DEP\b/.test(p.desc || ''));
@@ -236,6 +245,7 @@ function finishJob(j, hstByLine) {
     else if (paid > 0) j.status = `Balance owing $${d(j.balance).toFixed(2)}`;
     else j.status = 'Not paid';
     j.methods = [...new Set(j.payments.map(p => p.method))].join(', ');
+    if (j.priceNote) j.status += j.priceNote;
 
     // Cancelled order: the sale becomes what we kept (HST 13/113 of it); nothing more is owed
     if (j.adjust && j.adjust.action === 'cancel') {

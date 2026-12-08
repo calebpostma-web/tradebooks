@@ -376,6 +376,16 @@ truth for its vars, cron and bindings.
   Dec 1 statement: −$1,894.97 = CD83735 $887.55 (chris bond PCT-UIY4MG, Oct 28) +
   CD96410 $1,007.42 (Greg Mcelroy PCT-B4KZHQ, Nov 29).
 
+- **TDG links made Dec 7:** INV717584 ($1,886.65, SO726749) → Max Broadbent
+  PCT-EUSRZH (website #5026 corrected Nov 28: tires changed at pickup to Falken
+  AT4W 285/70R18, sale $2,049.69, paid). INV612518 ($266.66) → Matt Babcock
+  PCT-NQPUMF (his 2nd order for the same 2 Toyos; PCT-NMAELV was the 1st).
+  Broadbent's original Nov 24 Amex charge $1,501.27 isn't a deposit on TDG's
+  Dec 1 statement: expect it back as a refund on the December Amex statement.
+- The website itself has a correction workflow (#5026 / void #5034, Nov 28): if
+  Tikesha's #5056 ever gets moved into #5053 there and the $450 cash recorded on
+  the website, DELETE the manual_payments row for PCT-QKX7WV (else cash counts twice).
+
 - **Merge + manual payments** (Dec 7, Tikesha Brown PCT-QKX7WV): she paid $450
   cash + $211.69 Visa, and Caleb charged the card part as walk-in **#5056** "Tire
   install" (3% card fee added, HST charged again). `job_adjustments` action

@@ -68,6 +68,8 @@ export async function tidyBooksSheet(sheets, today, status) {
     cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 14 } } }, fields: 'userEnteredFormat.textFormat' } });
   requests.push({ repeatCell: { range: { sheetId: find(START_TAB).sheetId, startRowIndex: 1, endRowIndex: 2 },
     cell: { userEnteredFormat: { wrapStrategy: 'OVERFLOW_CELL' } }, fields: 'userEnteredFormat.wrapStrategy' } });
+  requests.push({ repeatCell: { range: { sheetId: find(START_TAB).sheetId, startRowIndex: 3, startColumnIndex: 1, endColumnIndex: 2 },
+    cell: { userEnteredFormat: { wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat.wrapStrategy' } });
   await sheets.api(':batchUpdate', 'POST', { requests });
   return { visible: order.length, hidden: requests.filter(r => r.updateSheetProperties && r.updateSheetProperties.properties.hidden).length };
 }

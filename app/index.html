@@ -3371,8 +3371,11 @@ function doLogout() {
 function showLogin()      { setScreen('login'); }
 function showSignup()     { setScreen('signup'); }
 function showOnboarding() { setScreen('onboarding'); }
+// "Edit invoice #5005" link in the pctires.ca order email → aibookkeeper.ca/app#invoice=5005&order=PCT-…
+try { if (/(^|[#&])invoice=/.test(location.hash)) sessionStorage.setItem('tb_pending_invoice', location.hash.replace(/^#/, '')); } catch (e) {}
 function showApp()        {
   setScreen('app');
+  setTimeout(() => { try { invOpenFromLink(); } catch (e) { console.warn(e); } }, 400);
   if (SCAN_MODE) { const f = document.getElementById('askFab'); if (f) f.style.display = 'none'; rcptScanModeInit(); return; }
   // Fire-and-forget schema check — banner will appear if migrations are pending.
   // Defined later in the file; guard for definition order.
@@ -5494,6 +5497,71 @@ function invLoadIntoForm(inv){
   invRenderPayments();
 }
 
+// ── Website sales (pctires.ca invoice numbers #5000+) ───────────────
+// Saving an invoice with a website number sets that sale's total in the books (job_adjustments 'price'),
+// so an edit here (TPMS added, install taken off, a discount) flows to the Sales tab, AR and HST.
+function invIsWebsiteNum(n){ return /^#?([5-9]\d{3})$/.test(String(n || '').trim()); }
+async function invSyncWebsiteSale(n, total){
+  if(!invIsWebsiteNum(n) || !(total > 0)) return;
+  try {
+    await fetch(`${API_BASE}/jobs/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+      body: JSON.stringify({ key: '#' + String(n).replace(/\D/g, ''), action: 'price', kept: total, note: 'Invoice edited in AI Bookkeeper' }) });
+  } catch(e){ console.warn('website sale not updated', e); }
+}
+// Open the invoice named in an "Edit invoice" link: the saved one if it exists, else a new one filled in from the order.
+async function invOpenFromLink(){
+  let h = ''; try { h = sessionStorage.getItem('tb_pending_invoice') || ''; } catch(e){}
+  if(!h && /(^|[#&])invoice=/.test(location.hash)) h = location.hash.replace(/^#/, '');
+  if(!h || !localStorage.getItem(AUTH_KEY)) return;
+  try { sessionStorage.removeItem('tb_pending_invoice'); } catch(e){}
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  const q = new URLSearchParams(h), num = String(q.get('invoice') || '').replace(/[^0-9A-Za-z#-]/g, ''), order = String(q.get('order') || '').replace(/[^0-9A-Za-z-]/g, '');
+  if(!num && !order) return;
+  showTab('invoice');
+  const status = document.getElementById('invSheetsStatus');
+  if(status) status.textContent = 'Opening invoice ' + num + '…';
+  const auth = { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } };
+  for(const n of [num, '#' + num.replace(/^#/, '')]){
+    try {
+      const r = await fetch('/api/invoice/get?num=' + encodeURIComponent(n), auth);
+      const d = await r.json();
+      if(d.ok && d.invoice){ invLoadIntoForm(d.invoice); if(status) status.textContent = ''; return; }
+    } catch(e){}
+  }
+  try {
+    const r = await fetch(`/api/invoice/from-order?inv=${encodeURIComponent(num)}&order=${encodeURIComponent(order)}`, auth);
+    const d = await r.json();
+    if(!d.ok) throw new Error(d.error || 'Could not load the order');
+    invLoadDraft(d.invoice);
+    if(status) status.textContent = '';
+  } catch(e){ if(status) status.textContent = '❌ ' + e.message; }
+}
+// A new (unsaved) invoice from a website sale: number fixed to the website's, lines from the order.
+function invLoadDraft(inv){
+  invEditing = null;
+  const custom = document.getElementById('invNumCustom'); if(custom){ custom.disabled = false; custom.value = inv.invNum; }
+  invSetNumber(inv.invNum);
+  document.getElementById('invClient').value = inv.client || '';
+  const em = document.getElementById('invEmail'); if(em) em.value = inv.email || '';
+  document.getElementById('invDate').value = inv.date || '';
+  document.getElementById('invDue').value = inv.due || '';
+  document.getElementById('invNotes').value = inv.notes || '';
+  const hstEl = document.getElementById('invHST'); if(hstEl) hstEl.checked = true;
+  const cat = document.getElementById('invCategory');
+  if(cat && inv.category){
+    if(![...cat.options].some(o => o.value === inv.category)){ const o = document.createElement('option'); o.value = o.textContent = inv.category; cat.appendChild(o); }
+    cat.value = inv.category;
+  }
+  setInvCurrency('CAD');
+  invLines = (inv.lines || []).map(l => ({ desc: l.desc || '', qty: l.qty || 1, rate: l.rate || 0 }));
+  const banner = document.getElementById('invEditingBanner');
+  if(banner){ banner.style.display = ''; banner.innerHTML = `🛞 Website sale <strong>#${esc(inv.invNum)}</strong>${inv.website && inv.website.orderNo ? ' (' + esc(inv.website.orderNo) + ')' : ''}${inv.website && inv.website.total != null ? ' · website total $' + fmtMoney(inv.website.total) : ''}. Install is from the price list, so check it. Add a TPMS, take off install or change a price, then save. The books take this invoice's total.`; }
+  const btn = document.getElementById('invSheetsBtn'); if(btn){ btn.disabled = false; btn.textContent = '📊 Save invoice'; btn.style.background = ''; }
+  renderLines();
+  invUpdate();
+  invRenderPayments();
+}
+
 function invStartNew(){
   invEditing = null;
   const custom = document.getElementById('invNumCustom'); if(custom){ custom.value = ''; custom.disabled = false; }
@@ -5940,6 +6008,7 @@ async function invSendToSheets(){
     });
     const d = await r.json();
     if(d.ok){
+      invSyncWebsiteSale(invNum, total);
       btn.textContent = '✓ Sent!';
       btn.style.background = 'var(--green)';
       const sheetLink = USER_CONFIG?.sheetUrl ? `<a href="${USER_CONFIG.sheetUrl}" target="_blank" style="color:var(--green)">Open Sheet ↗</a>` : '';

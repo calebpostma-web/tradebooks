@@ -500,6 +500,21 @@ truth for its vars, cron and bindings.
   deposit CD96410 $1,007.42 on the duplicate SO728994 is owed back. AR end of Dec 7:
   $7,741.98 = Kerr, Leschyna, Parks, Sedlacek, Conner + TDG holding $887.55.
 
+## Edit invoice from the order email (2026-12-07)
+
+- pctires.ca `functions/order-core.js` buildInternalEmail (SHOP copy only) has a
+  "✏️ Edit invoice #NNNN" button → `https://aibookkeeper.ca/app#invoice=NNNN&order=PCT-…`.
+- App: the hash is kept in sessionStorage through sign-in; `showApp` → `invOpenFromLink()`
+  opens the Invoice Wizard with the saved invoice of that number (Andrea's, e.g. #5005)
+  or `invLoadDraft()` from `GET /api/invoice/from-order` (website invoice + web_orders;
+  install from the pctires price ladder by rim: ≤16 $25, 17 $29, 18 $33, 19 $36, 20+ $40
+  per tire; tires = pre-tax − install).
+- Saving any invoice numbered 5000–9999 calls `invSyncWebsiteSale` → `POST /api/jobs/adjust`
+  `price` (key #NNNN, kept = invoice total), so the Sales tab / AR / HST follow the edit.
+  The website's own invoice record is NOT changed (reader page still shows its total).
+- Noah Leschyna #5005: Andrea's invoice $2,511.94 (4 Falken AT4W at $555.74) vs website
+  $1,303.16 → price 2511.94.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

@@ -58,6 +58,20 @@ export async function writeBooksTabs(env, userId, dates) {
     await writeTab(sheets, '📌 AR & AP', arapTabValues(x, syncedAt), ARAP_TAB_OPTS);
     out.push({ ok: true, arap: { ar: x.arTotal, ap: x.apTotal, customers: x.ar.customers.length } });
   } catch (e) { out.push({ ok: false, arap: e.message }); }
+  // 💬 Questions: what was asked in the app's Ask box, newest first (to see what to build next)
+  try {
+    const qs = (await env.DB.prepare('SELECT asked_at, question, answer, error FROM ask_log ORDER BY id DESC LIMIT 200').all()).results || [];
+    if (qs.length) {
+      const flag = a => !a.answer ? 'No answer: ' + (a.error || '') : /\b(isn'?t in|not in the (data|books)|can'?t (tell|see|find)|don'?t (have|see)|no record|missing)\b/i.test(a.answer) ? 'Books were missing something' : '';
+      await writeTab(sheets, '💬 Questions', [
+        ['Questions asked in the app', `Newest first. "Books were missing something" = the answer said the data wasn't there: those are what to build next. Updated ${syncedAt}.`],
+        [],
+        ['Asked (UTC)', 'Question', 'Answer', 'Flag'],
+        // typed text is never read as a formula
+        ...qs.map(a => [a.asked_at, a.question, String(a.answer || '').slice(0, 2000), flag(a)].map(x => /^[=+\-@]/.test(String(x)) ? "'" + x : x)),
+      ], { cols: 4, money: [], widths: [[0, 150], [1, 360], [2, 620], [3, 220]] });
+    }
+  } catch (e) { /* ask_log not there yet */ }
   for (const q of quarters) {
     try {
       const payouts = data.payouts.filter(p => p.arrival_date >= q.start && p.arrival_date <= q.end);

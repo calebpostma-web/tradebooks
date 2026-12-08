@@ -421,6 +421,10 @@ truth for its vars, cron and bindings.
 - Nov check vs Andrea: HST paid within ~$40; our HST collected/sales are higher
   only because 5 of her Nov customer e-transfers are still uncategorized.
 
+- **💬 Questions tab** (Caleb: "see what questions she asks so we can build to
+  fix"): every sync writes the last 200 Ask box questions + answers, newest first,
+  flagged "Books were missing something" when the answer says the data isn't there.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

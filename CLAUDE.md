@@ -338,6 +338,15 @@ truth for its vars, cron and bindings.
   balance payment found). The Nov 10 $90.40 is a Stripe walk-in tire swap with
   no website invoice number (walk-ins got numbers from #5004, Nov 12).
 
+- **Current AR & AP** (Caleb, Dec 7): `functions/_arap.js` (`arapFrom`) →
+  tab `📌 AR & AP` (one tab, rewritten every sync; the sync now loads from the
+  fiscal-year start), card at the top of Reports (`GET /api/reports/arap`,
+  `arapLoad`), and the Ask context. AR = sales with a balance owing (flags likely
+  duplicate orders and balances >30 days the app can't see paid) + Stripe
+  payouts not yet in BMO + TDG orders with no invoice (to check). AP = Amex
+  balance on the last uploaded statement − BMO payments since + TDG docs since.
+  Not yet: HST owing, unpaid Prema, cash.
+
 ## Local testing
 
 Edit `app/index.html` directly in browser DevTools to iterate fast on

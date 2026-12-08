@@ -2630,6 +2630,14 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
 
+  <div class="card" id="arapCard" style="padding:1rem 1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div><strong>AR and AP today</strong><div style="font-size:.78rem;color:var(--ink3)">Who owes PC Tires money, and what PC Tires owes. Also on the 📌 AR &amp; AP tab in the books sheet.</div></div>
+      <button class="btn btn-outline btn-sm rp-noprint" onclick="arapLoad()">↻ Refresh</button>
+    </div>
+    <div id="arapBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
+  </div>
+
   <div class="card rp-noprint" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end">
     <div class="field" style="margin:0">
       <label>Period</label>
@@ -3821,6 +3829,36 @@ function reportsInit(){
   if (reportsInitialized) return;
   reportsInitialized = true;
   reportsPeriodChanged();
+  arapLoad();
+}
+
+// AR and AP today (GET /api/reports/arap)
+async function arapLoad(){
+  const box = document.getElementById('arapBody');
+  box.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/reports/arap`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const x = await res.json();
+    if (!res.ok) throw new Error(x.error || res.status);
+    const m = n => n == null ? '—' : '$' + fmtMoney(n);
+    const th = 'style="text-align:left;padding:.35rem .4rem;font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3)"';
+    const td = 'style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top"';
+    const tdr = 'style="padding:.35rem .4rem;border-top:1px solid var(--paper3);text-align:right;white-space:nowrap;vertical-align:top"';
+    const a = x.ap.amex;
+    box.innerHTML = `
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.75rem">
+        <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:200px"><div style="font-size:.72rem;color:var(--ink3)">Owed to us</div><div style="font-size:1.4rem;font-weight:700;color:var(--ink)">${m(x.arTotal)}</div><div style="font-size:.75rem">${x.ar.customers.length} customer balance(s)${x.ar.stripe.length ? ' + Stripe on its way' : ''}</div></div>
+        <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:200px"><div style="font-size:.72rem;color:var(--ink3)">We owe</div><div style="font-size:1.4rem;font-weight:700;color:var(--ink)">${m(x.apTotal)}</div><div style="font-size:.75rem">${a ? 'Amex: ' + m(a.balance) + ' on the ' + fmtDate(a.statementEnd) + ' statement' + (x.ap.tdgSince.length ? ', ' + m(x.ap.tdgSinceTotal) + ' TDG since' : '') : 'Upload an Amex statement to see this'}</div></div>
+      </div>
+      ${x.websiteOk === false ? '<div style="color:var(--red);margin-bottom:.5rem">The website invoices could not be read just now, so counter payments are missing.</div>' : ''}
+      <details open><summary style="cursor:pointer;color:var(--ink)"><strong>Customers with a balance owing</strong> (${m(x.ar.customersTotal)})</summary>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;color:var(--ink)"><thead><tr><th ${th}>Date</th><th ${th}>Invoice / order</th><th ${th}>Customer</th><th ${th}>Total</th><th ${th}>Paid</th><th ${th}>Owing</th><th ${th}>Note</th></tr></thead><tbody>
+      ${x.ar.customers.map(c => `<tr><td ${td}>${fmtDate(c.date)}</td><td ${td}>${esc([c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' / '))}</td><td ${td}>${esc(c.customer)}</td><td ${tdr}>${m(c.total)}</td><td ${tdr}>${m(c.paid)}</td><td ${tdr}><strong>${m(c.owing)}</strong></td><td style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top;font-size:.75rem;color:var(--ink3)">${esc(c.note || '')}</td></tr>`).join('') || `<tr><td ${td} colspan="7">None</td></tr>`}
+      </tbody></table></div></details>
+      ${x.ar.tdgCheck.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>To check:</strong> ${x.ar.tdgCheck.length} TDG order(s) with no TDG invoice (TDG may owe a refund)</summary><div style="margin-top:.3rem">${x.ar.tdgCheck.map(t => `${fmtDate(t.date)} · ${esc(t.order)} · ${esc(t.customer)}${t.tdgCost != null ? ' · ' + m(t.tdgCost) : ''}`).join('<br>')}</div></details>` : ''}
+      ${x.ap.tdgSince.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>TDG since the last Amex statement</strong> (${m(x.ap.tdgSinceTotal)})</summary><div style="margin-top:.3rem">${x.ap.tdgSince.map(t => `${fmtDate(t.date)} · ${esc(t.number)} · ${m(t.amount)}`).join('<br>')}</div></details>` : ''}
+      <div style="font-size:.72rem;color:var(--ink3);margin-top:.6rem">Not included yet: HST owing to CRA, unpaid Prema invoices, cash.</div>`;
+  } catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
 }
 
 function rpYmd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }

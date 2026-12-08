@@ -11,6 +11,7 @@ import { buildJobs } from './_jobs.js';
 import { salesLog } from './_reports.js';
 import { bankRows, amexRows, vendorChoiceLookup, CATS } from './_bank.js';
 import { HEADING } from './_payables.js';
+import { arapFrom } from './_arap.js';
 
 const m2 = n => (n == null || n === '' || isNaN(+n)) ? '' : (+n).toFixed(2);
 const clean = s => String(s == null ? '' : s).replace(/[\t\r\n]+/g, ' ').trim();
@@ -91,6 +92,16 @@ export function booksContext(data, from, to) {
     out.push(`STATEMENT LINES (${rows.length}; amount as on the statement: BMO + = money in, Amex + = charge)`);
     out.push(tsv(['account', 'date', 'statement text', 'card', 'amount', 'app name', 'category', 'status', 'note'],
       rows.map(([a, r]) => { const s = byId.get(r.lineId) || {}; return [a, r.date, s.description || '', a === 'AMEX' ? (s.card || '') : '', m2(s.amount), r.cells[1], cat(r), r.chosen ? 'chosen' : r.pick ? 'pick' : '', r.note || '']; })));
+  }
+  // 6. AR and AP today
+  if (data.today) {
+    try {
+      const x = arapFrom(data, from, data.today);
+      out.push(`\nAR AND AP AS OF ${data.today} (same as the 📌 AR & AP tab). Owed to us $${m2(x.arTotal)}; we owe ${x.apTotal == null ? 'unknown (no Amex statement)' : '$' + m2(x.apTotal)}.`);
+      out.push(tsv(['AR customer', 'date', 'invoice/order', 'total', 'paid', 'owing', 'note'], x.ar.customers.map(c => [c.customer, c.date, [c.invoice, c.order].filter(Boolean).join(' / '), m2(c.total), m2(c.paid), m2(c.owing), c.note])));
+      if (x.ar.stripe.length) out.push('Stripe payouts on their way: ' + x.ar.stripe.map(p => `${p.date} $${m2(p.amount)} ${p.status}`).join('; '));
+      if (x.ap.amex) out.push(`AP Amex: $${m2(x.ap.amex.balance)} on the ${x.ap.amex.statementEnd} statement; paid from BMO since $${m2(x.ap.amex.paidSinceTotal)}; TDG since (from emails) $${m2(x.ap.tdgSinceTotal)}. Other card purchases since then aren't known until the next statement. Not included: HST owing, unpaid Prema invoices, cash.`);
+    } catch (e) { /* AR/AP is extra */ }
   }
   return out.join('\n');
 }

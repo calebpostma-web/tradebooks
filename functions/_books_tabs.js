@@ -5,6 +5,7 @@
 //   🛞 TDG Q…      TDG invoices and credits in the Amex layout (phase 3)
 //   🔁 E-transfers Q…  BMO Interac e-Transfers, in and out (phase 4a)
 //   🏦 Bank Q… / 🟦 Amex Q…  uploaded statements in Andrea's Bank and Amex layouts (phase 4b)
+//   📌 AR & AP     who owes what today (_arap.js), one tab, rewritten each run
 //   📕 Payables Q…  payables journal + totals by the accountant's headings (_payables.js)
 // One data load, one Google token and one metadata read per run.
 // ════════════════════════════════════════════════════════════════════
@@ -14,6 +15,7 @@ import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues 
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
 import { bankRows, amexRows, statementTabValues, STATEMENT_TAB_OPTS, vendorChoiceLookup } from './_bank.js';
 import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.js';
+import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
 const SALES_TAB_OPTS = { cols: 23, money: [[5, 8], [10, 11], [15, 20]], widths: [[1, 200], [4, 190], [11, 170], [12, 190], [22, 420]] };
@@ -24,8 +26,11 @@ export async function writeBooksTabs(env, userId, dates) {
     const q = quarterOf(d || localDate(new Date().toISOString()));
     if (!quarters.some(x => x.label === q.label)) quarters.push(q);
   }
-  const from = quarters.map(q => q.start).sort()[0];
-  const to = quarters.map(q => q.end).sort().slice(-1)[0];
+  const today = localDate(new Date().toISOString());
+  const fyStart = fiscalStart(today);
+  // From the start of the fiscal year at least, so the AR & AP tab sees every open sale
+  const from = [fyStart, ...quarters.map(q => q.start)].sort()[0];
+  const to = [today, ...quarters.map(q => q.end)].sort().slice(-1)[0];
   const data = await loadBooksData(env, from, to);
   const { jobs, hstByLine, tdg, etransfers, deposits } = buildJobs(data);
 
@@ -45,6 +50,12 @@ export async function writeBooksTabs(env, userId, dates) {
   const bRows = bankRows(sl.filter(l => l.account === 'BMO'), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice });
   const aRows = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice });
   const out = [];
+  try {
+    data.today = today;
+    const x = arapFrom(data, fyStart, today);
+    await writeTab(sheets, '📌 AR & AP', arapTabValues(x, syncedAt), ARAP_TAB_OPTS);
+    out.push({ ok: true, arap: { ar: x.arTotal, ap: x.apTotal, customers: x.ar.customers.length } });
+  } catch (e) { out.push({ ok: false, arap: e.message }); }
   for (const q of quarters) {
     try {
       const payouts = data.payouts.filter(p => p.arrival_date >= q.start && p.arrival_date <= q.end);
@@ -71,4 +82,10 @@ export async function writeBooksTabs(env, userId, dates) {
     }
   }
   return out;
+}
+
+/** Apr 1 that starts the fiscal year containing ymd (year ends March 31). */
+export function fiscalStart(ymd) {
+  const y = +ymd.slice(0, 4), m = +ymd.slice(5, 7);
+  return `${m >= 4 ? y : y - 1}-04-01`;
 }

@@ -25,6 +25,7 @@ import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../f
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
 import { findMissedOrders, missedOrdersEmail } from '../../../functions/_missed_orders.js';
+import { writeHouseholdSheet } from '../../../functions/_household_sheet.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
@@ -180,6 +181,13 @@ export default {
       const ch = await r.json().catch(() => ({}));
       if (!r.ok || !ch.receipt_url) return new Response('Stripe has no receipt for this payment', { status: 404 });
       return Response.redirect(ch.receipt_url, 302);
+    }
+    // Household books sheet (separate from the company sheet); pinged by the household routes after a change
+    if (url.pathname === '/household-sync') {
+      let r;
+      try { const userId = await booksUserId(env); r = userId ? await writeHouseholdSheet(env, userId) : { ok: false, error: 'no books account' }; }
+      catch (e) { r = { ok: false, error: e.message }; }
+      return new Response(JSON.stringify({ ok: r.ok, error: r.error, skipped: r.skipped, lines: r.lines, picks: r.picks }), { headers: { 'Content-Type': 'application/json' } });
     }
     // Paid-but-not-placed order check, on demand (counts only; alerts as the cron would)
     if (url.pathname === '/missed-orders') {

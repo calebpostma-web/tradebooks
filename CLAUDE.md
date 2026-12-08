@@ -633,3 +633,28 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   (MISSED_CRON) + `GET /missed-orders` (counts only). Succeeded `pctires-web` PaymentIntents
   from the last 6 h, older than 15 min, with no `invoices.ref = 'order:<n>'` and no payment
   with that `stripe_pi` in WEBSITE_DB → one email per PI (table `missed_order_alerts`).
+
+## Household books (2026-12-08)
+
+- Caleb: the family's personal accounts get the same treatment, kept 100% apart from the
+  corporation. Tables `hh_accounts`, `hh_statements`, `hh_lines` (amount = household view:
+  + in, − out; an Amex charge is −), `hh_choices` (migration 0019). Account key
+  `<BANK>-<last4>`; full account numbers are never stored.
+- `functions/_household.js`: `HH_CATS` (home office bills / company ↔ household / tax /
+  living / income / moving own money), vendor `RULES` (ask-with-suggestions for Amazon,
+  pharmacies, phone companies, insurers, investments, e-transfers), `hhRows`, `companyLinks`
+  (company money out ↔ household money in within 4 days, from business BMO lines naming
+  Postma/Andrea/Caleb + e-transfers to/from them; read only), `spendingSummary`,
+  `taxSummary` (calendar year, by person: Amex card holder, else account owner),
+  `homeBillsFrom` + `syncHomeBills` → `home_bills.source_line` (links Andrea's own entry
+  when same kind/amount ±10 days; adds the rest; HST 13/113 estimated for Enbridge, Hydro
+  One, Entegrus, Internet; mortgage payments listed but only interest counts).
+- Routes `/api/household/upload | review (GET year, POST account label/owner) | choose`.
+  Both uploads refuse a statement already in the other book (same bank, period end, opening,
+  closing). App tab "🏡 Household" (`hhInit/hhLoad/hhRender/hhFiles/hhSave`).
+- Separate Google Sheet "Postma Household Books" (`app_settings.household_sheet_id`, created
+  on first write) by `functions/_household_sheet.js` via Worker `GET /household-sync`
+  (pinged by `refreshHousehold` after every change): Start here, Lines, Spending, Tax,
+  Company, Home office tabs for the year.
+- Personal BMO statements are probably not the business layout `readBmo` knows: when the
+  first PDF arrives, add a reader to `app/js/statements.js` (readStatement routes by text).

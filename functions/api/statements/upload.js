@@ -38,6 +38,13 @@ export async function onRequestPost({ request, env, waitUntil }) {
       return json({ error: 'Charges do not add up to the statement total.' }, 400);
   }
 
+  // Walled off: a statement already in the household books can't come into the company's
+  try {
+    const hh = await env.DB.prepare(`SELECT id FROM hh_statements WHERE account LIKE ?1 AND period_end = ?2 AND ABS(COALESCE(opening,0) - ?3) < 0.005 AND ABS(COALESCE(closing,0) - ?4) < 0.005`)
+      .bind(account + '-%', st.periodEnd, (account === 'BMO' ? c.opening : c.previous) || 0, (account === 'BMO' ? c.closing : c.newBalance) || 0).first();
+    if (hh) return json({ error: 'This is a PERSONAL statement (it is already in the household books). Upload it on the Household page, not here.' }, 409);
+  } catch (e) { /* household tables missing */ }
+
   const id = `${account}|${st.periodEnd}`;
   const seen = {};
   const rows = lines.map((l, i) => {

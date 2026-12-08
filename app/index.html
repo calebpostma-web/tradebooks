@@ -640,6 +640,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <button class="tab" onclick="showTab('taxai')"><span class="tab-icon">🧠</span>Tax Intelligence</button>
   <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
+  <button class="tab" onclick="showTab('household')"><span class="tab-icon">🏡</span>Household</button>
 </div>
 
 <!-- ── Schema-update banner ── Auto-shown when /api/setup/migrate?dryRun=1 reports
@@ -2653,6 +2654,35 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 </div>
 </div>
 
+<div class="panel" id="panel-household">
+<div class="page">
+  <div class="page-header">
+    <a class="btn btn-outline btn-sm" id="hhSheetLink" target="_blank" rel="noopener" style="float:right;display:none">📘 Open the household sheet</a>
+    <h1 class="page-title">Household</h1>
+    <p class="page-sub">The family's <strong>personal</strong> accounts: chequing, savings, cards, loans. Kept 100% apart from the company books, in their own sheet. It finds the home office bills, matches money between the company and us, lists the personal tax items, and shows where the money goes.</p>
+  </div>
+
+  <div class="card" style="border:2px dashed #7a9cc6;text-align:center;padding:1.6rem;cursor:pointer;background:#f5f8fc" onclick="document.getElementById('hhFile').click()"
+       ondragover="event.preventDefault();this.style.borderColor='var(--green)'" ondragleave="this.style.borderColor='#7a9cc6'"
+       ondrop="event.preventDefault();this.style.borderColor='#7a9cc6';hhFiles(event.dataTransfer.files)">
+    <div style="font-size:1.6rem">🏡</div>
+    <div style="font-size:.95rem;margin-top:.3rem"><strong>Drop PERSONAL statement PDFs here</strong>, or click to choose</div>
+    <div style="font-size:.78rem;color:var(--ink3);margin-top:.25rem">Business statements go on the Statements page. The app refuses a statement that's already in the other book.</div>
+    <input type="file" id="hhFile" accept="application/pdf,.pdf" multiple style="display:none" onchange="hhFiles(this.files);this.value=''">
+  </div>
+  <div id="hhRead"></div>
+
+  <div class="card" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;padding:1rem 1.25rem">
+    <div class="field" style="margin:0"><label>Year</label><select id="hhYear" onchange="hhLoad()"></select></div>
+    <label style="font-size:.85rem;display:flex;gap:.4rem;align-items:center;margin-bottom:.4rem"><input type="checkbox" id="hhAll" onchange="hhRender()"> Show every line, not just the ones to pick</label>
+    <div style="flex:1"></div>
+    <button class="btn btn-outline btn-sm" onclick="hhLoad()">↻ Refresh</button>
+  </div>
+  <div id="hhStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
+  <div id="hhBody"></div>
+</div>
+</div>
+
 <div class="panel" id="panel-reports">
 <div class="page">
   <div class="page-header">
@@ -3867,7 +3897,7 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports'][i]===t));
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','household'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
@@ -3876,6 +3906,138 @@ function showTab(t){
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
   if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
+  if (t === 'household') { try { hhInit(); } catch(e) { console.warn(e); } }
+}
+// ════════════════════════════════════════════════════════════
+// HOUSEHOLD BOOKS — personal accounts, 100% apart from the company
+// GET/POST /api/household/review, POST /api/household/upload, /choose
+// ════════════════════════════════════════════════════════════
+let hhData = null, hhInited = false;
+function hhInit(){
+  if (!hhInited) {
+    hhInited = true;
+    const sel = document.getElementById('hhYear'), y = new Date().getFullYear();
+    sel.innerHTML = [y, y - 1].map(v => `<option value="${v}">${v}</option>`).join('');
+  }
+  hhLoad();
+}
+function hhTok(){ return localStorage.getItem(AUTH_KEY); }
+async function hhFiles(files){
+  const box = document.getElementById('hhRead');
+  if (!files || !files.length) return;
+  try { await stmLibs(); } catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">Could not load the PDF reader: ${esc(String(e.message||e))}</div>`; return; }
+  for (const f of files) {
+    const id = 'hh' + Math.random().toString(36).slice(2, 8);
+    box.insertAdjacentHTML('afterbegin', `<div class="card" id="${id}" style="padding:1rem 1.25rem"><strong>${esc(f.name)}</strong> · reading…</div>`);
+    const card = document.getElementById(id);
+    try {
+      const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
+      const st = stmReader.readStatement(lines);
+      if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.8rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. The app doesn't know this statement's layout yet: send the PDF to Caleb so a reader can be added for it.</div>`; continue; }
+      card.innerHTML = `<div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center">
+          <div><strong>${st.account === 'AMEX' ? 'Amex' : esc(st.account)} · ${fmtDate(st.periodStart)} to ${fmtDate(st.periodEnd)}</strong>
+            <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${st.lines.length} lines</div>
+            <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">✓ Adds up to the statement's own totals</div></div>
+          <div class="hh-save-state" style="font-size:.85rem">Saving…</div></div>`;
+      const res = await fetch(`${API_BASE}/household/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hhTok() },
+        body: JSON.stringify({ filename: f.name, statement: { account: st.account, accountNo: st.accountNo, periodStart: st.periodStart, periodEnd: st.periodEnd, checks: st.checks,
+          lines: st.lines.map(l => ({ date: l.date, posted: l.posted || null, desc: l.desc, amount: l.amount, balance: l.balance ?? null, card: l.card || null })) } }) });
+      const out = await res.json();
+      card.querySelector('.hh-save-state').innerHTML = res.ok ? `<span style="color:var(--green)">Saved to the household books ✓</span>` : `<span style="color:var(--red)">${esc(out.error || 'Save failed')}</span>`;
+    } catch (e) {
+      card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this PDF: ${esc(String(e.message || e))}</div>`;
+    }
+  }
+  setTimeout(hhLoad, 1200);
+}
+async function hhLoad(){
+  const st = document.getElementById('hhStatus');
+  st.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/household/review?year=${document.getElementById('hhYear').value}`, { headers: { Authorization: 'Bearer ' + hhTok() } });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    hhData = d;
+    const a = document.getElementById('hhSheetLink');
+    if (d.sheetUrl) { a.href = d.sheetUrl; a.style.display = ''; }
+    hhRender();
+  } catch (e) { st.innerHTML = `<span style="color:var(--red)">Couldn't load: ${esc(String(e.message || e))}</span>`; }
+}
+function hhMoney(n){ return (n < 0 ? '−$' : '$') + fmtMoney(Math.abs(n)); }
+function hhCatSelect(r){
+  const d = hhData, first = (r.suggest || []).map(k => d.cats.find(c => c.key === k)).filter(Boolean);
+  const groups = Object.entries(d.groups).map(([g, label]) => `<optgroup label="${esc(label)}">${d.cats.filter(c => c.group === g).map(c => `<option value="${c.key}"${c.key === r.cat ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</optgroup>`).join('');
+  return `<select class="hh-cat" style="max-width:100%"><option value="">${r.cat ? '' : 'Pick…'}</option>${first.length ? `<optgroup label="Likely">${first.map(c => `<option value="${c.key}">${esc(c.label)}</option>`).join('')}</optgroup>` : ''}${groups}</select>`;
+}
+function hhLineRow(r){
+  const people = ['Joint', 'Caleb', 'Andrea'];
+  const who = people.includes(r.person) ? r.person : 'Joint';
+  return `<tr data-id="${esc(r.id)}" data-vk="${esc(r.vendorKey)}">
+    <td style="white-space:nowrap">${fmtDate(r.date)}</td>
+    <td>${esc(r.desc)}<div style="font-size:.75rem;color:var(--ink3)">${esc(r.accountLabel)}${r.note ? ' · ' + esc(r.note) : ''}</div></td>
+    <td style="text-align:right;white-space:nowrap;color:${r.amount < 0 ? 'inherit' : 'var(--green)'}">${hhMoney(r.amount)}</td>
+    <td style="min-width:220px">${hhCatSelect(r)}
+      <div style="display:flex;gap:.5rem;align-items:center;margin-top:.3rem;font-size:.78rem">
+        <select class="hh-who">${people.map(p => `<option${p === who ? ' selected' : ''}>${p}</option>`).join('')}</select>
+        ${r.vendorKey ? '<label style="display:flex;gap:.25rem;align-items:center"><input type="checkbox" class="hh-rem"> always for this vendor</label>' : ''}
+        <button class="btn btn-sm" onclick="hhSave(this)">Save</button><span class="hh-msg"></span></div></td></tr>`;
+}
+async function hhSave(btn){
+  const tr = btn.closest('tr'), cat = tr.querySelector('.hh-cat').value, msg = tr.querySelector('.hh-msg');
+  if (!cat) { msg.textContent = 'Pick a category'; return; }
+  msg.textContent = 'Saving…';
+  const rem = tr.querySelector('.hh-rem');
+  const res = await fetch(`${API_BASE}/household/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hhTok() },
+    body: JSON.stringify({ lineId: tr.dataset.id, category: cat, person: tr.querySelector('.hh-who').value, remember: !!(rem && rem.checked), vendorKey: tr.dataset.vk }) });
+  const out = await res.json().catch(() => ({}));
+  msg.innerHTML = res.ok ? '<span style="color:var(--green)">✓</span>' : `<span style="color:var(--red)">${esc(out.error || 'Failed')}</span>`;
+  if (res.ok && rem && rem.checked) setTimeout(hhLoad, 600);
+}
+async function hhAccount(acct){
+  const row = document.querySelector(`[data-acct="${CSS.escape(acct)}"]`);
+  await fetch(`${API_BASE}/household/review`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + hhTok() },
+    body: JSON.stringify({ account: acct, label: row.querySelector('.hh-alabel').value, owner: row.querySelector('.hh-aowner').value }) });
+  row.querySelector('.hh-amsg').textContent = '✓';
+}
+function hhRender(){
+  const d = hhData, st = document.getElementById('hhStatus'), body = document.getElementById('hhBody');
+  if (!d) return;
+  if (!d.statements.length) { st.textContent = ''; body.innerHTML = '<div class="card">No personal statements yet. Drop the PDFs in above.</div>'; return; }
+  const all = document.getElementById('hhAll').checked;
+  const lines = d.rows.filter(r => all || r.pick);
+  const by = {}; for (const s of d.statements) (by[s.account] = by[s.account] || []).push(s.period_end);
+  st.innerHTML = `${d.rows.length} lines in ${d.year} · <strong>${d.picks} to pick</strong> · statements: ${Object.entries(by).map(([a, e]) => `${esc(a)} to ${fmtDate(e.sort().slice(-1)[0])}`).join(', ')}`;
+  const tbl = (head, rows) => `<div style="overflow-x:auto"><table class="tbl" style="width:100%;font-size:.86rem;border-collapse:collapse"><thead><tr>${head.map(h => `<th style="text-align:left;padding:.35rem;border-bottom:1px solid var(--rule)">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  const td = (v, right) => `<td style="padding:.35rem;border-bottom:1px solid #eee;${right ? 'text-align:right;white-space:nowrap' : ''}">${v}</td>`;
+
+  const accts = d.accounts.map(a => `<tr data-acct="${esc(a.account)}">${td(esc(a.account))}${td(`<input class="hh-alabel" value="${esc(a.label || '')}" style="width:100%">`)}
+    ${td(`<select class="hh-aowner">${['', 'Joint', 'Caleb', 'Andrea'].map(o => `<option${o === (a.owner || '') ? ' selected' : ''} value="${o}">${o || 'Whose?'}</option>`).join('')}</select>`)}${td(`<button class="btn btn-sm" onclick="hhAccount('${esc(a.account)}')">Save</button> <span class="hh-amsg"></span>`)}</tr>`);
+  const tax = d.tax.map(g => `<tr>${td(esc(g.label))}${td(esc(g.person))}${td(hhMoney(g.total), 1)}${td(`<span style="font-size:.8rem;color:var(--ink3)">${esc(g.note)}</span>`)}</tr>`);
+  const co = d.company;
+  const coRows = [
+    ...co.pairs.map(p => `<tr>${td(fmtDate(p.date))}${td(hhMoney(p.amount), 1)}${td(esc(p.household))}${td(esc(p.company) + ` <span style="color:var(--ink3)">(${fmtDate(p.companyDate)})</span>`)}${td('<span style="color:var(--green)">✓ both sides</span>')}</tr>`),
+    ...co.onlyCompany.map(b => `<tr>${td(fmtDate(b.date))}${td(hhMoney(-b.amount), 1)}${td('<em style="color:var(--ink3)">not on a household statement yet</em>')}${td(esc(b.desc))}${td('<span style="color:#b7791f">company side only</span>')}</tr>`),
+    ...co.onlyHousehold.map(h => `<tr>${td(fmtDate(h.date))}${td(hhMoney(h.amount), 1)}${td(esc(h.desc))}${td('<em style="color:var(--ink3)">nothing matching in the company books</em>')}${td('<span style="color:#c0392b">check</span>')}</tr>`)];
+  const home = d.home.map(b => `<tr>${td(fmtDate(b.bill_date))}${td(esc(b.kind))}${td(hhMoney(b.total), 1)}${td(b.hst ? hhMoney(b.hst) : '', 1)}</tr>`);
+  const spend = d.spending.cats.map(c => `<tr>${td(esc(c.label))}${td(`<span style="font-size:.8rem;color:var(--ink3)">${esc(d.groups[c.group] || '')}</span>`)}${td(hhMoney(c.total), 1)}</tr>`);
+
+  body.innerHTML = `
+    <div class="card"><h3 style="margin:0 0 .5rem">${all ? 'Every line' : 'Lines to pick'} (${lines.length})</h3>
+      ${lines.length ? tbl(['Date', 'Line', 'Amount', 'Category · whose'], lines.map(hhLineRow)) : '<div style="color:var(--green)">Nothing to pick. ✓</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 .3rem">Personal tax items ${d.year}</h3>
+      <div style="font-size:.8rem;color:var(--ink3);margin-bottom:.5rem">A starting list from the statements. The slips and official receipts are what get claimed.</div>
+      ${tax.length ? tbl(['Item', 'Whose', 'Amount', 'What is needed'], tax) : '<div style="color:var(--ink3)">None found yet.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 .3rem">Company ↔ household</h3>
+      <div style="font-size:.8rem;color:var(--ink3);margin-bottom:.5rem">The same money seen from both sides. Anything on one side only is what the accountant will ask about.</div>
+      ${coRows.length ? tbl(['Date', 'Amount', 'Household', 'Company', ''], coRows) : '<div style="color:var(--ink3)">Nothing yet.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 .3rem">Home office bills found</h3>
+      <div style="font-size:.8rem;color:var(--ink3);margin-bottom:.5rem">These go into the company's Home Office (Reports page) automatically. A bill Andrea already typed in is linked, not doubled. Mortgage: only the interest part counts, from the mortgage statement.</div>
+      ${home.length ? tbl(['Date', 'Bill', 'Total', 'HST (est.)'], home) : '<div style="color:var(--ink3)">None found yet.</div>'}</div>
+    <div class="card"><h3 style="margin:0 0 .5rem">Where the money went ${d.year}</h3>
+      ${tbl(['Category', 'Group', 'Total'], spend)}
+      <div style="font-size:.85rem;margin-top:.5rem">In ${hhMoney(d.spending.inTotal)} · out ${hhMoney(-d.spending.outTotal)} (card payments and moving our own money left out)</div></div>
+    <div class="card"><h3 style="margin:0 0 .5rem">Accounts</h3>${tbl(['Account', 'Name', 'Whose', ''], accts)}
+      <div style="font-size:.8rem;color:var(--ink3);margin-top:.4rem">Only the last 4 digits are kept, never the full account number.</div></div>`;
 }
 // ════════════════════════════════════════════════════════════
 // PHONE MONEY PAGE (aibookkeeper.ca/money) — GET /api/reports/phone

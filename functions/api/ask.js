@@ -6,6 +6,7 @@
 // a few minutes cost a fraction of the first one.
 // ════════════════════════════════════════════════════════════════════
 import { authenticateRequest, json, options } from '../_shared.js';
+import { householdContext } from '../_household.js';
 import { loadBooksData } from '../_jobs.js';
 import { localDate } from '../_stripe.js';
 import { ASK_GUIDE, booksContext } from '../_ask.js';
@@ -49,9 +50,11 @@ export async function onRequestPost({ request, env }) {
     return json({ error: 'Could not load the books: ' + e.message }, 500);
   }
 
+  let hh = '';
+  try { hh = await householdContext(env, today); } catch (e) { hh = ''; }
   const system = [
     { type: 'text', text: ASK_GUIDE },
-    { type: 'text', text: `Today is ${today}. BOOKS DATA (${from} to ${today}):\n\n${ctx}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `Today is ${today}. BOOKS DATA (${from} to ${today}):\n\n${ctx}${hh ? '\n\n' + hh : ''}`, cache_control: { type: 'ephemeral' } },
   ];
   let out = null, model = null, err = null;
   for (const m of MODELS) {

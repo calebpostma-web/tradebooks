@@ -705,3 +705,8 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Andrea asked to move 3 Sept Stripe sales (paid out Oct 5, missed in her Q2) into Q3: the Sales
   journal dates by customer payment (Q2), but 🏦 Bank / 🧮 HST date by BMO deposit, so the Oct 5
   payout is already in Q3 there.
+- Ask box now also gets the HOUSEHOLD BOOKS for the current year (`householdContext` in
+  `_household.js`: statements, category meanings, spending by category, tax items, every line),
+  in the same cached block, with a guide line to keep household and company apart. Before this it
+  had no household data (Andrea's Dec 8 "Buying for family / friends" question). Works on phones:
+  the 💬 Ask button is on /app and on /money (hidden only in scan mode).

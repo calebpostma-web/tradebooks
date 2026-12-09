@@ -357,3 +357,24 @@ export async function syncHomeBills(env, rows) {
   for (let i = 0; i < ops.length; i += 90) await env.DB.batch(ops.slice(i, i + 90));
   return { ok: true, added, matched, removed };
 }
+
+/** Household books as compact text for the Ask box: this year's spending, tax items and every line. Kept apart from the company data. */
+export async function householdContext(env, today) {
+  const y = +String(today).slice(0, 4);
+  const h = await loadHousehold(env, `${y}-01-01`, today);
+  if (!h.rows.length) return '';
+  const m2 = n => (Math.round(n * 100) / 100).toFixed(2), cl = v => String(v == null ? '' : v).replace(/[\t\n]+/g, ' ');
+  const out = [`HOUSEHOLD BOOKS ${y} (the family's PERSONAL accounts: a separate set of books from the company, on the 🏡 Household page of the app and in the "Postma Household Books" Google Sheet; amounts: + money in, − money out)`];
+  out.push('Statements loaded: ' + h.accounts.map(a => { const st = h.statements.filter(s => s.account === a.account); return `${a.label || a.account} (${a.owner || 'Joint'}) ${st.length ? st[0].period_start + ' to ' + st[st.length - 1].period_end : ''}`; }).join('; '));
+  out.push('Categories: ' + Object.values(HH_CATS).map(c => `${c[0]} [${HH_GROUPS[c[1]]}]`).join('; '));
+  out.push('What some mean: "Buying for family / friends (paid out and paid back)" = Andrea buys and picks things up for family and friends and they e-transfer her the money (and e-transfers she sends for the same reason); not income. "Investment payout: return of capital" = money back from private investments (Pier 4, CSS Lankin, NAHF, Factory Capital, 150 Hughson); not spending, listed on the Tax tab. "Moving our own money" = card payments and transfers between our own accounts; left out of spending. Home office bills feed the company\'s 🏠 Home Office claim (20%).');
+  const s = spendingSummary(h.rows, y);
+  out.push(`\nSPENDING BY CATEGORY ${y} (total; investments and own-money moves left out). Money in $${m2(s.inTotal)}, money out $${m2(s.outTotal)}`);
+  out.push(s.cats.map(c => `${c.label}\t${m2(c.total)}`).join('\n'));
+  const t = taxSummary(h.rows, y);
+  if (t.length) out.push(`\nPERSONAL TAX ITEMS ${y}\n` + t.map(g => `${g.label}\t${g.person}\t${m2(g.total)}\t${g.note}`).join('\n'));
+  const picks = h.rows.filter(r => r.pick).length;
+  out.push(`\nHOUSEHOLD LINES ${y} (${h.rows.length}; ${picks} still to pick = "❓")\ndate\taccount\tdescription\tamount\tcategory\twhose`);
+  out.push(h.rows.map(r => [r.date, cl(r.accountLabel), cl(r.desc).slice(0, 60), m2(r.amount), r.cat ? r.catLabel : '❓', r.person].join('\t')).join('\n'));
+  return out.join('\n');
+}

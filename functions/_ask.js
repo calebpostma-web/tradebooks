@@ -39,6 +39,7 @@ How the books work:
 - The BMO account also carries Postma Contracting money (Postma Heating payments, school donations, family transfers). Those are labelled, not matched to tire sales.
 - Andrea's columns roll up to the accountant's headings (cost of sales, advertising and promotion, amortization, conferences, dues and memberships, fuel, insurance, interest and bank charges, management salary, meals and entertainment, professional fees, property taxes, repairs and maintenance, small tools, supplies, telephone, travel, uniforms, utilities, vehicle expenses), shown as "column → heading". The 📕 Payables tab is the payables journal with totals by heading.
 - Statement lines: every line of each uploaded BMO / Amex statement, with the category the app chose. "pick" = the app couldn't decide and Andrea needs to choose. "chosen" = Andrea already picked.
+- CORRECTIONS MADE BY HAND: when a sale looks wrong, owes an odd amount, or an invoice number is missing from the sales journal, look there first. A MERGED sale was folded into another one (wrong-size order replaced by a new order, duplicate order, walk-in charge that was part of an order): its payments count on the sale it was merged into, and a payment shown as "charged as #…/PCT-…" came from the merged one. Say so plainly instead of guessing.
 - Andrea's own quarterly Excel workbook (Bank, Amex, Sales Invoices, HST, Home Office tabs) is hers; the app's tabs copy its layout so she can compare. The app never edits her file.`;
 
 /** Compact tables of everything the books know for [from, to]. */
@@ -52,8 +53,21 @@ export function booksContext(data, from, to) {
   out.push(`SALES JOURNAL (${log.length} sales, ${from} to ${to}; money in $; payments as date method amount)`);
   out.push(tsv(['date', 'day', 'invoice', 'order', 'customer', 'type', 'what', 'tires', 'TDG invoices', 'TDG SO', 'before HST', 'HST', 'total', 'deposit', 'payments', 'paid', 'owing', 'status', 'TDG cost', 'Stripe fee', 'profit'],
     log.map(r => [r.date, (r.weekday || '').slice(0, 3), r.invoice, r.order, r.customer, r.type, String(r.description || '').slice(0, 120), r.tires || '', r.tdgInvoices, r.tdgSo,
-      m2(r.subtotal), m2(r.hst), m2(r.total), r.deposit ? m2(r.deposit) : '', (r.payments || []).map(p => `${p.date} ${p.method} ${m2(p.amount)}`).join('; '),
+      m2(r.subtotal), m2(r.hst), m2(r.total), r.deposit ? m2(r.deposit) : '', (r.payments || []).map(p => `${p.date} ${p.method} ${m2(p.amount)}${/charged as/i.test(p.note || '') ? ' (' + (/charged as [^)]*/i.exec(p.note) || [''])[0] + ')' : ''}`).join('; '),
       m2(r.paid), r.balance ? m2(r.balance) : '', r.status, r.tdgCost ? m2(r.tdgCost) : '', r.stripeFee ? m2(r.stripeFee) : '', m2(r.profit)])));
+
+  // 1b. Corrections made by hand (Caleb / Andrea): merges, price changes, cancellations, payments the website missed
+  const invOf = k => { const i = (data.invoices || []).find(v => v.order_number === k || ('#' + v.seq) === k); return i ? `#${i.seq} ${i.order_number || ''} ${i.customer || ''} (${String(i.description || '').slice(0, 60)}, $${m2(i.total)})`.replace(/\s+/g, ' ') : k; };
+  const adjs = data.adjustments || [];
+  if (adjs.length || (data.manualPayments || []).length) {
+    out.push(`\nCORRECTIONS MADE BY HAND (${adjs.length}; these explain sales that look odd or are missing from the journal)`);
+    out.push(tsv(['sale', 'what was done', 'detail', 'when'], adjs.map(a => [invOf(a.job_key),
+      a.action === 'merge' ? 'MERGED into another sale: it is no longer its own line in the sales journal; its payments count on ' + invOf(a.note)
+        : a.action === 'price' ? 'price changed to ' + m2(a.kept) + ' (HST inside)' : a.action === 'cancel' ? 'cancelled, kept ' + m2(a.kept || 0) : a.action === 'ok' ? 'checked, not a duplicate' : a.action,
+      a.action === 'merge' ? '' : a.note || '', String(a.created_at || '').slice(0, 10)])));
+    const mp = data.manualPayments || [];
+    if (mp.length) out.push('Payments recorded by hand (the website did not have them): ' + mp.map(m => `${invOf(m.job_key)}: ${m.pay_date} ${m.method} $${m2(m.amount)}${m.note ? ' (' + m.note + ')' : ''}`).join('; '));
+  }
 
   // 2. E-transfers
   const ets = (etransfers || []).filter(r => inR(r.e.et_date));

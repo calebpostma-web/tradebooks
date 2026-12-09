@@ -694,3 +694,14 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Caleb (Dec 8): TDG takes the 18" back (credit memo expected against INV730683). Customer's mistake, so
   Caleb charges a return fee = the Stripe fee on the first charge, $26.01 + HST = $29.39 (to be added
   on the website order; NOT added as a `price` adjustment, so it isn't counted twice).
+
+## Ask box review (2026-12-09)
+
+- 15 questions so far (Dec 8–9). Two answered wrong because the Ask data had no hand corrections:
+  "#5059 owes $166.45, why?" (guessed) and "what happened to #5047?" (said missing) — #5047 is
+  Bezaire's 18" order PCT-I416AN merged into #5059. `booksContext` now has a CORRECTIONS MADE BY
+  HAND table (job_adjustments with invoice numbers + manual payments) and payments show
+  "(charged as …)"; ASK_GUIDE tells it to check corrections first.
+- Andrea asked to move 3 Sept Stripe sales (paid out Oct 5, missed in her Q2) into Q3: the Sales
+  journal dates by customer payment (Q2), but 🏦 Bank / 🧮 HST date by BMO deposit, so the Oct 5
+  payout is already in Q3 there.

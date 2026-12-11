@@ -155,6 +155,8 @@ async function handleBooksReply(env, userId, parsedMail, { subject, headerFrom, 
     await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: 'error', detail: String(b.error || 'no answer').slice(0, 200) });
     return;
   }
+  // The Ask box words its answers for the app's Confirm button; in an email the answer is a YES reply
+  b.answer = String(b.answer).replace(/\s*Nothing is saved until you tap Confirm\./i, '').replace(/when you tap Confirm/i, 'when you reply YES').replace(/tap Confirm/gi, 'reply YES').trim();
   const quoted = '> ' + text.split('\n').slice(0, 12).join('\n> ');
   if (b.proposal) {
     const pid = String(b.proposal.id).slice(0, 8);

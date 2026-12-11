@@ -4,7 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TradeBooks — AI Bookkeeping</title>
-<link rel="apple-touch-icon" href="/app/money-icon-180.png">
+<link rel="apple-touch-icon" id="touchIcon" href="/app/money-icon-180.png">
+<script>
+// aibookkeeper.ca/go: the phone app. Its icon, name and manifest are set here so "Add to Home Screen" picks them up.
+try { if (new URLSearchParams(location.search).get('mode') === 'go' || sessionStorage.getItem('tb_go_mode') === '1') {
+  document.getElementById('touchIcon').href = '/app/go-icon-180.png';
+  document.title = 'PC Books';
+  var _m = document.createElement('link'); _m.rel = 'manifest'; _m.href = '/app/go.webmanifest'; document.head.appendChild(_m);
+  var _t = document.createElement('meta'); _t.name = 'apple-mobile-web-app-title'; _t.content = 'PC Books'; document.head.appendChild(_t);
+} } catch (e) {}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -261,6 +270,42 @@ body.money-mode{background:#f4f2ec}
 #panel-money .mbar b{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink2)}
 #panel-money .mbar em{position:absolute;top:1em;font-size:.66em;font-style:normal;color:var(--ink3);transform:translateX(-50%)}
 #panel-money .mzoom{font-size:18px;min-width:44px;min-height:40px;padding:4px 8px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer}
+
+/* Phone app (aibookkeeper.ca/go): one home screen with big buttons */
+body.go-mode header,body.go-mode .tabs{display:none!important}
+body.go-mode{background:#f4f2ec}
+body.go-sub{padding-top:62px}
+#goBar{display:none;position:fixed;top:0;left:0;right:0;height:62px;z-index:950;background:#111;color:#fff;padding:.55rem .6rem;align-items:center;gap:.6rem}
+body.go-sub #goBar{display:flex}
+#goBar button{background:#f5c518;color:#111;border:none;border-radius:10px;font-size:1.1rem;font-weight:700;padding:.6rem 1rem;min-height:46px;cursor:pointer}
+#goBar span{font-size:1.05rem;font-weight:600}
+#panel-go .gpage{max-width:560px;margin:0 auto;padding:1rem .9rem 5rem}
+#panel-go .gtitle{font-size:1.5rem;font-weight:700;margin:.4rem 0 .1rem}
+#panel-go .gsub{font-size:.95rem;color:var(--ink3);margin-bottom:1rem}
+.gbtn{display:flex;align-items:center;gap:.9rem;width:100%;text-align:left;border:none;border-radius:18px;padding:1.15rem 1.1rem;margin-bottom:.85rem;min-height:92px;background:#fff;color:#111;box-shadow:0 2px 6px rgba(0,0,0,.10);cursor:pointer;font-family:var(--sans)}
+.gbtn:active{transform:scale(.985)}
+.gbtn .gi{font-size:2.3rem;line-height:1;flex:none;width:3rem;text-align:center}
+.gbtn .gt{font-size:1.4rem;font-weight:700;line-height:1.15}
+.gbtn .gd{font-size:1rem;color:#555;margin-top:.2rem}
+.gbtn .gn{margin-left:auto;font-size:1.35rem;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gbtn.primary{background:#111;color:#fff}
+.gbtn.primary .gd{color:#ddd}
+.gbtn.small{min-height:60px;padding:.8rem 1.1rem;box-shadow:none;background:transparent;border:1.5px solid #cfcabd}
+.gbtn.small .gt{font-size:1.1rem;font-weight:600}
+#goList .gtot{font-size:2.6rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+#goList .grow{background:#fff;border-radius:14px;padding:.9rem .95rem;margin-top:.7rem;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+#goList .grow .r1{display:flex;justify-content:space-between;gap:.75rem;font-size:1.2rem;font-weight:600}
+#goList .grow .r1 span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+#goList .grow .r2{font-size:.98rem;color:#555;margin-top:.2rem;line-height:1.35}
+#goList .gact{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.7rem}
+#goList .gact button,#goList .gwide{border:1.5px solid #111;background:#fff;color:#111;border-radius:12px;font-size:1.05rem;font-weight:600;padding:.8rem .5rem;min-height:52px;cursor:pointer}
+#goList .gwide{width:100%;margin-top:.6rem}
+#goList .gwide.go{background:#1a7f37;border-color:#1a7f37;color:#fff}
+#goList .gnote{font-size:.95rem;color:#555;margin-top:1rem;line-height:1.45}
+body.go-mode.scan-mode #panel-receipt .page{padding-top:.6rem}
+body.go-mode #rcptSheetsBtn{font-size:1.25rem;padding:1.15rem;font-weight:700}
+#goAfterScan{margin-top:1rem}
+#goAfterScan button{width:100%;border-radius:14px;font-size:1.2rem;font-weight:700;padding:1.05rem;margin-bottom:.6rem;border:none;cursor:pointer}
 
 body.scan-mode .btn-row{flex-direction:column}
 body.scan-mode .btn-row .btn{width:100%;padding:1rem;font-size:1.05rem}
@@ -2645,6 +2690,23 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 </div>
 </div>
 
+<div id="goBar"><button onclick="goHome()">‹ Home</button><span id="goBarTitle"></span></div>
+<div class="panel" id="panel-go">
+<div class="gpage">
+  <div id="goHomeView">
+    <div class="gtitle">PC Tires books</div>
+    <div class="gsub" id="goHello">What do you need?</div>
+    <button class="gbtn primary" onclick="goScan()"><span class="gi">📷</span><span><div class="gt">Scan a receipt</div><div class="gd">Opens the camera</div></span></button>
+    <button class="gbtn" onclick="goList('owed')"><span class="gi">💵</span><span><div class="gt">Money owed to us</div><div class="gd" id="goOwedSub">Customers who still owe</div></span><span class="gn" id="goOwedAmt"></span></button>
+    <button class="gbtn" onclick="goList('owe')"><span class="gi">🧾</span><span><div class="gt">Money we owe</div><div class="gd" id="goOweSub">Amex and suppliers</div></span><span class="gn" id="goOweAmt"></span></button>
+    <button class="gbtn" onclick="goAsk()"><span class="gi">💬</span><span><div class="gt">Ask a question</div><div class="gd">About anything in the books</div></span></button>
+    <button class="gbtn small" onclick="goMoney()"><span class="gi" style="font-size:1.6rem">📈</span><span><div class="gt">How the shop is doing</div></span></button>
+    <div style="text-align:center;margin-top:1.2rem;font-size:.95rem"><a href="/app/" onclick="try{sessionStorage.removeItem('tb_go_mode')}catch(e){}">Open the full app</a></div>
+  </div>
+  <div id="goList" style="display:none"></div>
+</div>
+</div>
+
 <div class="panel" id="panel-money">
 <div class="mpage">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4em;margin:.2em 0 .8em">
@@ -3315,6 +3377,16 @@ const SCAN_MODE = (() => {
     if (new URLSearchParams(location.search).get('mode') === 'scan') sessionStorage.setItem('tb_scan_mode','1');
     return sessionStorage.getItem('tb_scan_mode') === '1';
   } catch(e) { return false; }
+})() || (() => { try { return new URLSearchParams(location.search).get('mode') === 'go' || sessionStorage.getItem('tb_go_mode') === '1' || (!new URLSearchParams(location.search).get('mode') && window.matchMedia && matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; } })();
+// /go → /app/?mode=go (Cloudflare _redirects): the phone app for Andrea. One home screen, big buttons.
+// Also on when the page runs as an installed home-screen app. The scanner behaves as in scan mode.
+const GO_MODE = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('mode');
+    if (q === 'go') { sessionStorage.setItem('tb_go_mode','1'); sessionStorage.removeItem('tb_scan_mode'); sessionStorage.removeItem('tb_money_mode'); }
+    else if (q) sessionStorage.removeItem('tb_go_mode');
+    return sessionStorage.getItem('tb_go_mode') === '1' || (!q && window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  } catch(e) { return false; }
 })();
 const PROFILE_KEY = 'tradebooks_profile';
 // /money → /app/?mode=money (Cloudflare _redirects): Caleb's phone page. Parked in sessionStorage like scan mode.
@@ -3445,6 +3517,7 @@ try { if (/(^|[#&])invoice=/.test(location.hash)) sessionStorage.setItem('tb_pen
 function showApp()        {
   setScreen('app');
   setTimeout(() => { try { invOpenFromLink(); } catch (e) { console.warn(e); } }, 400);
+  if (GO_MODE) { goModeInit(); return; }
   if (SCAN_MODE) { const f = document.getElementById('askFab'); if (f) f.style.display = 'none'; rcptScanModeInit(); return; }
   if (MONEY_MODE) { moneyModeInit(); return; }
   // Fire-and-forget schema check — banner will appear if migrations are pending.
@@ -4054,6 +4127,153 @@ function moneyZoom(step){
   try { localStorage.setItem('tb_money_zoom', String(z)); } catch (e) {}
   const pg = document.querySelector('#panel-money .mpage'); if (pg) pg.style.setProperty('--ms', z);
 }
+// ── Phone app (aibookkeeper.ca/go) ──────────────────────────────────────────
+let goData = null, goDataAt = 0;
+const goAuth = () => ({ Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) });
+const goMoneyFmt = n => n == null ? '—' : (n < 0 ? '−$' : '$') + fmtMoney(Math.abs(n));
+const goRound = n => n == null ? '' : (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
+function goToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function goSignedOut(){ try { localStorage.removeItem(AUTH_KEY); } catch (e) {} showLogin(); }
+// Stay signed in: swap the token for a fresh 90-day one, at most once a day
+async function goRenew(){
+  try {
+    if (Date.now() - (+localStorage.getItem('tb_go_renewed') || 0) < 20 * 3600e3) return;
+    const r = await fetch(`${API_BASE}/auth/renew`, { method: 'POST', headers: goAuth() });
+    if (r.status === 401) { goSignedOut(); return; }
+    const d = await r.json();
+    if (d.ok && d.token) { localStorage.setItem(AUTH_KEY, d.token); localStorage.setItem('tb_go_renewed', String(Date.now())); }
+  } catch (e) {}
+}
+function goModeInit(){
+  document.body.classList.add('go-mode');
+  document.title = 'PC Books';
+  const f = document.getElementById('askFab'); if (f) f.style.display = 'none';
+  goRenew();
+  goHome();
+}
+function goSub(title){ document.body.classList.add('go-sub'); document.getElementById('goBarTitle').textContent = title || ''; window.scrollTo(0, 0); }
+function goHome(){
+  document.body.classList.remove('go-sub', 'scan-mode', 'money-mode');
+  try { askClose(); } catch (e) {}
+  const f = document.getElementById('askFab'); if (f) f.style.display = 'none';
+  document.getElementById('goHomeView').style.display = '';
+  document.getElementById('goList').style.display = 'none';
+  showTab('go');
+  window.scrollTo(0, 0);
+  goTotals();
+}
+async function goLoad(force){
+  if (!force && goData && Date.now() - goDataAt < 60000) return goData;
+  const res = await fetch(`${API_BASE}/reports/arap`, { headers: goAuth() });
+  if (res.status === 401) { goSignedOut(); throw new Error('Please sign in again'); }
+  const x = await res.json();
+  if (!res.ok) throw new Error(x.error || res.status);
+  goData = x; goDataAt = Date.now();
+  return x;
+}
+async function goTotals(){
+  try {
+    const x = await goLoad();
+    document.getElementById('goOwedAmt').textContent = goRound(x.arTotal);
+    document.getElementById('goOwedSub').textContent = x.ar.customers.length ? x.ar.customers.length + (x.ar.customers.length === 1 ? ' customer owes' : ' customers owe') : 'Nobody owes right now';
+    document.getElementById('goOweAmt').textContent = goRound(x.apTotal);
+  } catch (e) {}
+}
+function goScan(){
+  // The camera has to be opened inside this tap, so the input is clicked before anything else waits
+  document.body.classList.add('scan-mode');
+  try { rcptClear(); } catch (e) {}
+  const old = document.getElementById('goAfterScan'); if (old) old.remove();
+  const st = document.getElementById('rcptSheetsStatus'); if (st) st.innerHTML = '';
+  showTab('receipt');
+  goSub('Scan a receipt');
+  const inp = document.getElementById('rcptInput');
+  if (inp) { inp.setAttribute('accept', 'image/*'); inp.setAttribute('capture', 'environment'); inp.click(); }
+  const t = document.querySelector('#rcptZone .upload-title'); if (t) t.textContent = '📷 Tap to take a photo of the receipt';
+  const b = document.getElementById('rcptSheetsBtn'); if (b) b.textContent = '✓ Save this receipt';
+}
+// After a receipt is saved: two big buttons
+function goAfterScan(ok){
+  if (!GO_MODE) return;
+  const st = document.getElementById('rcptSheetsStatus'); if (!st) return;
+  const old = document.getElementById('goAfterScan'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'goAfterScan';
+  d.innerHTML = `<button style="background:#111;color:#fff" onclick="goScan()">📷 Scan another</button><button style="background:#f5c518;color:#111" onclick="goHome()">Done</button>`;
+  st.parentNode.insertBefore(d, st.nextSibling);
+  if (ok) { const b = document.getElementById('rcptSheetsBtn'); if (b) b.textContent = '✓ Saved'; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+}
+function goAsk(){ goSub('Ask a question'); askOpen(); }
+function goMoney(){ document.body.classList.add('money-mode'); moneyZoom(0); showTab('money'); goSub('How the shop is doing'); moneyLoad(); }
+async function goList(kind, force){
+  const box = document.getElementById('goList');
+  document.getElementById('goHomeView').style.display = 'none';
+  box.style.display = '';
+  showTab('go');
+  goSub(kind === 'owed' ? 'Money owed to us' : 'Money we owe');
+  if (!goData || force) box.innerHTML = '<div class="gnote">Loading…</div>';
+  let x;
+  try { x = await goLoad(force); } catch (e) { box.innerHTML = `<div class="gnote" style="color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goList('${kind}', true)">Try again</button>`; return; }
+  const day = ymd => { const [y, mo, d] = String(ymd).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric' }); };
+  if (kind === 'owed') {
+    const rows = x.ar.customers.slice().sort((a, b) => b.owing - a.owing).map((c, i) => {
+      const inv = [c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' · ');
+      return `<div class="grow"><div class="r1"><span>${esc(c.customer || inv)}</span><span>${goMoneyFmt(c.owing)}</span></div>
+        <div class="r2">${esc(inv)} · ${day(c.date)}${c.age > 1 ? ' · ' + c.age + ' days ago' : ''}${c.paid > 0 ? ' · paid ' + goMoneyFmt(c.paid) + ' of ' + goMoneyFmt(c.total) : ''}</div>
+        ${c.what ? `<div class="r2">${esc(c.what)}</div>` : ''}
+        ${c.key ? `<div id="goPay${i}"><button class="gwide" onclick="goPayPick(${i})">They paid…</button></div>` : ''}</div>`;
+    }).join('') || '<div class="grow"><div class="r1"><span>Nobody owes right now</span><span></span></div></div>';
+    const extra = [
+      x.ar.stripeTotal ? `<div class="grow"><div class="r1"><span>Card payments on their way</span><span>${goMoneyFmt(x.ar.stripeTotal)}</span></div><div class="r2">Stripe pays these into BMO${x.ar.stripe[0] ? ', next on ' + day(x.ar.stripe[0].date) : ''}.</div></div>` : '',
+      x.ar.tdgHeld ? `<div class="grow"><div class="r1"><span>TDG is holding</span><span>${goMoneyFmt(x.ar.tdgHeld)}</span></div><div class="r2">Charged to the Amex for orders that were cancelled or never invoiced. It comes back as an Amex credit.</div></div>` : '',
+    ].join('');
+    box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">Owed to us today</div><div class="gtot">${goMoneyFmt(x.arTotal)}</div>
+      <div class="gsub" style="margin:.9rem 0 0">Customers (${goMoneyFmt(x.ar.customersTotal)})</div>${rows}${extra}
+      <button class="gwide" onclick="goList('owed', true)">↻ Refresh</button>`;
+  } else {
+    const ap = x.ap, a = ap.amex;
+    const amexWhy = ap.cardApp ? `Amex app balance ${goMoneyFmt(ap.cardApp.balance)} on ${day(ap.cardApp.asOf)}${ap.cardApp.tdgAfter.length ? ', plus ' + goMoneyFmt(ap.cardApp.tdgAfterTotal) + ' of TDG invoices since' : ''}.`
+      : a ? `${goMoneyFmt(a.balance)} on the ${day(a.statementEnd)} statement${a.paidSinceTotal ? ', less ' + goMoneyFmt(a.paidSinceTotal) + ' paid since' : ''}${ap.tdgSince.length ? ', plus ' + goMoneyFmt(ap.tdgSinceTotal) + ' of TDG invoices since' : ''}.` : 'Upload an Amex statement to see this.';
+    const tdgList = (ap.cardApp ? ap.cardApp.tdgAfter : ap.tdgSince) || [];
+    box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">We owe today</div><div class="gtot">${goMoneyFmt(x.apTotal)}</div>
+      <div class="grow"><div class="r1"><span>Amex</span><span>${goMoneyFmt(ap.amexOwing)}</span></div><div class="r2">${esc(amexWhy)}</div>
+        <div class="r2" style="margin-top:.7rem">Know the real number? Type the Current Balance from the Amex app:</div>
+        <div style="display:flex;gap:.5rem;margin-top:.4rem"><input type="text" inputmode="decimal" id="goCardBal" placeholder="8239.58" style="flex:1;min-width:0;font-size:1.2rem;padding:.7rem;border:1.5px solid #111;border-radius:12px"><button class="gwide" style="width:auto;margin:0;padding:.7rem 1.1rem" onclick="goCardBalance()">Save</button></div></div>
+      ${ap.tdgOwing ? `<div class="grow"><div class="r1"><span>TDG account</span><span>${goMoneyFmt(ap.tdgOwing)}</span></div><div class="r2">Owing on TDG's last statement.</div></div>` : ''}
+      ${tdgList.length ? `<div class="grow"><div class="r1"><span>TDG invoices since then</span><span>${goMoneyFmt(tdgList.reduce((t, d) => t + d.amount, 0))}</span></div>${tdgList.slice(-12).reverse().map(t => `<div class="r2" style="display:flex;justify-content:space-between"><span>${day(t.date)} · ${esc(t.number)}${t.kind === 'credit' ? ' (credit)' : ''}</span><span>${goMoneyFmt(t.amount)}</span></div>`).join('')}</div>` : ''}
+      <div class="gnote">Not counted yet: HST owing to CRA and unpaid Prema invoices.</div>
+      <button class="gwide" onclick="goList('owe', true)">↻ Refresh</button>`;
+  }
+}
+// "They paid…" → how → one more tap to save. Records the full balance, today.
+function goPayPick(i){
+  const el = document.getElementById('goPay' + i); if (!el) return;
+  el.innerHTML = `<div class="r2" style="margin-top:.7rem">How did they pay?</div><div class="gact">${['Cash', 'Cheque', 'E-transfer', 'Debit'].map(m => `<button onclick="goPayConfirm(${i}, '${m}')">${m}</button>`).join('')}</div>`;
+}
+function goPayConfirm(i, method){
+  const c = goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i], el = document.getElementById('goPay' + i); if (!c || !el) return;
+  el.innerHTML = `<button class="gwide go" onclick="goPaySave(${i}, '${method}')">Save: ${esc(c.customer || '')} paid ${goMoneyFmt(c.owing)} by ${method.toLowerCase()} today</button><button class="gwide" onclick="goList('owed')">Cancel</button>`;
+}
+async function goPaySave(i, method){
+  const c = goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i], el = document.getElementById('goPay' + i); if (!c || !el) return;
+  el.innerHTML = '<div class="r2" style="margin-top:.7rem">Saving…</div>';
+  try {
+    const res = await fetch(`${API_BASE}/jobs/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...goAuth() },
+      body: JSON.stringify({ key: c.key, action: 'payment', date: goToday(), method, amount: c.owing, note: 'Recorded from the phone app' }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || 'Could not save');
+    toast('Saved');
+    goList('owed', true);
+  } catch (e) { el.innerHTML = `<div class="r2" style="margin-top:.7rem;color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goPayPick(${i})">Try again</button>`; }
+}
+async function goCardBalance(){
+  const v = document.getElementById('goCardBal').value;
+  if (!v) { toast('Type the Current Balance from the Amex app'); return; }
+  const res = await fetch(`${API_BASE}/reports/card-balance`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...goAuth() }, body: JSON.stringify({ balance: v }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(out.error || 'Could not save'); return; }
+  toast('Amex balance saved'); goList('owe', true);
+}
+
 function moneyModeInit(){
   document.body.classList.add('money-mode');
   moneyZoom(0);
@@ -4729,7 +4949,7 @@ async function askApply(i, cancel){
   askSave(); askRender();
 }
 function askOpen(){ document.getElementById('askPanel').style.display = 'flex'; document.getElementById('askFab').style.display = 'none'; askRender(); setTimeout(() => document.getElementById('askInput').focus(), 50); }
-function askClose(){ document.getElementById('askPanel').style.display = 'none'; document.getElementById('askFab').style.display = 'block'; }
+function askClose(){ document.getElementById('askPanel').style.display = 'none'; document.getElementById('askFab').style.display = GO_MODE ? 'none' : 'block'; if (GO_MODE && document.body.classList.contains('go-sub') && document.getElementById('goBarTitle').textContent === 'Ask a question') { document.body.classList.remove('go-sub'); } }
 function askClear(){ askHistory = []; askSave(); askRender(); }
 async function askSend(){
   const box = document.getElementById('askInput'), btn = document.getElementById('askBtn');
@@ -6610,6 +6830,7 @@ function rcptShowResult(){
     </div>
     ${r.notes?`<div style="margin-top:.75rem;font-size:.82rem;color:var(--ink3);line-height:1.5">${esc(r.notes)}</div>`:''}`;
   document.getElementById('rcptExportWrap').classList.remove('hidden');
+  if (GO_MODE) { const b = document.getElementById('rcptSheetsBtn'); if (b && !b.disabled) b.textContent = '✓ Save this receipt'; }
 }
 
 // Which account the receipt was paid from → Transactions "Account" column.
@@ -6738,6 +6959,7 @@ async function rcptSendToSheets(){
       }
  
       status.innerHTML = msg;
+      goAfterScan(true);
  
       // Show first-time tip banner
       if (!localStorage.getItem('tb_receipt_tip_dismissed')) {

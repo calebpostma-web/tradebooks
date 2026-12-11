@@ -1,0 +1,13 @@
+{
+  "name": "PC Tires Books",
+  "short_name": "PC Books",
+  "start_url": "/app/?mode=go",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#f4f2ec",
+  "theme_color": "#111111",
+  "icons": [
+    { "src": "/app/go-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app/go-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

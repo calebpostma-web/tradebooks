@@ -933,3 +933,20 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - McElroy duplicate: Caleb cancelled TDG order 728994 by email from calebpostma@ on Nov 29; TDG (Simone McCalla) replied
   Nov 30 "request to cancel has been sent off to the warehouse". The $1,007.42 deposit CD96410 was still on TDG's Dec 1
   statement: refund expected on the December Amex statement.
+
+## Phone app for Andrea: aibookkeeper.ca/go (2026-12-11)
+
+- Caleb: one icon on her phone, no sign-in each time, big buttons: scan a receipt (camera opens), money owed to us,
+  money we owe. `/go` → `/app/?mode=go` (`_redirects`), flag `tb_go_mode` in sessionStorage; also on when the page runs
+  as an installed home-screen app (`display-mode: standalone`). `GO_MODE`, `goModeInit`, panel `panel-go`, bar `#goBar`.
+- Home: Scan a receipt (`goScan`: clicks the camera input inside the tap, then the normal scanner in scan-mode styling;
+  after saving, "Scan another" / "Done"), Money owed to us and Money we owe (`goList`, from `/api/reports/arap`; totals
+  shown on the buttons), Ask a question (`goAsk`), How the shop is doing (`goMoney` = the /money page).
+- "They paid…" on a customer → Cash / Cheque / E-transfer / Debit → one green button to save the full balance, today
+  (`/api/jobs/adjust` action `payment`, note "Recorded from the phone app").
+- Staying signed in: `POST /api/auth/renew` gives a fresh 90-day token, called at most once a day when the phone app
+  opens (`goRenew`). No Face ID inside the app: the phone's own lock is the protection. A 401 sends her to sign in.
+- Home-screen install: `app/go.webmanifest` (name "PC Tires Books", start `/app/?mode=go`) and icons `go-icon-*.png`,
+  linked by a small script in <head> only in go mode, so the desktop app is unchanged.
+- Checked with a headless phone-size Chrome (`/home/claude/work/go/shot.py`, API stubbed). The scanner still asks for
+  one tap to save after reading (so a misread total cannot go straight into the books).

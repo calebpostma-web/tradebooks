@@ -31,6 +31,7 @@ import { getGoogleAccessToken } from '../../../functions/_google.js';
 import { uploadToDrive } from '../../../functions/_drive.js';
 import { parseReceiptEmail, receiptFilename, receiptFiles } from '../../../functions/_receipt_email.js';
 import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, proposalText } from '../../../functions/_email_reply.js';
+import { emailHtml, emailPlain } from '../../../functions/_email_format.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
@@ -433,26 +434,30 @@ async function stripeJob(env, alsoDate) {
   return out;
 }
 
-// Plain-text email through Cloudflare Email Routing. The ALERT binding is
-// locked to one verified destination address (wrangler.toml).
+// Email through Cloudflare Email Routing: an HTML part that reads well on a phone (tables, bold) and a
+// plain-text fallback. The ALERT binding is locked to one verified destination address (wrangler.toml).
+const b64Lines = str => { const u = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(bin).replace(/.{76}/g, '$&\r\n'); };
+const headerWord = s => /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + btoa(String.fromCharCode(...new TextEncoder().encode(s))) + '?=';
 async function sendAlert(env, { subject, text, replyTo }) {
   if (!env.ALERT) { console.warn('No ALERT send_email binding; skipping alert'); return; }
   const from = env.ALERT_FROM || 'alerts@aibookkeeper.ca';
   const to = env.ALERT_TO || 'postmacontracting@gmail.com';
-  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(text))).replace(/.{76}/g, '$&\r\n');
-  const raw = [
+  const boundary = 'bk' + crypto.randomUUID().replace(/-/g, '');
+  let html = '';
+  try { html = emailHtml(text); } catch (e) { html = ''; }
+  const head = [
     `From: AI Bookkeeper <${from}>`,
     `To: ${to}`,
-    `Subject: ${subject}`,
+    `Subject: ${headerWord(String(subject || '').replace(/[\r\n]+/g, ' ').slice(0, 180))}`,
     ...(replyTo ? [`Reply-To: AI Bookkeeper <${replyTo}>`] : []),
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@aibookkeeper.ca>`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    b64,
-  ].join('\r\n');
+  ];
+  const part = (type, body) => [`--${boundary}`, `Content-Type: ${type}; charset=UTF-8`, 'Content-Transfer-Encoding: base64', '', b64Lines(body)];
+  const raw = (html
+    ? [...head, `Content-Type: multipart/alternative; boundary="${boundary}"`, '', ...part('text/plain', emailPlain(text)), ...part('text/html', html), `--${boundary}--`, '']
+    : [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64Lines(text)]).join('\r\n');
   await env.ALERT.send(new EmailMessage(from, to, raw));
 }
 

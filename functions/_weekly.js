@@ -47,40 +47,42 @@ export async function weeklyReport(env) {
 }
 
 export function weeklyEmail(r) {
-  const L = [`AI Bookkeeper: what still needs you, as of ${r.today}.`, ''];
-  const line = l => `   ${l.date}  ${l.account === 'AMEX' ? 'Amex' : 'BMO '}  ${String(l.name || l.description).slice(0, 44).padEnd(44)} ${money(l.total)}`;
+  // Markdown: the Worker turns it into an HTML email with real tables (and a plain-text fallback).
+  const L = [`What still needs you in the books, as of ${r.today}.`, ''];
+  const cell = v => String(v == null ? '' : v).replace(/\|/g, '/').trim();
+  const lineTable = ls => ['| Date | Account | What | Amount |', '|---|---|---|---:|',
+    ...ls.map(l => `| ${l.date} | ${l.account === 'AMEX' ? 'Amex' : 'BMO'} | ${cell(String(l.name || l.description).slice(0, 44))} | ${money(l.total).trim()} |`)];
   const nothing = !r.picks.length && !r.noReceipt.length && !r.customers.length && !r.hhPicks && !r.miss.BMO.length && !r.miss.AMEX.length;
-  if (nothing) L.push('Nothing. Every line is sorted, every statement is in, nobody owes.');
+  if (nothing) L.push('Nothing. Every line is sorted, every statement is in, nobody owes.', '');
 
   if (r.miss.BMO.length || r.miss.AMEX.length) {
-    L.push('STATEMENTS NOT UPLOADED YET');
-    if (r.miss.BMO.length) L.push('   BMO:  ' + r.miss.BMO.join(', '));
-    if (r.miss.AMEX.length) L.push('   Amex: ' + r.miss.AMEX.join(', '));
-    L.push('   Drop the PDFs in the app under Statements.', '');
+    L.push('## Statements not uploaded yet');
+    if (r.miss.BMO.length) L.push('- BMO: ' + r.miss.BMO.join(', '));
+    if (r.miss.AMEX.length) L.push('- Amex: ' + r.miss.AMEX.join(', '));
+    L.push('Drop the PDFs in the app under Statements.', '');
   }
   if (r.picks.length) {
-    L.push(`LINES WITH NO CATEGORY (${r.picks.length})`);
+    L.push(`## Lines with no category (${r.picks.length})`);
     const byQ = new Map();
     for (const l of r.picks) { const q = quarterOf(l.date); if (!byQ.has(q)) byQ.set(q, []); byQ.get(q).push(l); }
-    for (const [q, ls] of byQ) { L.push(` ${q} (${ls.length})`); for (const l of ls.slice(0, 15)) L.push(line(l)); if (ls.length > 15) L.push(`   … and ${ls.length - 15} more`); }
-    L.push('   Pick them in the app under Statements (the ❓ lines).', '');
+    for (const [q, ls] of byQ) { L.push(`**${q}** (${ls.length})`, ...lineTable(ls.slice(0, 15))); if (ls.length > 15) L.push(`… and ${ls.length - 15} more`); }
+    L.push('Reply to this email to say what they were, or pick them in the app under Statements (the ❓ lines).', '');
   }
   if (r.noReceipt.length) {
     const tot = r.noReceipt.reduce((t, l) => t + Math.abs(l.total), 0);
-    L.push(`PURCHASES OVER ${money(RECEIPT_OVER)} WITH NO RECEIPT ON FILE (${r.noReceipt.length}, ${money(tot)})`);
-    for (const l of [...r.noReceipt].sort((a, b) => Math.abs(b.total) - Math.abs(a.total)).slice(0, 15)) L.push(line(l));
-    if (r.noReceipt.length > 15) L.push(`   … and ${r.noReceipt.length - 15} smaller ones`);
-    L.push('   If you have it, tick "I have the receipt" on the Statements page (there is a view of just these). Emailed receipts can be forwarded to the books; paper ones can be scanned in the app.', '');
+    L.push(`## Purchases over ${money(RECEIPT_OVER).trim()} with no receipt on file (${r.noReceipt.length}, ${money(tot).trim()})`);
+    L.push(...lineTable([...r.noReceipt].sort((a, b) => Math.abs(b.total) - Math.abs(a.total)).slice(0, 15)));
+    if (r.noReceipt.length > 15) L.push(`… and ${r.noReceipt.length - 15} smaller ones`);
+    L.push('If you have it, tick "I have the receipt" on the Statements page (there is a view of just these). A paper receipt: take a photo at aibookkeeper.ca/scan. An emailed one: forward it to this address.', '');
   }
   if (r.customers.length) {
-    L.push(`CUSTOMERS WHO OWE (${r.customers.length}, ${money(r.arTotal)})`);
-    for (const c of r.customers.slice(0, 20)) L.push(`   ${c.date}  ${String([c.invoice, c.order].filter(Boolean).join(' / ')).padEnd(22)} ${String(c.customer).slice(0, 24).padEnd(24)} ${money(c.owing)}${c.age > 30 ? '  (' + c.age + ' days)' : ''}`);
+    L.push(`## Customers who owe (${r.customers.length}, ${money(r.arTotal).trim()})`, '| Date | Invoice | Customer | Owing |', '|---|---|---|---:|');
+    for (const c of r.customers.slice(0, 20)) L.push(`| ${c.date} | ${cell([c.invoice, c.order].filter(Boolean).join(' '))} | ${cell(String(c.customer).slice(0, 24))}${c.age > 30 ? ' (' + c.age + ' days)' : ''} | ${money(c.owing).trim()} |`);
     L.push('');
   }
-  if (r.hhPicks) L.push(`HOUSEHOLD BOOKS: ${r.hhPicks} line(s) with no category this year. Pick them in the app under Household.`, '');
-  L.push('Open the app: https://aibookkeeper.ca/app', '', 'Sent every Monday morning by the order-intake Worker on aibookkeeper.ca.');
-  L.push('', 'YOU CAN REPLY TO THIS EMAIL', '   Tell me what a line was ("the Oct 4 Canadian Tire charge was tools"), or ask anything about the books.',
-    '   I send back what I would change, and nothing is saved until you reply YES.');
+  if (r.hhPicks) L.push(`**Household books:** ${r.hhPicks} line(s) with no category this year. Pick them in the app under Household.`, '');
+  L.push('Open the app: https://aibookkeeper.ca/app', '');
+  L.push('## You can reply to this email', 'Tell me what a line was ("the Oct 4 Canadian Tire charge was tools"), or ask anything about the books. I send back what I would change, and nothing is saved until you reply YES.');
   const c = r.counts, bits = [];
   if (c.picks) bits.push(`${c.picks} to sort`);
   if (c.noReceipt) bits.push(`${c.noReceipt} receipts missing`);

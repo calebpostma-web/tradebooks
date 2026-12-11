@@ -26,9 +26,11 @@ import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
 import { findMissedOrders, missedOrdersEmail } from '../../../functions/_missed_orders.js';
 import { writeHouseholdSheet } from '../../../functions/_household_sheet.js';
+import { weeklyReport, weeklyEmail } from '../../../functions/_weekly.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
+const WEEKLY_CRON = '0 12 * * MON';   // Monday 7am Toronto (8am in summer): the what's-unfinished email; must match wrangler.toml
 const MISSED_CRON = '*/15 * * * *';   // paid-but-not-placed order alarm; must match wrangler.toml
 
 export default {
@@ -195,6 +197,15 @@ export default {
       if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
       return new Response(JSON.stringify({ ok: r.ok, reason: r.reason, stats: r.stats, checked: r.checked, missed: (r.missed || []).length, alerted: (r.fresh || []).length }), { headers: { 'Content-Type': 'application/json' } });
     }
+    // Weekly what's-unfinished report on demand: counts only; add ?send=1 to email it now (once a minute)
+    if (url.pathname === '/weekly-report') {
+      try {
+        const r = await weeklyReport(env);
+        let sent = false;
+        if (url.searchParams.get('send') === '1') { await sendAlert(env, weeklyEmail(r)); sent = true; }
+        return Response.json({ ok: true, sent, counts: r.counts });
+      } catch (e) { return Response.json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, { status: 500 }); }
+    }
     if (url.pathname === '/stripe-sync') {
       // Counts only, no amounts. Throttled to one run a minute.
       const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-1 minutes') LIMIT 1").first().catch(() => null);
@@ -230,6 +241,11 @@ export default {
         console.log('missed-orders', JSON.stringify({ ok: r.ok, checked: r.checked, missed: (r.missed || []).length, reason: r.reason }));
         if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
       } catch (e) { console.error('missed-order check failed', e.message); }
+      return;
+    }
+    if (event.cron === WEEKLY_CRON || /^0 12 \* \* /.test(event.cron || '')) {
+      try { const r = await weeklyReport(env); await sendAlert(env, weeklyEmail(r)); console.log('weekly', JSON.stringify(r.counts)); }
+      catch (e) { console.error('weekly report failed', e.message); }
       return;
     }
     if (event.cron === STRIPE_CRON) {

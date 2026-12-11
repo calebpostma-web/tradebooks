@@ -740,3 +740,18 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Parks Blueberries receipts found in calebpostma@ mail: DFRobot order 372110 (PayPal, US$335 = sensor
   SEN0657 US$249 + shipping US$86; no tax) → Amex $477.29 with hst_mode 'none'; DHL invoice
   E103231436300 $65.32 = import HST $44.98 + clearance fee $18.00 + HST on fee $2.34 → hst_mode 47.32.
+
+## Weekly "what's unfinished" email (2026-12-10)
+
+- Caleb asked for a weekly email of what's unfinished / unlabelled. `functions/_weekly.js`
+  (`weeklyReport`, `weeklyEmail`): since the fiscal-year start — statement months not uploaded,
+  ❓ lines by quarter, purchases over $100 with no receipt attached (statement row Receipt column
+  empty; sales, payroll, CRA, Amex payments, owner money, bank fees, TDG tires, insurance and
+  property tax left out), customers who owe, household ❓ count. Read-only.
+- Worker cron `0 12 * * MON` (WEEKLY_CRON, Monday 7am Toronto) → `sendAlert` to ALERT_TO
+  (postmacontracting@). `GET /weekly-report` = counts only; `?send=1` emails it now.
+- `statementRowsFrom` lines now carry `receipt: true|false`.
+- Dec 10 picks, continued: BMO Oct 29 $160 = second part of the $945 "PCT-Louis" cash sale
+  (Andrea's workbook; HST for the whole $945 sits on the $785 row, so $160 is hst 'none');
+  Broadbent Nov 24 $50 e-transfer = tire deposit → tireSales; Nov 9 −$1.13 = $1 + HST test of the
+  card reader paid from the business debit card → `bank`. Q3 Bank and Amex: 0 ❓.

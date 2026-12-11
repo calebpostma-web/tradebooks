@@ -787,3 +787,33 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Dec 8, $25.00 each, box of 20 = $500) and a 25 lb pail of Rema mounting compound $59.25 (Prema AC044369,
   Dec 3, $45.58). Saved through the Invoice Wizard (Invoices row 47): $642.57 + HST = $726.10, unpaid, not
   sent. The website's own record / reader page still says $512.25.
+
+## One invoice number series (2026-12-10)
+
+- Caleb: the website and the app share the 5000 numbers; a consulting invoice from the app takes the next one,
+  the next tire order the one after, and all of it is in the sales journal.
+- `functions/_invnum.js`: the website's `invoices` table (WEBSITE_DB) is the counter. A NEW invoice saved in the
+  app inserts a row there with the website's own `MAX(seq)+1` statement (`ref 'books:<uuid>'`, kind
+  `consulting` | `books`, note = company). Issued on SAVE only (no gaps); the number on the form is a preview
+  (`/api/invoice/list` → `nextNumber`, `sharedSeries`). The website looks its rows up by ref, so it never sees these.
+  Edits to an app invoice update that row (`updateBooksInvoice`, only `ref LIKE 'books:%'`). "Starting Invoice #"
+  in Settings (342281) is no longer used while WEBSITE_DB is bound.
+- `functions/_invoice_save.js` `saveInvoice()` = the one save path (Invoice Wizard `POST /api/invoice/create`
+  and the Ask box). A saved row never changes its number. Saving a website sale as its invoice marks the order's
+  own `PCT-…` row in 🧾 Invoices `Void` ("Now invoice #NNNN", payments carried over), so the sale is listed once;
+  `/api/invoice/list` leaves Void rows out. `functions/_invoice_draft.js` `draftFromOrder()` (was in from-order.js).
+- Sales journal: app invoices are jobs like any website invoice. `jobType`: kind consulting → `Consulting`,
+  kind books → by description, else `Other invoice`. Money page leaves Consulting out of the tire-shop net.
+  `matchDeposits`: a BMO credit naming POSTMA that equals an open invoice balance to a Postma customer pays that
+  invoice (tires or consulting; Bank row keeps consulting revenue). Past consulting deposits have no invoice
+  in the series; they stay Bank/HST-only.
+- Ask box `propose_invoice` (new invoice, or lines added to an existing one, cost + markup worked out) →
+  `ask_proposals.changes = { type:'invoice', invoice }` → Confirm card (`askInvoiceCard`) → `/api/ask-apply` →
+  `saveInvoice` (+ `price` adjustment for a website sale) → "Open it to download the PDF" (`askOpenInvoice`).
+  It cannot email. Tested live Dec 10 at the propose step (add a line to #5058; new consulting invoice previewed
+  as #5062), both cancelled. NOT yet run live: Confirm on an invoice, and issuing a brand-new number (a test would
+  burn a real number).
+- Wizard: custom number box hidden; Download PDF asks to save first; `invNumberInit` no longer overwrites the
+  number of an invoice that was just opened (that race renamed row 47 to 5062 for a minute; put back to 5058).
+- #5058 emailed to invoice@postma.ca (Sheri) from postmacontracting@ Dec 10, $726.10, PDF with the normal
+  "PC Tires, A Postma Contracting Company" header (Caleb: allowed for Sheri).

@@ -833,3 +833,7 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   $12,071.01 = shareholder loan repaid with 8% interest; May 29 transfers = payroll to the kids; K&H Distribut
   $2,260 = advertising; Capital Automot $2,823.87 (BMO) and "Alberta Ltd" $3,079.25 (Amex, Canadian Auto Equipment)
   = equipment (Caleb: tire machine / balancer); Windmill Cabinets $1,582 = tires (invoice 342282).
+- Later Dec 11 (Caleb): Amex May 4 "PC Tires" $1,307.09 → vehicle (rims and tires for the work vehicle, like Apr 14);
+  Canadian Tire Jun 28 $1,099.69 → smallTools (jacks, heavy torque wrench; no single item over $500); Planet Print
+  Jun 4 $253.12 → advert (business cards / t-shirts; move to uniforms if it was shirts); the 3 Amazon lines →
+  shopSupply. Business books Apr 1 – Dec 11: 715 statement lines, 0 ❓.

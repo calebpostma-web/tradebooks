@@ -898,3 +898,9 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Tested live: question answered; "save the Costco line as Dues, named …" → proposal email → YES → saved
   (first live run of the confirm step, by email). Invoices can be proposed and confirmed the same way (not run).
 - Monday's email now says how to reply and points at the "I have the receipt" tick.
+- Dec 11 morning: calebpostma@ now has the intake address as a VERIFIED forwarding address (Caleb clicked Next /
+  Proceed himself: Chrome blocks that popup for a scripted click; the confirmation link came through
+  `intake_events` kind gmail_verify). "Disable forwarding" is still selected (no blanket forwarding). The nine
+  filters from `docs/gmail-receipt-filters.xml` are imported there too (14 filters in that inbox). The PayPal one
+  was meant to be left out of the personal inbox (personal PayPal purchases) but got created: ask Caleb, delete if
+  he says so. QuickBooks filter there also catches invoices from other senders' companies (e.g. numbercrunch Inc).

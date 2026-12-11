@@ -1,0 +1,53 @@
+// POST /api/ask-apply  { proposalId, cancel?: true }
+// Saves the line-sorting changes the Ask box put up, after the signed-in person taps Confirm.
+// Only proposals made for this user in the last 24 hours, and only once.
+import { authenticateRequest, json, options } from '../_shared.js';
+import { CATS } from '../_bank.js';
+import { HH_CATS } from '../_household.js';
+import { rebuildTabs } from '../_statements.js';
+import { refreshHousehold } from '../_household_sheet.js';
+
+export const onRequestOptions = () => options();
+
+export async function onRequestPost({ request, env, waitUntil }) {
+  const auth = await authenticateRequest(request, env);
+  if (!auth) return json({ error: 'Sign in required' }, 401);
+  let b;
+  try { b = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+  const p = await env.DB.prepare("SELECT * FROM ask_proposals WHERE id = ?1 AND user_id = ?2 AND created_at >= datetime('now','-1 day')").bind(String(b.proposalId || ''), auth.userId).first();
+  if (!p) return json({ error: 'That change has expired. Ask again.' }, 404);
+  if (p.applied_at) return json({ ok: true, already: true });
+  if (p.cancelled_at) return json({ error: 'That change was cancelled. Ask again.' }, 409);
+  if (b.cancel) {
+    await env.DB.prepare("UPDATE ask_proposals SET cancelled_at = datetime('now') WHERE id = ?1").bind(p.id).run();
+    return json({ ok: true, cancelled: true });
+  }
+  let changes;
+  try { changes = JSON.parse(p.changes); } catch { return json({ error: 'Could not read that change' }, 500); }
+  const ops = [];
+  let biz = 0, hh = 0;
+  for (const c of changes) {
+    const note = ('Ask box' + (c.note ? ': ' + c.note : '')).slice(0, 300);
+    if (c.book === 'household' && HH_CATS[c.category]) {
+      ops.push(env.DB.prepare(`INSERT INTO hh_choices (line_id, category, person, note) VALUES (?1,?2,?3,?4)
+        ON CONFLICT(line_id) DO UPDATE SET category = excluded.category, person = COALESCE(excluded.person, hh_choices.person), note = excluded.note, chosen_at = datetime('now')`)
+        .bind(c.lineId, c.category, c.person || null, note));
+      hh++;
+    } else if (c.book === 'business' && CATS[c.category]) {
+      ops.push(env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note) VALUES (?1,?2,?3,?4,?5)
+        ON CONFLICT(line_id) DO UPDATE SET category = excluded.category, hst_mode = excluded.hst_mode, name = COALESCE(excluded.name, line_choices.name), note = excluded.note, chosen_at = datetime('now')`)
+        .bind(c.lineId, c.category, c.hst || 'auto', c.name || null, note));
+      biz++;
+    }
+  }
+  if (!ops.length) return json({ error: 'Nothing to change' }, 400);
+  ops.push(env.DB.prepare("UPDATE ask_proposals SET applied_at = datetime('now') WHERE id = ?1").bind(p.id));
+  await env.DB.batch(ops);
+  if (biz) {
+    // Rebuild the quarter(s) these lines sit in, plus the current one
+    const dates = [...new Set(changes.filter(c => c.book === 'business').map(c => String(c.date).slice(0, 7) + '-15'))].slice(0, 3);
+    rebuildTabs({ waitUntil }, dates[0]);
+  }
+  if (hh) refreshHousehold(env, { waitUntil });
+  return json({ ok: true, business: biz, household: hh });
+}

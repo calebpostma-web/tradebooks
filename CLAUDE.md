@@ -755,3 +755,16 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   (Andrea's workbook; HST for the whole $945 sits on the $785 row, so $160 is hst 'none');
   Broadbent Nov 24 $50 e-transfer = tire deposit → tireSales; Nov 9 −$1.13 = $1 + HST test of the
   card reader paid from the business debit card → `bank`. Q3 Bank and Amex: 0 ❓.
+
+## Ask box can sort lines (2026-12-10)
+
+- Caleb: Andrea "100% wants it to do things". `/api/ask` now gives the model one tool,
+  `propose_changes` (business statement lines → `line_choices`; household lines → `hh_choices`;
+  category, HST mode, name, person, note). The server checks every change (`checkChanges`: line
+  exists, category key valid, category has a column on that account's tab), stores it in
+  `ask_proposals` (migration 0020) and returns `proposal`; the panel shows a card with
+  Confirm / Cancel (`askCard`, `askApply`). `POST /api/ask-apply { proposalId, cancel? }` saves it
+  (own user, 24 h, once), then rebuilds the tabs / household sheet. Notes are prefixed "Ask box".
+- The Ask data now carries line ids and the category keys. Not allowed: merges, price changes,
+  payments, vendor-wide rules, deletes.
+- Still to build (asked for): replying to the weekly email to sort lines.

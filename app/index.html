@@ -2860,7 +2860,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 <style>@media print{#askFab,#askPanel{display:none!important}}</style>
 <div id="askPanel" style="position:fixed;right:1rem;bottom:1rem;z-index:901;width:min(440px,calc(100vw - 2rem));height:min(640px,calc(100vh - 2rem));background:var(--paper,#fff);border:1px solid var(--rule);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden">
   <div style="display:flex;align-items:center;gap:.5rem;padding:.8rem 1rem;border-bottom:1px solid var(--rule)">
-    <div style="flex:1"><strong>Ask about the books</strong><div style="font-size:.72rem;color:var(--ink3)">Sales, payments, e-transfers, TDG, Stripe and statements. It reads the books; it can't change them.</div></div>
+    <div style="flex:1"><strong>Ask about the books</strong><div style="font-size:.72rem;color:var(--ink3)">Ask about sales, payments, statements, the household. Tell it what a line is and it sorts it: you confirm before anything is saved.</div></div>
     <button class="btn btn-outline btn-sm" onclick="askClear()" title="Start over">New</button>
     <button class="btn btn-outline btn-sm" onclick="askClose()" title="Close">✕</button>
   </div>
@@ -4635,6 +4635,7 @@ let askHistory = [];
 try { askHistory = JSON.parse(localStorage.getItem(ASK_KEY) || '[]').slice(-20); } catch (e) { askHistory = []; }
 const ASK_STARTERS = [
   'What still needs a category on the statements?',
+  'The Oct 4 Canadian Tire charge was tools',
   'Which sales still have money owing?',
   'What did we sell on Saturdays this quarter?',
   'Which TDG charges have no invoice?',
@@ -4651,9 +4652,33 @@ function askRender(pending){
   const bubble = (who, html) => who === 'q'
     ? `<div style="margin:.5rem 0 .5rem 2.5rem;padding:.55rem .75rem;background:var(--paper3,#eef3ee);border-radius:10px">${html}</div>`
     : `<div style="margin:.5rem 2rem .9rem 0;padding:.1rem 0">${html}</div>`;
-  log.innerHTML = askHistory.map(h => bubble('q', askFmt(h.q)) + bubble('a', h.a ? askFmt(h.a) : `<span style="color:var(--red)">${esc(h.err || 'No answer')}</span>`)).join('')
+  log.innerHTML = askHistory.map((h, i) => bubble('q', askFmt(h.q)) + bubble('a', (h.a ? askFmt(h.a) : `<span style="color:var(--red)">${esc(h.err || 'No answer')}</span>`) + askCard(h, i))).join('')
     + (pending ? bubble('q', askFmt(pending)) + bubble('a', '<span style="color:var(--ink3)">Looking through the books…</span>') : '');
   log.scrollTop = log.scrollHeight;
+}
+// A change the Ask box has put up: the lines, what they become, and Confirm / Cancel
+function askCard(h, i){
+  const p = h.p; if (!p || !p.changes || !p.changes.length) return '';
+  const rows = p.changes.map(c => `<div style="padding:.35rem 0;border-top:1px solid var(--rule)"><div>${esc(fmtDate(c.date))} · ${esc(c.book === 'household' ? 'Household' : c.account === 'AMEX' ? 'Amex' : 'BMO')} · <strong>$${fmtMoney(Math.abs(c.amount))}</strong></div>
+    <div style="color:var(--ink3);font-size:.8rem">${esc(c.name || c.desc)}</div>
+    <div>→ <strong>${esc(c.to)}</strong>${c.hst === 'none' ? ' · no HST' : c.hst && c.hst !== 'auto' ? ' · HST $' + fmtMoney(+c.hst) : ''}${c.person ? ' · ' + esc(c.person) : ''}</div></div>`).join('');
+  const foot = p.status === 'done' ? '<div style="margin-top:.5rem;color:var(--green);font-weight:600">✓ Saved. The sheet updates in a minute.</div>'
+    : p.status === 'cancelled' ? '<div style="margin-top:.5rem;color:var(--ink3)">Cancelled. Nothing was changed.</div>'
+    : p.status === 'error' ? `<div style="margin-top:.5rem;color:var(--red)">${esc(p.err || 'Could not save')}</div><div style="margin-top:.4rem"><button class="btn btn-green btn-sm" onclick="askApply(${i})">Try again</button></div>`
+    : `<div style="margin-top:.6rem;display:flex;gap:.5rem"><button class="btn btn-green btn-sm" id="askOk${i}" onclick="askApply(${i})">Confirm ${p.changes.length === 1 ? 'this change' : 'these ' + p.changes.length + ' changes'}</button><button class="btn btn-outline btn-sm" onclick="askApply(${i}, true)">Cancel</button></div>`;
+  return `<div style="margin-top:.6rem;padding:.6rem .75rem;border:1px solid var(--rule);border-radius:10px;background:var(--paper2,#fafaf7)">${rows}${foot}</div>`;
+}
+async function askApply(i, cancel){
+  const h = askHistory[i]; if (!h || !h.p || h.p.status === 'done') return;
+  const b = document.getElementById('askOk' + i); if (b) b.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/ask-apply`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+      body: JSON.stringify({ proposalId: h.p.id, cancel: !!cancel }) });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.ok) { h.p.status = cancel ? 'cancelled' : 'done'; if (!cancel) h.a = (h.a || '') + '\n\n(Confirmed and saved.)'; }
+    else { h.p.status = 'error'; h.p.err = d.error || ('Error ' + res.status); }
+  } catch (e) { h.p.status = 'error'; h.p.err = 'Could not reach the server: ' + e.message; }
+  askSave(); askRender();
 }
 function askOpen(){ document.getElementById('askPanel').style.display = 'flex'; document.getElementById('askFab').style.display = 'none'; askRender(); setTimeout(() => document.getElementById('askInput').focus(), 50); }
 function askClose(){ document.getElementById('askPanel').style.display = 'none'; document.getElementById('askFab').style.display = 'block'; }
@@ -4667,7 +4692,7 @@ async function askSend(){
     const res = await fetch(`${API_BASE}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
       body: JSON.stringify({ question: q, history: askHistory.filter(h => h.a).slice(-8).map(h => ({ q: h.q, a: h.a })) }) });
     const d = await res.json().catch(() => ({}));
-    if (res.ok && d.answer) entry.a = d.answer; else entry.err = d.error || ('Error ' + res.status);
+    if (res.ok && d.answer) { entry.a = d.answer; if (d.proposal) entry.p = d.proposal; } else entry.err = d.error || ('Error ' + res.status);
   } catch (e) { entry.err = 'Could not reach the server: ' + e.message; }
   askHistory.push(entry); askSave(); askRender(); btn.disabled = false; box.focus();
 }

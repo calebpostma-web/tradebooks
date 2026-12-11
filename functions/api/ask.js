@@ -1,7 +1,8 @@
 // ════════════════════════════════════════════════════════════════════
 // POST /api/ask   { question, history?: [{ q, a }] }
 // Andrea's questions about the books, answered by Claude from the same job
-// records the tabs are built from (functions/_ask.js). Read-only.
+// records the tabs are built from (functions/_ask.js). It can also PROPOSE line-sorting
+// changes (propose_changes tool); they are saved only by POST /api/ask-apply after she confirms.
 // The books data goes in a cached system block, so follow-up questions within
 // a few minutes cost a fraction of the first one.
 // ════════════════════════════════════════════════════════════════════
@@ -10,6 +11,62 @@ import { householdContext } from '../_household.js';
 import { loadBooksData } from '../_jobs.js';
 import { localDate } from '../_stripe.js';
 import { ASK_GUIDE, booksContext } from '../_ask.js';
+import { CATS } from '../_bank.js';
+import { HH_CATS } from '../_household.js';
+
+// The one thing the Ask box may do: put up line-sorting changes for the person to confirm.
+const TOOLS = [{
+  name: 'propose_changes',
+  description: 'Put up category changes for statement lines so the person can confirm them. Nothing is saved until they tap Confirm in the app. Use only line ids and category keys that appear in the books data.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      summary: { type: 'string', description: 'One short sentence saying what these changes do.' },
+      changes: {
+        type: 'array', minItems: 1, maxItems: 40,
+        items: {
+          type: 'object',
+          properties: {
+            book: { type: 'string', enum: ['business', 'household'] },
+            line_id: { type: 'string', description: 'Exact "line id" from STATEMENT LINES (business) or HOUSEHOLD LINES.' },
+            category: { type: 'string', description: 'A key from BUSINESS CATEGORY KEYS or HOUSEHOLD CATEGORY KEYS.' },
+            hst: { type: 'string', description: 'Business only. "auto" (13/113), "none", or the HST in dollars from a receipt, e.g. "47.32". Leave out for auto.' },
+            name: { type: 'string', description: 'Business only, optional: a clearer name for the line as it shows on the tab.' },
+            person: { type: 'string', description: 'Household only, optional: whose tax return (Caleb, Andrea, Joint, or a child).' },
+            note: { type: 'string', description: 'Optional short note: what she said it was.' },
+          },
+          required: ['book', 'line_id', 'category'],
+        },
+      },
+    },
+    required: ['changes'],
+  },
+}];
+
+/** Check each proposed change against the books; returns { ok: [...display rows], bad: [reasons] }. */
+async function checkChanges(env, changes) {
+  const ok = [], bad = [];
+  for (const c of (Array.isArray(changes) ? changes : []).slice(0, 40)) {
+    const id = String(c.line_id || '');
+    if (c.book === 'household') {
+      if (!HH_CATS[c.category]) { bad.push(`${id}: no household category "${c.category}"`); continue; }
+      const l = await env.DB.prepare('SELECT id, line_date, description, amount FROM hh_lines WHERE id = ?1').bind(id).first();
+      if (!l) { bad.push(`${id}: no such household line`); continue; }
+      ok.push({ book: 'household', lineId: l.id, date: l.line_date, desc: String(l.description).slice(0, 60), amount: l.amount, category: c.category, to: HH_CATS[c.category][0],
+        person: c.person ? String(c.person).slice(0, 40) : null, note: c.note ? String(c.note).slice(0, 200) : null });
+    } else {
+      const cat = CATS[c.category];
+      if (!cat || ['hstSales', 'hstPaid'].includes(c.category)) { bad.push(`${id}: no business category "${c.category}"`); continue; }
+      const l = await env.DB.prepare('SELECT id, account, line_date, description, amount FROM statement_lines WHERE id = ?1').bind(id).first();
+      if (!l) { bad.push(`${id}: no such statement line`); continue; }
+      if ((l.account === 'AMEX' ? cat[2] : cat[1]) == null) { bad.push(`${id}: "${cat[0]}" has no column on the ${l.account === 'AMEX' ? 'Amex' : 'Bank'} tab`); continue; }
+      const h = c.hst == null || c.hst === '' || c.hst === 'auto' ? 'auto' : c.hst === 'none' ? 'none' : (isFinite(+c.hst) && +c.hst >= 0 && +c.hst <= Math.abs(l.amount) ? String(+c.hst) : 'auto');
+      ok.push({ book: 'business', lineId: l.id, account: l.account, date: l.line_date, desc: String(l.description).slice(0, 60), amount: l.amount, category: c.category, to: cat[0], hst: h,
+        name: c.name ? String(c.name).slice(0, 120) : null, note: c.note ? String(c.note).slice(0, 200) : null });
+    }
+  }
+  return { ok, bad };
+}
 
 const MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5'];
 export const onRequestOptions = () => options();
@@ -61,19 +118,36 @@ export async function onRequestPost({ request, env }) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: m, max_tokens: 2000, system, messages: [...history, { role: 'user', content: question }] }),
+      body: JSON.stringify({ model: m, max_tokens: 3000, system, tools: TOOLS, messages: [...history, { role: 'user', content: question }] }),
     });
     const d = await r.json().catch(() => ({}));
     if (r.ok) { out = d; model = m; break; }
     err = (d.error && d.error.message) || `AI error ${r.status}`;
     if (r.status !== 404 && r.status !== 400 && r.status !== 529 && r.status < 500) break;
   }
-  const answer = out ? (out.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim() : null;
+  let answer = out ? (out.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim() : null;
+  // A change she asked for: check it, park it, and hand it back for her to confirm
+  let proposal = null;
+  const call = out ? (out.content || []).find(c => c.type === 'tool_use' && c.name === 'propose_changes') : null;
+  if (call) {
+    try {
+      const { ok, bad } = await checkChanges(env, call.input && call.input.changes);
+      if (ok.length) {
+        const pid = crypto.randomUUID();
+        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, auth.userId, question.slice(0, 1000), JSON.stringify(ok)).run();
+        proposal = { id: pid, summary: String((call.input && call.input.summary) || '').slice(0, 300), changes: ok };
+      }
+      const said = proposal ? (answer ? answer + '\n\n' : '') + `Here's what I'd change (${ok.length} line${ok.length === 1 ? '' : 's'}). Nothing is saved until you tap Confirm.` : (answer || '');
+      answer = (said + (bad.length ? `\n\nI couldn't set up ${bad.length} of them: ${bad.join('; ')}.` : '')).trim() || "I couldn't match that to a line in the books. Tell me the date and amount.";
+    } catch (e) {
+      answer = (answer ? answer + '\n\n' : '') + 'I tried to set up that change but it failed: ' + String(e.message || e).slice(0, 200);
+    }
+  }
   const u = (out && out.usage) || {};
   try {
     await env.DB.prepare(`INSERT INTO ask_log (user_id, question, answer, model, input_tokens, cached_tokens, output_tokens, error) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`)
       .bind(auth.userId, question, answer, model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), u.cache_read_input_tokens || 0, u.output_tokens || 0, answer ? null : err).run();
   } catch (e) { /* the log is a nice-to-have */ }
   if (!answer) return json({ error: err || 'No answer' }, 502);
-  return json({ answer, from, to: today });
+  return json({ answer, proposal, from, to: today });
 }

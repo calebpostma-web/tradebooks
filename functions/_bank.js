@@ -124,7 +124,7 @@ function rowFor(layout, date, name, total, cat, opts = {}) {
     if (hst) cells[col('hstPaid')] = hst;
     cells[col(cat)] = r2(mag - hst);
   }
-  return { cells, note: opts.note || '', pick: !!opts.pick, cat };
+  return { cells, note: opts.note || '', pick: !!opts.pick, cat, revCat: cat === 'hstSalesSplit' ? (opts.revCat || 'tireSales') : null };
 }
 
 const daysApart = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);

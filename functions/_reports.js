@@ -20,6 +20,8 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 
 export function jobType(j) {
   if (j.test) return 'Test charge';
+  if (j.moved) return 'Moved to another order';
+  if (j.voided) return 'Void invoice';
   if (j.cancelled) return 'Cancelled order (fee kept)';
   const desc = String((j.invoice && j.invoice.description) || j.label || '').toLowerCase();
   const kind = j.invoice && j.invoice.kind;
@@ -45,7 +47,7 @@ export function weekdayOf(ymd) {
 /** One sales-log row per sale in [from, to] (by sale date). */
 export function salesLog(jobs, from, to) {
   return jobs
-    .filter(j => !j.test && j.date && j.date >= from && j.date <= to && (j.total || j.paid))
+    .filter(j => !j.test && j.date && j.date >= from && j.date <= to && (j.total || j.paid || j.moved || j.cancelled || j.invoiceNo))
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.invoiceNo || a.pct).localeCompare(String(b.invoiceNo || b.pct)))
     .map(j => {
       const lastPaid = j.payments.filter(p => p.amount > 0).map(p => p.date).sort().slice(-1)[0] || '';

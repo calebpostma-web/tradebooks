@@ -768,3 +768,14 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - The Ask data now carries line ids and the category keys. Not allowed: merges, price changes,
   payments, vendor-wide rules, deletes.
 - Still to build (asked for): replying to the weekly email to sort lines.
+
+## Sales journal never drops a number (Caleb, 2026-12-10)
+
+- "The whole point is that it never goes away": a numbered order/invoice that was `merge`d into
+  another stays in the journal as its own line at $0, status `MOVED to #NNNN PCT-…` (job.moved; its
+  payments count on the target). Website `status = 'void'` invoices (#5034) show as `VOID`. Cancelled
+  orders already stayed (`CANCELLED: $X kept`). Only un-numbered Stripe-only lines (`stripe:<pi>`
+  merges) still disappear into their order. `salesLog` keeps any job with an invoice number.
+- 🧾 Sales tab ends with a "Check" row listing any invoice number missing between the first and last
+  of the quarter. Website numbers 5000–5061 are complete as of Dec 10 (62 invoices, 1 void).
+- Statements view / Ask data: Postma Heating deposits now say consulting (rowFor returns `revCat`).

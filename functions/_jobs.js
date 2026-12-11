@@ -185,7 +185,15 @@ export function buildJobs(data) {
       && (Math.abs(p.amount - moved) <= 100 || String(p.note || '').toUpperCase().includes(fromKey))));
     for (const p of from.payments) into.payments.push({ ...p, note: ((p.note || '') + ' (charged as ' + fromKey + ')').trim() });
     into.mergedFrom = (into.mergedFrom ? into.mergedFrom + ', ' : '') + normKey(a.job_key);
-    for (const [k, v] of jobs) if (v === from) jobs.delete(k);
+    // The sales journal never drops a number (Caleb, Dec 10): a numbered order or invoice that was
+    // folded into another one stays as its own line, at $0, saying where it went.
+    if ((from.invoice && from.invoice.seq) || (from.order && from.order.order_no)) {
+      from.moved = { into: [into.invoice && '#' + into.invoice.seq, into.order && into.order.order_no].filter(Boolean).join(' ') || normKey(a.note),
+        paid: from.payments.reduce((t, p) => t + (p.amount || 0), 0) };
+      from.payments = [];
+    } else {
+      for (const [k, v] of jobs) if (v === from) jobs.delete(k);
+    }
   }
   for (const m of data.manualPayments || []) {
     const j = findJob(m.job_key);
@@ -214,7 +222,7 @@ export function buildJobs(data) {
       j.tdgHst = Math.round(j.tdgTotal * 13 / 113);
       j.profit = j.subtotal - (j.tdgTotal - j.tdgHst) - j.stripeFee;
     }
-    if (j.cancelled) {
+    if (j.cancelled || j.moved) {
       // Tires went back to TDG: no TDG invoice is expected; an invoice with no credit means the credit is still to come
       j.tdgOpen = false;
       if (j.tdgActual == null) { j.tdgTotal = null; j.tdgHst = null; j.profit = j.subtotal - j.stripeFee; }
@@ -285,6 +293,20 @@ function finishJob(j, hstByLine) {
       j.balance = j.total - paid; j.tdgTotal = null; j.tdgHst = null;
       j.profit = j.subtotal - j.stripeFee;
       j.status = `CANCELLED: $${d(kept).toFixed(2)} kept${j.adjust.note ? ' (' + j.adjust.note + ')' : ''}` + (j.balance > 0 ? `; $${d(j.balance).toFixed(2)} still to collect` : j.balance < 0 ? `; $${d(-j.balance).toFixed(2)} to refund` : '');
+    }
+
+    // Voided on the website: the number stays in the journal, as a void
+    if (i && /^void/i.test(i.status || '') && !j.moved) {
+      j.voided = true;
+      j.status = 'VOID: invoice cancelled on the website' + (paid ? `; $${d(paid).toFixed(2)} was paid on it: check` : ', no sale');
+    }
+
+    // Folded into another sale: keep the line and its number, with no money on it
+    if (j.moved) {
+      j.orderTotal = j.total;
+      j.total = 0; j.hst = 0; j.subtotal = 0; j.paid = 0; j.balance = 0; j.deposit = 0; j.stripeFee = 0; j.profit = 0;
+      j.taxBasis = 'sale'; j.tdgTotal = null; j.tdgHst = null; j.methods = '';
+      j.status = `MOVED to ${j.moved.into}: this ${i ? 'invoice' : 'order'} ($${d(j.orderTotal).toFixed(2)}) was replaced` + (j.moved.paid ? `; the $${d(j.moved.paid).toFixed(2)} paid on it counts there` : '');
     }
 
     // HST share of each payment, in proportion to the sale; the final payment
@@ -366,7 +388,12 @@ export function salesTabValues(q, jobs, websiteOk) {
     ], notes.join(' '));
     if (!j.test) { tot += j.total; hst += j.hst; bal += Math.max(0, j.balance); fee += j.stripeFee; }
   }
+  // Every invoice number is accounted for: say so if one in this quarter's run isn't in the books
+  const nums = jobs.map(j => +j.invoiceNo).filter(n => n >= 5000).sort((a, b) => a - b);
+  const gaps = [];
+  for (let n = nums[0]; nums.length && n <= nums[nums.length - 1]; n++) if (!nums.includes(n)) gaps.push('#' + n);
   row([], '');
+  if (gaps.length) row(['', `Invoice numbers with no record in the books: ${gaps.join(', ')}. Check the website: a number should never be skipped.`], 'Check');
   const t = new Array(20).fill('');
   t[1] = `Quarter totals (${jobs.length} sales)`; t[5] = d(tot); t[6] = d(hst); t[7] = d(tot - hst); t[12] = `Owing $${d(bal).toFixed(2)}`; t[18] = d(fee);
   row(t, '');

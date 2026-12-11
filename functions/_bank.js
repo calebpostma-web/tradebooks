@@ -261,6 +261,7 @@ export function bankRows(lines, ctx) {
     push(rowFor('bank', date, name || l.description, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
   attachReceipts(out, 'bank', ctx.receipts);
+  attachMarks(out, ctx.marks);
   // Money after the last BMO statement (from Stripe and the e-transfer emails): counted now, marked, never asked about
   for (const r of out) if (String(r.lineId || '').startsWith('PENDING|')) {
     r.pending = true; r.pick = false;
@@ -289,7 +290,7 @@ export function amexRows(lines, ctx) {
       if (doc) usedDoc.add(doc.number);
       const name = `Tire Discounter Group ${doc ? doc.number : ''}${doc && doc.po ? ' ' + doc.po : ''}`.trim();
       push(rowFor('amex', date, name, amt, 'tiresCogs', {
-        receipt: doc ? 'TDG email' : '',
+        receipt: doc ? (doc.drive_url ? `=HYPERLINK("${String(doc.drive_url).replace(/"/g, '')}","${doc.number}")` : 'TDG email') : '',
         note: doc ? (doc.so ? (/^SO/i.test(doc.so) ? doc.so : 'SO ' + doc.so) : '') : (credit ? 'Card refund with no TDG credit memo: a cancelled order.' : 'No TDG invoice found for this charge (yet). If the order was cancelled, look for the refund.'),
       }));
       continue;
@@ -303,6 +304,7 @@ export function amexRows(lines, ctx) {
     push(rowFor('amex', date, name + who, amt, null, { pick: true, note: 'New vendor: pick a category once and the app will remember it.' }));
   }
   attachReceipts(out, 'amex', ctx.receipts);
+  attachMarks(out, ctx.marks);
   return out;
 }
 
@@ -426,6 +428,18 @@ const dayDiff = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(
  * Attach scanned receipts to statement lines with the same amount, charged 2 days before to 7 days after
  * the receipt date. Fills the Receipt column with a link, uses the receipt's own HST, and settles ❓ lines.
  */
+/** "I have the receipt" marks (line_receipts): Andrea's own filing counts, with a link when there is one. */
+export function attachMarks(rows, marks) {
+  if (!marks || !marks.size) return rows;
+  for (const r of rows) {
+    const m = r.lineId && marks.get(r.lineId);
+    if (!m || r.cells[3]) continue;
+    r.cells[3] = m.drive_url ? `=HYPERLINK("${String(m.drive_url).replace(/"/g, '')}","Receipt")` : '✓ ' + (m.mark || 'on file');
+    r.marked = m.mark || 'on file';
+  }
+  return rows;
+}
+
 export function attachReceipts(rows, layout, receipts) {
   if (!receipts || !receipts.length) return rows;
   const used = new Set();

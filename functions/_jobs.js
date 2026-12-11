@@ -54,6 +54,8 @@ export async function loadBooksData(env, from, to) {
     ]);
     statements = st.results || []; statementLines = sl.results || []; lineChoices = lc.results || [];
   } catch (e) { /* statements tables not migrated yet */ }
+  let lineReceipts = [];
+  try { lineReceipts = (await env.DB.prepare('SELECT * FROM line_receipts').all()).results || []; } catch (e) { /* not migrated yet */ }
   let adjustments = [];
   let receipts = [];
   try { receipts = (await env.DB.prepare('SELECT * FROM receipts WHERE rcpt_date IS NULL OR rcpt_date >= ?1').bind(back).all()).results || []; }
@@ -81,7 +83,7 @@ export async function loadBooksData(env, from, to) {
   }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
   };
 }
 

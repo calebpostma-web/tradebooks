@@ -27,11 +27,70 @@ import { EmailMessage } from 'cloudflare:email';
 import { findMissedOrders, missedOrdersEmail } from '../../../functions/_missed_orders.js';
 import { writeHouseholdSheet } from '../../../functions/_household_sheet.js';
 import { weeklyReport, weeklyEmail } from '../../../functions/_weekly.js';
+import { getGoogleAccessToken } from '../../../functions/_google.js';
+import { uploadToDrive } from '../../../functions/_drive.js';
+import { parseReceiptEmail, receiptFilename, receiptFiles } from '../../../functions/_receipt_email.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
 const WEEKLY_CRON = '0 12 * * MON';   // Monday 7am Toronto (8am in summer): the what's-unfinished email; must match wrangler.toml
 const MISSED_CRON = '*/15 * * * *';   // paid-but-not-placed order alarm; must match wrangler.toml
+
+const bytesOf = a => a.content instanceof Uint8Array ? a.content : new Uint8Array(a.content);
+
+/** File one attachment (or the email itself) in the books' Google Drive. Returns { ok, url } or { ok:false, error }. */
+async function fileToDrive(env, userId, folderPath, filename, mimeType, bytes) {
+  const tok = await getGoogleAccessToken(env, userId);
+  if (!tok.ok) return { ok: false, error: tok.error || 'No Google access' };
+  return uploadToDrive(tok.accessToken, { folderPath, filename, mimeType, bytes });
+}
+
+/**
+ * Anything else that reaches the intake address is a receipt or a bill (Caleb, Dec 11): file the PDF, or the
+ * email itself when there is no attachment, under "AI Bookkeeper Receipts/<year>/From email" and log it in
+ * `receipts`. The statement line with the same amount picks it up on the next sync (attachReceipts).
+ */
+async function fileReceiptEmail(env, userId, parsedMail, { subject, headerFrom, to, fwdFor }) {
+  const msgId = String(parsedMail.messageId || '').slice(0, 200) || null;
+  if (msgId) {
+    const seen = await env.DB.prepare('SELECT id FROM receipts WHERE ref = ?1 LIMIT 1').bind(msgId).first().catch(() => null);
+    if (seen) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'receipt', status: 'duplicate', detail: 'This email was already filed' }); return; }
+  }
+  const files = receiptFiles(parsedMail.attachments);
+  const looksLikeOne = /receipt|invoice|order|payment|bill|statement|confirmation|re[cç]u|facture/i.test(subject);
+  if (!files.length && !looksLikeOne) {
+    await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'ignored', status: 'info', detail: 'Not an order, and nothing that looks like a receipt' + (fwdFor ? ` (forwarded by ${fwdFor})` : '') });
+    return;
+  }
+  const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
+  const r = parseReceiptEmail({ subject, text: parsedMail.text || '', html: parsedMail.html || '', fromName: parsedMail.from?.name || '', fromAddress: headerFrom, date: localDate(sent.toISOString()) });
+  const year = (r.date || localDate(sent.toISOString())).slice(0, 4);
+  const folder = ['AI Bookkeeper Receipts', year, 'From email'];
+  const urls = [], names = [];
+  let err = '';
+  if (files.length) {
+    for (const a of files) {
+      const name = receiptFilename(r, a.filename || 'receipt', /pdf/i.test(a.mimeType || '') ? 'pdf' : null);
+      const up = await fileToDrive(env, userId, folder, name, a.mimeType || 'application/pdf', bytesOf(a));
+      if (up.ok) { urls.push(up.url); names.push(name); } else err = up.error;
+    }
+  } else {
+    const html = parsedMail.html || `<pre>${String(parsedMail.text || '').replace(/[<&]/g, c => (c === '<' ? '&lt;' : '&amp;'))}</pre>`;
+    const page = `<!doctype html><meta charset="utf-8"><title>${subject.replace(/[<&]/g, '')}</title><p style="font:13px sans-serif;color:#555">From ${headerFrom} · ${sent.toISOString()} · ${subject.replace(/[<&]/g, '')}</p><hr>${html}`;
+    const name = receiptFilename(r, subject.slice(0, 50) || 'email', 'html');
+    const up = await fileToDrive(env, userId, folder, name, 'text/html', new TextEncoder().encode(page));
+    if (up.ok) { urls.push(up.url); names.push(name); } else err = up.error;
+  }
+  if (!urls.length) {
+    await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'receipt', status: 'error', detail: 'Could not file it in Drive: ' + err });
+    return;
+  }
+  await env.DB.prepare('INSERT INTO receipts (rcpt_date, vendor, total, hst, category, account, drive_url, source, ref, filename) VALUES (?1,?2,?3,?4,NULL,NULL,?5,?6,?7,?8)')
+    .bind(r.date, r.vendor, r.total != null ? Math.abs(r.total) : 0, r.hst, urls[0], r.forwarded ? 'email-forward' : 'email', msgId, names[0]).run();
+  await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'receipt', status: r.total != null ? 'booked' : 'needs_review',
+    detail: `${r.vendor}${r.total != null ? ' $' + Math.abs(r.total).toFixed(2) : ' (no amount read: it is filed, but will not link to a line by itself)'}${r.date ? ' ' + r.date : ''} → ${names.join(', ')}`,
+    payload: { ...r, urls } });
+}
 
 export default {
   async email(message, env, ctx) {
@@ -98,8 +157,18 @@ export default {
       }
       const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
       const saved = await saveTdgDoc(env, doc, localDate(sent.toISOString()), /^fwd?:/i.test(subject) ? 'forward' : 'email');
+      // File TDG's own PDF with the books (audit copy), and link it from the Amex line
+      let filed = '';
+      try {
+        const pdf = (parsedMail.attachments || []).find(a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || ''));
+        if (saved && pdf) {
+          const up = await fileToDrive(env, userId, ['AI Bookkeeper Receipts', localDate(sent.toISOString()).slice(0, 4), 'TDG'], `${doc.number}${doc.so ? ' ' + doc.so : ''}.pdf`, 'application/pdf', bytesOf(pdf));
+          if (up.ok) { await env.DB.prepare('UPDATE tdg_docs SET drive_url = ?2 WHERE number = ?1').bind(doc.number, up.url).run(); filed = ' · PDF filed'; }
+          else filed = ' · PDF not filed: ' + up.error;
+        }
+      } catch (e) { filed = ' · PDF not filed: ' + e.message; }
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', orderNo: doc.so, status: saved ? 'booked' : 'error',
-        detail: `${doc.kind === 'credit' ? 'Credit memo' : 'Invoice'} ${doc.number} $${doc.amount.toFixed(2)}`, payload: doc });
+        detail: `${doc.kind === 'credit' ? 'Credit memo' : 'Invoice'} ${doc.number} $${doc.amount.toFixed(2)}${filed}`, payload: doc });
       return;
     }
 
@@ -127,7 +196,8 @@ export default {
     // ── Order email? ──
     const looksLikeOrder = /new order/i.test(subject) || /PCT-[A-Z0-9]{4,}/.test(subject) || ORDER_SENDERS.test(headerFrom);
     if (!looksLikeOrder) {
-      await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'ignored', status: 'info', detail: 'Not an order email' + (fwdFor ? ` (forwarded by ${fwdFor})` : '') });
+      try { await fileReceiptEmail(env, userId, parsedMail, { subject, headerFrom, to, fwdFor }); }
+      catch (e) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'receipt', status: 'error', detail: 'Receipt not filed: ' + e.message }); }
       return;
     }
     // Customer-facing "Order Confirmed" copies carry no cost data — skip them

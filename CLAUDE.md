@@ -779,3 +779,11 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - 🧾 Sales tab ends with a "Check" row listing any invoice number missing between the first and last
   of the quarter. Website numbers 5000–5061 are complete as of Dec 10 (62 invoices, 1 void).
 - Statements view / Ask data: Postma Heating deposits now say consulting (rowFor returns `revCat`).
+
+## Postma bill #5058 (2026-12-10)
+
+- "The Postma bill" = PC Tires invoice #5058 PCT-YH37ON to Postma Heating (invoice@postma.ca), 2 Nexen
+  Roadian ATX $453.32. Caleb added supplies at cost + 30%: 4 Autel MX-Sensors at $32.50 (Prema AC044448,
+  Dec 8, $25.00 each, box of 20 = $500) and a 25 lb pail of Rema mounting compound $59.25 (Prema AC044369,
+  Dec 3, $45.58). Saved through the Invoice Wizard (Invoices row 47): $642.57 + HST = $726.10, unpaid, not
+  sent. The website's own record / reader page still says $512.25.

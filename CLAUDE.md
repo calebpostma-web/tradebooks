@@ -728,3 +728,7 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   short by that, book the difference as vehicle repair with $33.85 HST.
 - Still ❓ in Q3: BMO Oct 29 ABM deposit $160, Costco $146.90, "PC Tires" −$1.13, Koomans −$32 /
   Andrea +$32, Broadbent +$50 deposit.
+- Parks Blueberries job materials so far on the business Amex (all `parts`): Aug 31 PayPal $477.29,
+  Sep 8 DHL $65.32 (shipping), Sep 14 mini PC $639.82, Sep 15 memory $162.48 = $1,344.91.
+  HST on the PayPal / DHL lines is the 13/113 estimate: an imported item may have no HST on the
+  purchase and HST only in the DHL duties bill — check the receipts before claiming.

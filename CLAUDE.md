@@ -904,3 +904,27 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   filters from `docs/gmail-receipt-filters.xml` are imported there too (14 filters in that inbox). The PayPal one
   was meant to be left out of the personal inbox (personal PayPal purchases) but got created; Caleb (Dec 11): he uses
   PayPal about once a year, so it stays. QuickBooks filter there also catches invoices from other senders' companies (e.g. numbercrunch Inc).
+
+## Dec 11 morning: emails that read well, Bezaire fee, TDG PDFs in Drive
+
+- **Emails** (`functions/_email_format.js` `emailHtml` / `emailPlain`): `sendAlert` sends multipart/alternative. The weekly
+  email (`weeklyEmail`) and the proposal list (`proposalText`) are written as markdown; Ask-box answers already are. Tables
+  become real HTML tables, the plain part is one line per row. Seen live in the books inbox (weekly email, 10:05).
+- **Bezaire #5059** (Caleb: "add the 29"): saved through the Invoice Wizard as a PC Tires invoice (Invoices row 48) with a
+  line "Return fee: 18\" tires ordered in the wrong size" $26.01 → $957.93 + HST = $1,082.46; `price` adjustment #5059 =
+  1082.46. Journal: paid $886.62 (moved from #5047), owing $195.84. The website reader still knows $1,053.07 and no
+  payment on 5059: at the counter enter "Paid another way" $857.23 so the reader sends $195.84 (the merge rule drops a
+  paid-another-way entry within $100 of the moved money, so nothing counts twice).
+- **TDG PDFs** ("save it all to Drive"): 196 of 198 invoice / credit memo PDFs (Feb 23 – Dec 10) are in Drive
+  `AI Bookkeeper Receipts/2026/TDG/` with `tdg_docs.drive_url`. How: in postmacontracting@ Gmail, search by invoice
+  numbers (15 at a time) → select all → ⋮ → "Forward as attachment" → the intake address. Worker `fileAttachedEmails`
+  reads each attached .eml as the original email (own date), one Google token + one folder lookup per batch (15 fit in
+  the Free plan's limits). Not filed: INV730684 and INV501458 (threads whose last message is a forward of ours).
+- Invoices before Sep 23 (105, from Feb 23) are new rows with `source = 'archive'` (`TDG_BOOKS_FROM`, `tdgLive`): they
+  name and link the Amex line, but are left out of order matching (`matchTdg`) and the payables journal, so finished
+  quarters do not move. `loadBooksData` now selects `source, drive_url` (before this the link could never show).
+- GOTCHA in the Gmail toolbar: with rows selected the icons shift; the third icon is "Report spam", ⋮ is at the far
+  right. One mis-click opened the "Report spam or unsubscribe?" dialog on TDG mail; closed with Escape, nothing reported.
+- Receipts by phone: aibookkeeper.ca/scan (photo → read → Drive → linked to the statement line by amount).
+- Open question to Caleb: "I don't want the duplicate to show up" — which duplicate (McElroy's TDG deposit CD96410
+  $1,007.42 in the TDG-holding figure, or the MOVED #5039 line)? Not changed.

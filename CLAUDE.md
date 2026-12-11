@@ -872,3 +872,29 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   copy of ALL incoming mail" — left on "Disable forwarding", nothing typed. Caleb has to add the intake address as
   a forwarding address himself (Google asks the account owner to confirm); the Worker logs the confirmation code /
   link in `intake_events` (kind gmail_verify). Then import the same file there.
+
+## Night of Dec 11: receipt marks loaded, receipts from email, reply-by-email
+
+- **Andrea's receipt marks loaded** (Caleb: "if she says she has it, she does"): the Receipt column of her Q1, Q2
+  and Q3 workbooks ("*" → mark `on file`, "pdf" → mark `pdf`) matched to statement lines by account + amount +
+  date ±6 days → `line_receipts`. Q2's September rows have TEXT dates ("Sept 4, 2026", "Spet 15, 2026"), so a
+  datetime-only reader stops at Aug 31. Current files are in calebpostma@'s Drive ("Q2 July to Sept 2026.xlsx",
+  "Q3 Oct to Dec 2026.xlsx"; copies in /home/claude/work/q1/in). Result: 495 lines marked; purchases over $100
+  with no receipt 165 → 17 ($4,266). December lines not on a BMO statement yet (`PENDING|…`) can't be marked.
+- **Receipts backfilled from calebpostma@ mail** by forwarding to the intake address: 16 September Amazon business
+  orders, the DFRobot PayPal receipt, DHL duty invoice, Capital Automotive invoice (19 rows in `receipts`). Amazon
+  order confirmations have no PDF, so the email is filed as .html. Multi-item "and N more items" orders read no
+  total (filed, not linked). Worker now ignores payment NOTICES (declined / suspended / reminder …).
+- Users: 2 = calebpostma@ (test account; its profile row also says postmacontracting@), 3 = postmacontracting@ =
+  the books, the app login, the Ask log and the live intake address.
+- **Reply by email** (`functions/_email_reply.js`, Worker `handleBooksReply`, `POST /api/ask-email`, table
+  `email_asks`, migration 0022): the weekly email and every answer carry Reply-To = the books' intake address.
+  A message from postmacontracting@ / calebpostma@ / andreamariepostma@ that is a reply to ours, or has "Books" /
+  "Ask" at the start of the subject, is NOT a receipt: the text above the quote goes to the Ask box. The Worker
+  has no AI key, so it writes a one-use ticket (5 min) to D1 and POSTs it to Pages, which runs `runAsk`
+  (`api/ask.js`) and returns the answer; the Worker emails it to ALERT_TO (always the books inbox). A proposal is
+  sent as a plain list with `[confirm <first 8 of id>]` in the subject; a reply whose first line is YES / NO
+  → ticket `apply` / `cancel` → `applyProposal` (`api/ask-apply.js`). Forwards (Fwd:) stay receipts.
+  Tested live: question answered; "save the Costco line as Dues, named …" → proposal email → YES → saved
+  (first live run of the confirm step, by email). Invoices can be proposed and confirmed the same way (not run).
+- Monday's email now says how to reply and points at the "I have the receipt" tick.

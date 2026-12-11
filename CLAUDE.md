@@ -817,3 +817,19 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   number of an invoice that was just opened (that race renamed row 47 to 5062 for a minute; put back to 5058).
 - #5058 emailed to invoice@postma.ca (Sheri) from postmacontracting@ Dec 10, $726.10, PDF with the normal
   "PC Tires, A Postma Contracting Company" header (Caleb: allowed for Sheri).
+
+## April–June picks from Andrea's workbook (2026-12-11)
+
+- The weekly email's 102 ❓ lines were 99 from Apr–Jun (the one quarter never copied from her workbook) + 3 small
+  Amazon lines. Her file "Copy of Q1 April to June 2026.xlsx" is in calebpostma@'s Drive (owner andreamariepostma@;
+  copy at /home/claude/work/q1/in). Bank 47 rows, Amex 160 rows, all categorized. Matched by account + amount +
+  date ±6 days and saved through `/api/statements/choose` (note "From Andrea's own workbook"): 96 lines, incl.
+  Metro Airport Parking $268.05 (she typed 268.00) → travel. Left ❓: Amex May 4 "PC Tires" $1,307.09, Jun 4 Planet
+  Print $253.12, Jun 28 Canadian Tire $1,099.69 (none in her workbook), and the 3 Amazon lines (Aug 4 $12.96,
+  Aug 17 −$0.01, Sep 8 $22.02).
+- What her Q1 says that the app's rules don't know: Apr 24 Postma Heating deposit $13,568.41 = consulting $8,333.33
+  + tires $3,674.12 + HST (invoices 342276/342277/…), so "every Postma deposit ≥ $2,500 is consulting" overstates
+  consulting for that one; May 5 foreign wire $19,546 = consulting from JLT Consulting LLC, no HST; Apr 27 e-transfer
+  $12,071.01 = shareholder loan repaid with 8% interest; May 29 transfers = payroll to the kids; K&H Distribut
+  $2,260 = advertising; Capital Automot $2,823.87 (BMO) and "Alberta Ltd" $3,079.25 (Amex, Canadian Auto Equipment)
+  = equipment (Caleb: tire machine / balancer); Windmill Cabinets $1,582 = tires (invoice 342282).

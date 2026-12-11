@@ -950,3 +950,21 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   linked by a small script in <head> only in go mode, so the desktop app is unchanged.
 - Checked with a headless phone-size Chrome (`/home/claude/work/go/shot.py`, API stubbed). The scanner still asks for
   one tap to save after reading (so a misread total cannot go straight into the books).
+
+## Card on file for pctires.ca (2026-12-11, built, NOT live)
+
+- Drill It Utility Services wants to text tire orders and have his card charged. Caleb agreed to do it through
+  Stripe. Built in the pctires repo on branch `card-on-file` (commit ba8c5d0), not merged: main = live site.
+- Customer side: `/card?c=CODE` (`card.html`) shows the terms, a tick box, then Stripe's hosted setup page
+  (Checkout `mode=setup`). Agreement recorded with terms version, time and IP. Or the card is tapped on the reader
+  (SetupIntent `card_present` → `generated_card`; credit cards only).
+- `functions/card-on-file.js` (POST /card-on-file): list / invite / invite_info / invite_start / invite_done / tap /
+  tap_status / tap_cancel / remove. Index in ORDERS_KV `cof:<mode>:index` (Stripe ids, brand, last4 only).
+- `terminal.js` `cof_charge` (owner token, idempotency key from the page): off-session PaymentIntent with
+  `metadata.source = 'pctires-reader'`, so `finalizeSuccess` records it like a reader payment (invoice, D1 payment
+  with `stripe_pi`, receipt, refunds). Label "Visa •••• 4242 (card on file)". Debit-only orders refuse it.
+- `reader.html`: "Cards on file" section + "Charge a card on file" on the order and walk-in cards (owner login).
+- Tested only against a mocked Stripe (`/home/claude/work/cof/t.mjs`) and by screenshots. First live test should be
+  Caleb's own card: link → add → $1 + HST walk-in charge → refund.
+- Caleb still holds Drill It's card number from this morning's order (#5062): it should be destroyed once the
+  customer has added the card himself. The security code may never be kept.

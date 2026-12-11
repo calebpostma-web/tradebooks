@@ -902,5 +902,5 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Proceed himself: Chrome blocks that popup for a scripted click; the confirmation link came through
   `intake_events` kind gmail_verify). "Disable forwarding" is still selected (no blanket forwarding). The nine
   filters from `docs/gmail-receipt-filters.xml` are imported there too (14 filters in that inbox). The PayPal one
-  was meant to be left out of the personal inbox (personal PayPal purchases) but got created: ask Caleb, delete if
-  he says so. QuickBooks filter there also catches invoices from other senders' companies (e.g. numbercrunch Inc).
+  was meant to be left out of the personal inbox (personal PayPal purchases) but got created; Caleb (Dec 11): he uses
+  PayPal about once a year, so it stays. QuickBooks filter there also catches invoices from other senders' companies (e.g. numbercrunch Inc).

@@ -732,3 +732,11 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Sep 8 DHL $65.32 (shipping), Sep 14 mini PC $639.82, Sep 15 memory $162.48 = $1,344.91.
   HST on the PayPal / DHL lines is the 13/113 estimate: an imported item may have no HST on the
   purchase and HST only in the DHL duties bill — check the receipts before claiming.
+- Later Dec 10: Costco BMO Nov 2 $146.90 → `dues` (membership renewal, $130 + HST). Koomans −$32 /
+  Andrea +$32 (personal, sent from the business by mistake and repaid) → `andreaLoan` both ways.
+  GOTCHA: `shareholder` has NO Bank-tab column (only Amex col 36), so a BMO line picked as
+  shareholder shows with every column blank — use `andreaLoan` for owner/personal money through BMO.
+  The two Chatham Christian donations were moved shareholder → andreaLoan for that reason.
+- Parks Blueberries receipts found in calebpostma@ mail: DFRobot order 372110 (PayPal, US$335 = sensor
+  SEN0657 US$249 + shipping US$86; no tax) → Amex $477.29 with hst_mode 'none'; DHL invoice
+  E103231436300 $65.32 = import HST $44.98 + clearance fee $18.00 + HST on fee $2.34 → hst_mode 47.32.

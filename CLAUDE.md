@@ -863,3 +863,12 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Not done yet: Gmail filters that auto-forward vendor receipts (Amazon, Anthropic, Bell, Google, QuickBooks
   invoices, PayPal) to the intake address — standing rules, need Caleb's yes; loading Andrea's "*" / "pdf" marks
   for past quarters; her PDF folder → links.
+- **Gmail receipt filters** (Caleb said yes, Dec 11): imported into postmacontracting@ (Settings → Filters → Import
+  filters; file kept at `docs/gmail-receipt-filters.xml`). Nine filters, all "Forward to the intake address, never
+  spam": Prema (noreply@accountedgeconnect.com, not quotes), QuickBooks invoices, Amazon order confirmations that
+  say "Postma Contracting", Anthropic receipts, Bell bills, Google payments, PayPal receipts, APC invoices,
+  Cloudflare invoices. That inbox now has 12 filters (orders, TDG, Interac + these).
+  calebpostma@ is NOT done: it has no verified forwarding address, and its Forwarding page only offers "forward a
+  copy of ALL incoming mail" — left on "Disable forwarding", nothing typed. Caleb has to add the intake address as
+  a forwarding address himself (Google asks the account owner to confirm); the Worker logs the confirmation code /
+  link in `intake_events` (kind gmail_verify). Then import the same file there.

@@ -448,7 +448,7 @@ export function attachReceipts(rows, layout, receipts) {
     if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
     const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
     if (!(mag > 0)) continue;
-    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= -2 && dayDiff(x.rcpt_date, r.date) <= 7)))
+    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (/^email/.test(x.source || '') ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (/^email/.test(x.source || '') ? 45 : 7))))
       .sort((a, b) => Math.abs(dayDiff(a.rcpt_date || r.date, r.date)) - Math.abs(dayDiff(b.rcpt_date || r.date, r.date)))[0];
     if (!cand) continue;
     used.add(cand.id);

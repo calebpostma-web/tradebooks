@@ -12,7 +12,7 @@ const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8,
 
 export function htmlText(html) {
   return String(html || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|tr|td|th|li|h\d)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#36;|&dollar;/g, '$').replace(/[ \t]+/g, ' ');
+    .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&#36;|&dollar;/g, '$').replace(/[ \t]+/g, ' ');
 }
 
 function ymd(s) {
@@ -50,6 +50,14 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
   const f = /-{3,}\s*Forwarded message\s*-{3,}[\s\S]{0,400}?From:\s*(.*?)(?:<([^>\s]+@[^>\s]+)>)?\s*[\r\n]+\s*Date:\s*([^\r\n]+)/i.exec(body)
     || /(?:^|\n)\s*From:\s*(.*?)<([^>\s]+@[^>\s]+)>\s*[\r\n]+\s*(?:Sent|Date):\s*([^\r\n]+)/i.exec(body);
   if (f) { forwarded = true; vName = f[1] || ''; vAddr = f[2] || vAddr; when = ymd(f[3]) || when; }
+  else if (/^\s*(fwd?|tr)\s*:/i.test(subject)) {
+    // Forwarded with no header block we can read: the subject often names the sender, and the body carries a date
+    forwarded = true;
+    const s = /\bfrom\s+(.{3,60}?)\s*$/i.exec(subject.replace(/^\s*((fwd?|tr|re)\s*:\s*)+/i, ''));
+    if (s) { vName = s[1]; vAddr = ''; }
+    const d = /(?:invoice date|date of issue|order date|receipt date|paid on|date)[^\n]{0,20}?((?:\d{4}-\d{2}-\d{2})|(?:[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}))/i.exec(body);
+    if (d) when = ymd(d[1]) || when;
+  }
   const flat = body.replace(/\r/g, '');
   let total = null;
   for (const label of TOTAL_LABELS) {

@@ -239,13 +239,23 @@ export default {
         return;
       }
       const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
-      const saved = await saveTdgDoc(env, doc, localDate(sent.toISOString()), /^fwd?:/i.test(subject) ? 'forward' : 'email');
+      // A forwarded copy (backfill of old invoices): the document date is the ORIGINAL email's, from the forwarded
+      // header block. Without it a doc we don't already know is not saved (today's date would put it in this month).
+      const isFwd = /^\s*(fwd?|tr)\s*:/i.test(subject);
+      let docDate = localDate(sent.toISOString()), known = true;
+      if (isFwd) {
+        const r = parseReceiptEmail({ subject, text: parsedMail.text || '', html: parsedMail.html || '', fromName: '', fromAddress: headerFrom, date: '' });
+        if (r.forwarded && r.date && /^\d{4}-\d\d-\d\d$/.test(r.date)) docDate = r.date;
+        else known = !!(await env.DB.prepare('SELECT number FROM tdg_docs WHERE number = ?1').bind(doc.number).first().catch(() => null));
+      }
+      if (!known) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', status: 'needs_review', detail: `Forwarded ${doc.number}: could not read the original date, not saved` }); return; }
+      const saved = await saveTdgDoc(env, doc, docDate, isFwd ? 'forward' : 'email');
       // File TDG's own PDF with the books (audit copy), and link it from the Amex line
       let filed = '';
       try {
         const pdf = (parsedMail.attachments || []).find(a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || ''));
         if (saved && pdf) {
-          const up = await fileToDrive(env, userId, ['AI Bookkeeper Receipts', localDate(sent.toISOString()).slice(0, 4), 'TDG'], `${doc.number}${doc.so ? ' ' + doc.so : ''}.pdf`, 'application/pdf', bytesOf(pdf));
+          const up = await fileToDrive(env, userId, ['AI Bookkeeper Receipts', docDate.slice(0, 4), 'TDG'], `${doc.number}${doc.so ? ' ' + doc.so : ''}.pdf`, 'application/pdf', bytesOf(pdf));
           if (up.ok) { await env.DB.prepare('UPDATE tdg_docs SET drive_url = ?2 WHERE number = ?1').bind(doc.number, up.url).run(); filed = ' · PDF filed'; }
           else filed = ' · PDF not filed: ' + up.error;
         }

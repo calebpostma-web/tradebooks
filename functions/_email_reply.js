@@ -1,0 +1,50 @@
+// Replies to the weekly email (Caleb, Dec 10: "Reply to the email would be amazing").
+// Pure helpers for the Worker: is this a reply from one of us, what did they write, and how a proposal reads in plain text.
+
+export const REPLY_SENDERS = /^(postmacontracting|calebpostma|andreamariepostma)@gmail\.com$/i;
+export const REPLY_TAG = /\[(?:confirm|ref)\s+([0-9a-f]{8})\]/i;
+
+/** A reply (or a new email) addressed to the books by one of the family, not a forwarded receipt. */
+export function isBooksReply(subject, from, hasFiles) {
+  if (!REPLY_SENDERS.test(String(from || '').trim())) return false;
+  const s = String(subject || '');
+  if (/^\s*(fwd?|tr)\s*:/i.test(s)) return false;                 // a forward is a receipt
+  if (REPLY_TAG.test(s) || /books this week|ai bookkeeper|^\s*(re:\s*)*(books|ask)\b/i.test(s)) return true;
+  return false;
+}
+
+/** The words they typed: everything above the quoted original. */
+export function replyText(text, html) {
+  let t = String(text || '');
+  if (t.trim().length < 2 && html) t = String(html).replace(/<blockquote[\s\S]*$/i, '').replace(/<div class="gmail_quote[\s\S]*$/i, '').replace(/<br\s*\/?>|<\/(p|div)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  const lines = t.replace(/\r/g, '').split('\n');
+  const out = [];
+  for (const l of lines) {
+    if (/^\s*>/.test(l)) break;
+    if (/^\s*On .{5,200}(wrote|écrit)\s*:\s*$/i.test(l) || /^\s*On .{5,80}$/.test(l) && /wrote:/i.test(lines[lines.indexOf(l) + 1] || '')) break;
+    if (/^-{2,}\s*(Original Message|Forwarded message)/i.test(l) || /^\s*From:\s.+@/i.test(l) || /^_{5,}$/.test(l)) break;
+    if (/^\s*Sent from my /i.test(l) || /^\s*Get Outlook for /i.test(l)) break;
+    out.push(l);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
+}
+
+export const isYes = t => /^\s*(yes|y|yep|yeah|ok|okay|confirm|confirmed|do it|go ahead|save( it| them)?|approved?)\b[\s.!]*$/i.test(String(t || '').split('\n')[0] || '');
+export const isNo = t => /^\s*(no|n|nope|cancel|don'?t|stop)\b[\s.!]*$/i.test(String(t || '').split('\n')[0] || '');
+
+const money = n => '$' + (Math.round(Math.abs(n) * 100) / 100).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** A parked proposal as plain text for the email. */
+export function proposalText(p) {
+  if (!p) return '';
+  const L = [];
+  if (p.type === 'invoice' && p.invoice) {
+    const v = p.invoice;
+    L.push(`${v.mode === 'add' ? 'Invoice #' + String(v.invNum).replace(/^#/, '') : 'New invoice'} to ${v.client || ''} (${v.company || ''})`);
+    for (const l of v.lines || []) L.push(`   ${String(l.desc).slice(0, 60).padEnd(60)} ${l.qty !== 1 ? (l.qty + ' x ' + money(l.rate)).padStart(16) : ''.padStart(16)} ${money(l.qty * l.rate).padStart(11)}`);
+    L.push(`   Subtotal ${money(v.sub)}${v.hst ? ', HST ' + money(v.hstAmt) : ', no HST'}, TOTAL ${money(v.total)}${v.mode === 'add' && v.before != null ? ' (was ' + money(v.before) + ')' : ''}`);
+  } else {
+    for (const c of p.changes || []) L.push(`   ${c.date}  ${c.book === 'household' ? 'Household' : c.account === 'AMEX' ? 'Amex' : 'BMO '}  ${String(c.name || c.desc || '').slice(0, 40).padEnd(40)} ${money(c.amount).padStart(11)}  →  ${c.to}${c.hst === 'none' ? ' (no HST)' : c.hst && c.hst !== 'auto' ? ' (HST ' + money(+c.hst) + ')' : ''}`);
+  }
+  return L.join('\n');
+}

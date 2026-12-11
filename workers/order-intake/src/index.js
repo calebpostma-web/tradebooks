@@ -30,6 +30,7 @@ import { weeklyReport, weeklyEmail } from '../../../functions/_weekly.js';
 import { getGoogleAccessToken } from '../../../functions/_google.js';
 import { uploadToDrive } from '../../../functions/_drive.js';
 import { parseReceiptEmail, receiptFilename, receiptFiles } from '../../../functions/_receipt_email.js';
+import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, proposalText } from '../../../functions/_email_reply.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
@@ -94,6 +95,76 @@ async function fileReceiptEmail(env, userId, parsedMail, { subject, headerFrom, 
     payload: { ...r, urls } });
 }
 
+/** The books' own intake address: replies to our emails come back to the Worker through it. */
+async function replyAddress(env, userId) {
+  try {
+    const uid = userId || await booksUserId(env);
+    const rows = (await env.DB.prepare('SELECT user_id, intake_token FROM profiles WHERE intake_token IS NOT NULL').all()).results || [];
+    const row = rows.find(r => r.user_id === uid) || null;
+    return row ? `orders-${row.intake_token}@${env.INTAKE_DOMAIN || 'aibookkeeper.ca'}` : null;
+  } catch (e) { return null; }
+}
+
+const ASK_EMAIL_URL = 'https://aibookkeeper.ca/api/ask-email';
+async function ticketCall(env, userId, kind, fields) {
+  const id = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO email_asks (id, user_id, kind, question, proposal_id, sender) VALUES (?1,?2,?3,?4,?5,?6)')
+    .bind(id, userId, kind, fields.question || null, fields.proposalId || null, fields.sender || null).run();
+  const res = await fetch(ASK_EMAIL_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: id }) });
+  const body = await res.json().catch(() => ({}));
+  return { ok: res.ok, body };
+}
+
+/**
+ * Andrea or Caleb replied to one of our emails (or wrote to the books with "Books" / "Ask" in the subject).
+ * Their words go to the Ask box; anything it wants to change comes back as a list with "Reply YES to save".
+ * A YES / NO reply to that settles it. Answers always go to the books inbox (ALERT_TO), whoever wrote.
+ */
+async function handleBooksReply(env, userId, parsedMail, { subject, headerFrom, to }) {
+  const auth = ((parsedMail.headers || []).filter(h => /^authentication-results$/i.test(h.key)).map(h => h.value).join(' ')) || '';
+  if (auth && !/(dkim|spf)=pass/i.test(auth)) {
+    await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: 'needs_review', detail: 'Reply not accepted: the sender could not be verified' });
+    return;
+  }
+  const replyTo = await replyAddress(env, userId);
+  const text = replyText(parsedMail.text || '', parsedMail.html || '');
+  const tag = (REPLY_TAG.exec(subject) || [])[1] || '';
+  const send = (subj, body) => sendAlert(env, { subject: subj, text: body + '\n\n(Reply to this email to answer or to ask something else.)', replyTo });
+  if (!text) { await send('AI Bookkeeper: I did not see a message', 'Your reply came through empty. Write what you want above the quoted email and send it again.'); return; }
+
+  // YES / NO to a list of changes we sent
+  if (tag && (isYes(text) || isNo(text))) {
+    const p = await env.DB.prepare("SELECT id FROM ask_proposals WHERE user_id = ?1 AND substr(id, 1, 8) = ?2 AND applied_at IS NULL AND cancelled_at IS NULL AND created_at >= datetime('now','-1 day')").bind(userId, tag.toLowerCase()).first();
+    if (!p) { await send('AI Bookkeeper: that one has expired', 'Those changes are more than a day old, or were already saved or cancelled. Tell me again what you want changed.'); return; }
+    const r = await ticketCall(env, userId, isYes(text) ? 'apply' : 'cancel', { proposalId: p.id, sender: headerFrom });
+    const b = r.body || {};
+    const msg = !r.ok ? 'That did not save: ' + (b.error || 'unknown error') + '. Nothing was changed.'
+      : b.cancelled ? 'Cancelled. Nothing was changed.'
+      : b.invoice ? `Saved as invoice #${b.invoice.invNum} for $${Number(b.invoice.total).toFixed(2)}. Open it in the app (Invoices) to download the PDF.`
+      : `Saved${b.business || b.household ? ': ' + [b.business ? b.business + ' business line(s)' : '', b.household ? b.household + ' household line(s)' : ''].filter(Boolean).join(', ') : ''}. The sheet updates in a minute or two.`;
+    await send('AI Bookkeeper: ' + (!r.ok ? 'not saved' : b.cancelled ? 'cancelled' : 'saved'), msg);
+    await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: r.ok ? 'booked' : 'error', detail: msg.slice(0, 200) });
+    return;
+  }
+
+  // Anything else is a question or an instruction for the Ask box
+  const r = await ticketCall(env, userId, 'ask', { question: text, sender: headerFrom });
+  const b = r.body || {};
+  if (!r.ok || !b.answer) {
+    await send('AI Bookkeeper: I could not answer that', 'Something went wrong on my side (' + (b.error || 'no answer') + '). Nothing was changed. Try again, or ask in the app.');
+    await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: 'error', detail: String(b.error || 'no answer').slice(0, 200) });
+    return;
+  }
+  const quoted = '> ' + text.split('\n').slice(0, 12).join('\n> ');
+  if (b.proposal) {
+    const pid = String(b.proposal.id).slice(0, 8);
+    await send(`AI Bookkeeper: reply YES to save [confirm ${pid}]`, `${b.answer}\n\n${proposalText(b.proposal)}\n\nReply YES to save this, or NO to cancel. Nothing is changed until you do. (Good for 24 hours.)\n\n${quoted}`);
+  } else {
+    await send('AI Bookkeeper: answer', `${b.answer}\n\n${quoted}`);
+  }
+  await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: 'booked', detail: (b.proposal ? 'Proposal sent for YES/NO: ' : 'Answered: ') + text.slice(0, 160) });
+}
+
 export default {
   async email(message, env, ctx) {
     const to = message.to || '';
@@ -134,6 +205,13 @@ export default {
 
     if (!userId) {
       await logIntake(env, { to, from: headerFrom, subject, kind: 'ignored', status: 'needs_review', detail: 'No account matches this intake address' });
+      return;
+    }
+
+    // ── A reply to one of our emails, or a note to the books from Andrea / Caleb ──
+    if (isBooksReply(subject, headerFrom)) {
+      try { await handleBooksReply(env, userId, parsedMail, { subject, headerFrom, to }); }
+      catch (e) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'reply', status: 'error', detail: 'Reply not handled: ' + e.message }); }
       return;
     }
 
@@ -274,7 +352,7 @@ export default {
       try {
         const r = await weeklyReport(env);
         let sent = false;
-        if (url.searchParams.get('send') === '1') { await sendAlert(env, weeklyEmail(r)); sent = true; }
+        if (url.searchParams.get('send') === '1') { await sendAlert(env, { ...weeklyEmail(r), replyTo: await replyAddress(env) }); sent = true; }
         return Response.json({ ok: true, sent, counts: r.counts });
       } catch (e) { return Response.json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, { status: 500 }); }
     }
@@ -316,7 +394,7 @@ export default {
       return;
     }
     if (event.cron === WEEKLY_CRON || /^0 12 \* \* /.test(event.cron || '')) {
-      try { const r = await weeklyReport(env); await sendAlert(env, weeklyEmail(r)); console.log('weekly', JSON.stringify(r.counts)); }
+      try { const r = await weeklyReport(env); await sendAlert(env, { ...weeklyEmail(r), replyTo: await replyAddress(env) }); console.log('weekly', JSON.stringify(r.counts)); }
       catch (e) { console.error('weekly report failed', e.message); }
       return;
     }
@@ -355,7 +433,7 @@ async function stripeJob(env, alsoDate) {
 
 // Plain-text email through Cloudflare Email Routing. The ALERT binding is
 // locked to one verified destination address (wrangler.toml).
-async function sendAlert(env, { subject, text }) {
+async function sendAlert(env, { subject, text, replyTo }) {
   if (!env.ALERT) { console.warn('No ALERT send_email binding; skipping alert'); return; }
   const from = env.ALERT_FROM || 'alerts@aibookkeeper.ca';
   const to = env.ALERT_TO || 'postmacontracting@gmail.com';
@@ -364,6 +442,7 @@ async function sendAlert(env, { subject, text }) {
     `From: AI Bookkeeper <${from}>`,
     `To: ${to}`,
     `Subject: ${subject}`,
+    ...(replyTo ? [`Reply-To: AI Bookkeeper <${replyTo}>`] : []),
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${crypto.randomUUID()}@aibookkeeper.ca>`,
     'MIME-Version: 1.0',

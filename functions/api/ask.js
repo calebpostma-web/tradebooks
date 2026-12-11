@@ -152,9 +152,14 @@ export async function onRequestPost({ request, env }) {
   try { b = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
   const question = String(b.question || '').trim().slice(0, 4000);
   if (!question) return json({ error: 'Ask a question' }, 400);
-  const history = (Array.isArray(b.history) ? b.history : []).slice(-8)
-    .filter(h => h && h.q && h.a).map(h => [{ role: 'user', content: String(h.q).slice(0, 4000) }, { role: 'assistant', content: String(h.a).slice(0, 8000) }]).flat();
+  const r = await runAsk(env, auth.userId, question, b.history);
+  return json(r.body, r.status);
+}
 
+/** The Ask box itself: used by the app (above) and by replies to the weekly email (api/ask-email.js). Returns { status, body }. */
+export async function runAsk(env, userId, question, historyIn) {
+  const history = (Array.isArray(historyIn) ? historyIn : []).slice(-8)
+    .filter(h => h && h.q && h.a).map(h => [{ role: 'user', content: String(h.q).slice(0, 4000) }, { role: 'assistant', content: String(h.a).slice(0, 8000) }]).flat();
   const today = localDate(new Date().toISOString());
   const from = fromDate(today);
   let ctx;
@@ -162,7 +167,7 @@ export async function onRequestPost({ request, env }) {
     const data = await loadBooksData(env, from, today);
     data.today = today;
     let sheetId = null;
-    try { sheetId = (await env.DB.prepare('SELECT sheet_id FROM profiles WHERE user_id = ?').bind(auth.userId).first())?.sheet_id || null; } catch (e) {}
+    try { sheetId = (await env.DB.prepare('SELECT sheet_id FROM profiles WHERE user_id = ?').bind(userId).first())?.sheet_id || null; } catch (e) {}
     const where = `WHERE THINGS ARE (give these links when she asks where something is):
 - Books Google Sheet: ${sheetId ? 'https://docs.google.com/spreadsheets/d/' + sheetId : '(not connected)'}. One tab per quarter for each of: 🧾 Sales (sales journal), 💳 Stripe, 🛞 TDG, 🔁 E-transfers, 🏦 Bank, 🟦 Amex, 📕 Payables (AP journal + totals by heading), 🧮 HST, 🏠 Home Office; plus 📌 AR & AP and 💬 Questions. Tab names end with the quarter, e.g. "🧾 Sales Q3 Oct to Dec 2026". The tab list is along the bottom of the sheet.
 - The app (https://aibookkeeper.ca/app): 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines), Receipt Scanner.
@@ -170,7 +175,7 @@ export async function onRequestPost({ request, env }) {
 `;
     ctx = where + booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
   } catch (e) {
-    return json({ error: 'Could not load the books: ' + e.message }, 500);
+    return { status: 500, body: { error: 'Could not load the books: ' + e.message } };
   }
 
   let hh = '';
@@ -200,7 +205,7 @@ export async function onRequestPost({ request, env }) {
       const { ok, bad } = await checkChanges(env, call.input && call.input.changes);
       if (ok.length) {
         const pid = crypto.randomUUID();
-        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, auth.userId, question.slice(0, 1000), JSON.stringify(ok)).run();
+        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, userId, question.slice(0, 1000), JSON.stringify(ok)).run();
         proposal = { id: pid, summary: String((call.input && call.input.summary) || '').slice(0, 300), changes: ok };
       }
       const said = proposal ? (answer ? answer + '\n\n' : '') + `Here's what I'd change (${ok.length} line${ok.length === 1 ? '' : 's'}). Nothing is saved until you tap Confirm.` : (answer || '');
@@ -212,10 +217,10 @@ export async function onRequestPost({ request, env }) {
   const icall = out ? (out.content || []).find(c => c.type === 'tool_use' && c.name === 'propose_invoice') : null;
   if (icall && !proposal) {
     try {
-      const r = await buildInvoiceProposal(env, auth.userId, icall.input || {}, today);
+      const r = await buildInvoiceProposal(env, userId, icall.input || {}, today);
       if (r.inv) {
         const pid = crypto.randomUUID();
-        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, auth.userId, question.slice(0, 1000), JSON.stringify({ type: 'invoice', invoice: r.inv })).run();
+        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, userId, question.slice(0, 1000), JSON.stringify({ type: 'invoice', invoice: r.inv })).run();
         proposal = { id: pid, type: 'invoice', invoice: r.inv };
         answer = ((answer ? answer + '\n\n' : '') + (r.inv.mode === 'add'
           ? `Here's invoice #${String(r.inv.invNum).replace(/^#/, '')} with the new line${r.inv.added.length === 1 ? '' : 's'}. Nothing is saved until you tap Confirm.`
@@ -228,8 +233,8 @@ export async function onRequestPost({ request, env }) {
   const u = (out && out.usage) || {};
   try {
     await env.DB.prepare(`INSERT INTO ask_log (user_id, question, answer, model, input_tokens, cached_tokens, output_tokens, error) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`)
-      .bind(auth.userId, question, answer, model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), u.cache_read_input_tokens || 0, u.output_tokens || 0, answer ? null : err).run();
+      .bind(userId, question, answer, model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), u.cache_read_input_tokens || 0, u.output_tokens || 0, answer ? null : err).run();
   } catch (e) { /* the log is a nice-to-have */ }
-  if (!answer) return json({ error: err || 'No answer' }, 502);
-  return json({ answer, proposal, from, to: today });
+  if (!answer) return { status: 502, body: { error: err || 'No answer' } };
+  return { status: 200, body: { answer, proposal, from, to: today } };
 }

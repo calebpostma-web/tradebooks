@@ -15,28 +15,34 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!auth) return json({ error: 'Sign in required' }, 401);
   let b;
   try { b = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
-  const p = await env.DB.prepare("SELECT * FROM ask_proposals WHERE id = ?1 AND user_id = ?2 AND created_at >= datetime('now','-1 day')").bind(String(b.proposalId || ''), auth.userId).first();
-  if (!p) return json({ error: 'That change has expired. Ask again.' }, 404);
-  if (p.applied_at) return json({ ok: true, already: true });
-  if (p.cancelled_at) return json({ error: 'That change was cancelled. Ask again.' }, 409);
-  if (b.cancel) {
+  const r = await applyProposal(env, auth.userId, b.proposalId, !!b.cancel, waitUntil);
+  return json(r.body, r.status);
+}
+
+/** Save (or cancel) one parked proposal. Used by the app and by a YES reply to the weekly email. Returns { status, body }. */
+export async function applyProposal(env, userId, proposalId, cancel, waitUntil) {
+  const p = await env.DB.prepare("SELECT * FROM ask_proposals WHERE id = ?1 AND user_id = ?2 AND created_at >= datetime('now','-1 day')").bind(String(proposalId || ''), userId).first();
+  if (!p) return { status: 404, body: { error: 'That change has expired. Ask again.' } };
+  if (p.applied_at) return { status: 200, body: { ok: true, already: true } };
+  if (p.cancelled_at) return { status: 409, body: { error: 'That change was cancelled. Ask again.' } };
+  if (cancel) {
     await env.DB.prepare("UPDATE ask_proposals SET cancelled_at = datetime('now') WHERE id = ?1").bind(p.id).run();
-    return json({ ok: true, cancelled: true });
+    return { status: 200, body: { ok: true, cancelled: true } };
   }
   let changes;
-  try { changes = JSON.parse(p.changes); } catch { return json({ error: 'Could not read that change' }, 500); }
+  try { changes = JSON.parse(p.changes); } catch { return { status: 500, body: { error: 'Could not read that change' } }; }
   // An invoice (new, or lines added to one): saved exactly as the Invoice Wizard saves it
   if (changes && changes.type === 'invoice') {
     const v = changes.invoice || {};
     const lines = (v.lines || []).map(l => ({ desc: l.desc, qty: +l.qty || 0, rate: +l.rate || 0, amt: Math.round((+l.qty || 0) * (+l.rate || 0) * 100) / 100 }));
     const claim = await env.DB.prepare("UPDATE ask_proposals SET applied_at = datetime('now') WHERE id = ?1 AND applied_at IS NULL").bind(p.id).run();
-    if (!claim.meta || !claim.meta.changes) return json({ ok: true, already: true });
-    const r = await saveInvoice(env, auth.userId, { company: v.company, invNum: String(v.invNum || '').replace(/^#/, ''), dateVal: v.date, dueVal: v.due, client: v.client, email: v.email,
+    if (!claim.meta || !claim.meta.changes) return { status: 200, body: { ok: true, already: true } };
+    const r = await saveInvoice(env, userId, { company: v.company, invNum: String(v.invNum || '').replace(/^#/, ''), dateVal: v.date, dueVal: v.due, client: v.client, email: v.email,
       desc: lines.map(l => l.desc).filter(Boolean).join('; ').slice(0, 480) || 'Services', sub: v.sub, hstAmt: v.hstAmt, total: v.total, hst: v.hst ? 'Yes' : 'No',
       category: v.category, notes: v.notes || '', sheetRow: v.sheetRow || null, lines });
     if (!r.ok) {
       await env.DB.prepare('UPDATE ask_proposals SET applied_at = NULL WHERE id = ?1').bind(p.id).run();
-      return json({ error: r.error || 'Could not save the invoice' }, 500);
+      return { status: 500, body: { error: r.error || 'Could not save the invoice' } };
     }
     if (r.websiteSale) {
       await env.DB.prepare(`INSERT INTO job_adjustments (job_key, action, kept, note) VALUES (?1,'price',?2,'Invoice changed from the Ask box')
@@ -44,7 +50,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
     const ping = fetch('https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync').catch(() => null);
     if (waitUntil) waitUntil(ping);
-    return json({ ok: true, invoice: { invNum: r.invNum, total: v.total, company: v.company } });
+    return { status: 200, body: { ok: true, invoice: { invNum: r.invNum, total: v.total, company: v.company } } };
   }
   const ops = [];
   let biz = 0, hh = 0;
@@ -62,7 +68,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       biz++;
     }
   }
-  if (!ops.length) return json({ error: 'Nothing to change' }, 400);
+  if (!ops.length) return { status: 400, body: { error: 'Nothing to change' } };
   ops.push(env.DB.prepare("UPDATE ask_proposals SET applied_at = datetime('now') WHERE id = ?1").bind(p.id));
   await env.DB.batch(ops);
   if (biz) {
@@ -71,5 +77,5 @@ export async function onRequestPost({ request, env, waitUntil }) {
     rebuildTabs({ waitUntil }, dates[0]);
   }
   if (hh) refreshHousehold(env, { waitUntil });
-  return json({ ok: true, business: biz, household: hh });
+  return { status: 200, body: { ok: true, business: biz, household: hh } };
 }

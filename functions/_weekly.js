@@ -70,7 +70,7 @@ export function weeklyEmail(r) {
     L.push(`PURCHASES OVER ${money(RECEIPT_OVER)} WITH NO RECEIPT ON FILE (${r.noReceipt.length}, ${money(tot)})`);
     for (const l of [...r.noReceipt].sort((a, b) => Math.abs(b.total) - Math.abs(a.total)).slice(0, 15)) L.push(line(l));
     if (r.noReceipt.length > 15) L.push(`   … and ${r.noReceipt.length - 15} smaller ones`);
-    L.push('   Snap each receipt with the Receipt Scanner in the app; it attaches itself to the charge and is saved to Google Drive.', '');
+    L.push('   If you have it, tick "I have the receipt" on the Statements page (there is a view of just these). Emailed receipts can be forwarded to the books; paper ones can be scanned in the app.', '');
   }
   if (r.customers.length) {
     L.push(`CUSTOMERS WHO OWE (${r.customers.length}, ${money(r.arTotal)})`);
@@ -79,6 +79,8 @@ export function weeklyEmail(r) {
   }
   if (r.hhPicks) L.push(`HOUSEHOLD BOOKS: ${r.hhPicks} line(s) with no category this year. Pick them in the app under Household.`, '');
   L.push('Open the app: https://aibookkeeper.ca/app', '', 'Sent every Monday morning by the order-intake Worker on aibookkeeper.ca.');
+  L.push('', 'YOU CAN REPLY TO THIS EMAIL', '   Tell me what a line was ("the Oct 4 Canadian Tire charge was tools"), or ask anything about the books.',
+    '   I send back what I would change, and nothing is saved until you reply YES.');
   const c = r.counts, bits = [];
   if (c.picks) bits.push(`${c.picks} to sort`);
   if (c.noReceipt) bits.push(`${c.noReceipt} receipts missing`);

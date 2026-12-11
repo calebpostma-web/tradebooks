@@ -26,7 +26,7 @@ function ymd(s) {
   return null;
 }
 
-const nice = s => String(s || '').replace(/["<>]/g, '').replace(/\s+/g, ' ').trim();
+const nice = s => String(s || '').replace(/["<>*_]/g, '').replace(/\s+/g, ' ').trim();
 function vendorFrom(name, address) {
   const n = nice(name);
   if (n && !/^(no-?reply|noreply|do-?not-?reply|billing|invoice|receipts?|orders?|auto-?confirm|notifications?|info|support|sales|accounts?)$/i.test(n)) return n.slice(0, 60);

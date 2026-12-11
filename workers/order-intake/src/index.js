@@ -57,8 +57,10 @@ async function fileReceiptEmail(env, userId, parsedMail, { subject, headerFrom, 
     if (seen) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'receipt', status: 'duplicate', detail: 'This email was already filed' }); return; }
   }
   const files = receiptFiles(parsedMail.attachments);
-  const looksLikeOne = /receipt|invoice|order|payment|bill|statement|confirmation|re[cç]u|facture/i.test(subject);
-  if (!files.length && !looksLikeOne) {
+  // Notices about a payment are not receipts ("Payment was declined", "service suspended", "card expiring")
+  const notice = /declined|suspended|failed|unsuccessful|expir|reminder|past due|overdue|will be updated|action required|verify|shipped|out for delivery|delivered|cancel/i.test(subject);
+  const looksLikeOne = !notice && /receipt|invoice|order|payment|bill|statement|confirmation|re[cç]u|facture/i.test(subject);
+  if ((!files.length && !looksLikeOne) || (notice && !files.some(a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || '')))) {
     await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'ignored', status: 'info', detail: 'Not an order, and nothing that looks like a receipt' + (fwdFor ? ` (forwarded by ${fwdFor})` : '') });
     return;
   }

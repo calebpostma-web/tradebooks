@@ -237,7 +237,7 @@ export function bankRows(lines, ctx) {
       const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
       const net = amt - dep.keepChange;
       push(rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
-        amt, 'hstSalesSplit', { hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
+        amt, 'hstSalesSplit', { revCat: j.invoice && j.invoice.kind === 'consulting' ? 'consulting' : undefined, hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
       continue;
     }
     // 4. Fixed rules
@@ -333,6 +333,18 @@ export function matchDeposits(jobs, bmoLines) {
   const out = new Map();
   const deps = bmoLines.filter(l => l.amount > 0 && /DEPOSIT/i.test(l.description) && !/STRIPE|E-?TRANSFER|DIRECT DEPOSIT/i.test(l.description))
     .sort((a, b) => a.line_date.localeCompare(b.line_date) || b.amount - a.amount);
+  // Postma Heating pays its invoices straight into the account (bill payment / direct deposit, "POSTMA MSP/DIV"):
+  // one that is exactly an open invoice's balance to them pays that invoice (tires or consulting).
+  for (const l of bmoLines.filter(x => x.amount > 0 && /POSTMA/i.test(x.description) && !/E-?TRANSFER/i.test(x.description)).sort((a, b) => a.line_date.localeCompare(b.line_date))) {
+    const c = Math.round(l.amount * 100);
+    const j = jobs.filter(x => !x.test && x.balance > 0 && x.balance === c && /postma/i.test(x.name || '')
+      && daysApart(x.date, l.line_date) >= -1 && daysApart(x.date, l.line_date) <= 120)
+      .sort((a, b) => daysApart(b.date, l.line_date) - daysApart(a.date, l.line_date))[0];
+    if (!j) continue;
+    j.payments.push({ date: l.line_date, bankDate: l.line_date, method: 'Direct deposit', amount: c, fee: 0, source: 'deposit', note: l.description });
+    j.balance = 0;
+    out.set(l.id, { job: j, keepChange: 0 });
+  }
   for (const l of deps) {
     const c = Math.round(l.amount * 100);
     const cands = jobs.filter(j => !j.test && j.balance > 0 && c >= j.balance && c - j.balance <= 500

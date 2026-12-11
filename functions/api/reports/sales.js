@@ -16,7 +16,7 @@ import { localDate } from '../../_stripe.js';
 import { salesLog, groupRows, WEEKDAY_ORDER } from '../../_reports.js';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
-const TYPE_ORDER = ['Tire sale', 'Tire swap', 'Flat repair', 'Balance & rotation', 'Install', 'TPMS', 'Other service', 'Unsorted'];
+const TYPE_ORDER = ['Tire sale', 'Tire swap', 'Flat repair', 'Balance & rotation', 'Install', 'TPMS', 'Other service', 'Consulting', 'Other invoice', 'Unsorted'];
 
 export const onRequestOptions = () => options();
 

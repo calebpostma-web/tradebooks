@@ -975,9 +975,10 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <label style="font-family:var(--mono);font-size:.65rem;letter-spacing:.1em;color:var(--ink3);text-transform:uppercase;display:block;margin-bottom:.4rem">Invoice number</label>
           <div class="inv-num-row">
             <div class="inv-num-disp" id="invNumDisp">1001</div>
-            <button class="btn-regen" onclick="regenInv()" title="Next number after the highest one in your Invoices tab">↺ Next #</button>
-            <input type="text" id="invNumCustom" maxlength="24" autocomplete="off" spellcheck="false" style="width:150px;padding:.48rem .6rem;border:1px solid var(--rule);border-radius:var(--radius);font-family:var(--mono);font-size:.85rem" placeholder="or type: PCT-10377" oninput="customInv(this.value)">
+            <button class="btn-regen" onclick="regenInv()" title="The next number in the one series shared with pctires.ca">↺ Next #</button>
+            <input type="text" id="invNumCustom" maxlength="24" autocomplete="off" spellcheck="false" style="display:none;width:150px;padding:.48rem .6rem;border:1px solid var(--rule);border-radius:var(--radius);font-family:var(--mono);font-size:.85rem" placeholder="or type: PCT-10377" oninput="customInv(this.value)">
           </div>
+          <div style="font-size:.74rem;color:var(--ink3);margin-top:.3rem">One number series for everything: tire orders on pctires.ca and invoices made here. A new invoice gets its number when you save it.</div>
           <div id="invNumWarn" style="display:none;font-size:.76rem;margin-top:.35rem"></div>
         </div>
         <div class="field-row">
@@ -4657,7 +4658,29 @@ function askRender(pending){
   log.scrollTop = log.scrollHeight;
 }
 // A change the Ask box has put up: the lines, what they become, and Confirm / Cancel
+function askInvoiceCard(h, i){
+  const p = h.p, v = p.invoice || {};
+  const added = new Set((v.added || []).map(l => l.desc + '|' + l.qty + '|' + l.rate));
+  const rows = (v.lines || []).map(l => { const isNew = v.mode === 'add' && added.has(l.desc + '|' + l.qty + '|' + l.rate);
+    return `<div style="display:flex;justify-content:space-between;gap:.6rem;padding:.3rem 0;border-top:1px solid var(--rule)"><span>${isNew ? '<strong style="color:var(--green)">+ </strong>' : ''}${esc(l.desc)}${l.qty !== 1 ? ' <span style="color:var(--ink3)">× ' + esc(String(l.qty)) + ' @ $' + fmtMoney(l.rate) + '</span>' : ''}</span><span style="font-family:var(--mono);white-space:nowrap">$${fmtMoney(l.qty * l.rate)}</span></div>`; }).join('');
+  const num = p.savedNum || String(v.invNum || '').replace(/^#/, '');
+  const head = `<div style="font-weight:600">${num ? 'Invoice #' + esc(num) : 'New invoice'} · ${esc(v.client || '')}</div><div style="color:var(--ink3);font-size:.8rem;margin-bottom:.3rem">${esc(v.company || '')} · ${esc(fmtDate(v.date))}${v.email ? ' · ' + esc(v.email) : ''}</div>`;
+  const tot = `<div style="display:flex;justify-content:space-between;padding-top:.4rem;border-top:1px solid var(--rule);color:var(--ink3);font-size:.82rem"><span>Subtotal $${fmtMoney(v.sub)}${v.hst ? ' + HST $' + fmtMoney(v.hstAmt) : ' (no HST)'}</span><strong style="color:var(--ink);font-size:.95rem">$${fmtMoney(v.total)}</strong></div>${v.mode === 'add' && v.before != null ? `<div style="color:var(--ink3);font-size:.78rem">was $${fmtMoney(v.before)}</div>` : ''}`;
+  const foot = p.status === 'done' ? `<div style="margin-top:.5rem;color:var(--green);font-weight:600">✓ Saved as invoice #${esc(num)}.</div><div style="margin-top:.4rem"><button class="btn btn-outline btn-sm" onclick="askOpenInvoice(${i})">Open it to download the PDF</button></div>`
+    : p.status === 'cancelled' ? '<div style="margin-top:.5rem;color:var(--ink3)">Cancelled. Nothing was saved.</div>'
+    : p.status === 'error' ? `<div style="margin-top:.5rem;color:var(--red)">${esc(p.err || 'Could not save')}</div><div style="margin-top:.4rem"><button class="btn btn-green btn-sm" onclick="askApply(${i})">Try again</button></div>`
+    : `<div style="margin-top:.6rem;display:flex;gap:.5rem"><button class="btn btn-green btn-sm" id="askOk${i}" onclick="askApply(${i})">Confirm and save</button><button class="btn btn-outline btn-sm" onclick="askApply(${i}, true)">Cancel</button></div>`;
+  return `<div style="margin-top:.6rem;padding:.6rem .75rem;border:1px solid var(--rule);border-radius:10px;background:var(--paper2,#fafaf7)">${head}${rows}${tot}${foot}</div>`;
+}
+async function askOpenInvoice(i){
+  const h = askHistory[i]; if (!h || !h.p || !h.p.savedNum) return;
+  askClose();
+  try { sessionStorage.setItem('tb_pending_invoice', 'invoice=' + encodeURIComponent(h.p.savedNum)); } catch(e){}
+  await invOpenFromLink();
+  try { setInvCompany(/contracting/i.test((h.p.invoice || {}).company || '') ? 'primary' : 'trading'); invUpdate(); } catch(e){}
+}
 function askCard(h, i){
+  if (h.p && h.p.type === 'invoice') return askInvoiceCard(h, i);
   const p = h.p; if (!p || !p.changes || !p.changes.length) return '';
   const rows = p.changes.map(c => `<div style="padding:.35rem 0;border-top:1px solid var(--rule)"><div>${esc(fmtDate(c.date))} · ${esc(c.book === 'household' ? 'Household' : c.account === 'AMEX' ? 'Amex' : 'BMO')} · <strong>$${fmtMoney(Math.abs(c.amount))}</strong></div>
     <div style="color:var(--ink3);font-size:.8rem">${esc(c.name || c.desc)}</div>
@@ -4675,7 +4698,7 @@ async function askApply(i, cancel){
     const res = await fetch(`${API_BASE}/ask-apply`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
       body: JSON.stringify({ proposalId: h.p.id, cancel: !!cancel }) });
     const d = await res.json().catch(() => ({}));
-    if (res.ok && d.ok) { h.p.status = cancel ? 'cancelled' : 'done'; if (!cancel) h.a = (h.a || '') + '\n\n(Confirmed and saved.)'; }
+    if (res.ok && d.ok) { h.p.status = cancel ? 'cancelled' : 'done'; if (!cancel && d.invoice) h.p.savedNum = String(d.invoice.invNum); if (!cancel) h.a = (h.a || '') + (d.invoice ? '\n\n(Saved as invoice #' + d.invoice.invNum + '.)' : '\n\n(Confirmed and saved.)'); }
     else { h.p.status = 'error'; h.p.err = d.error || ('Error ' + res.status); }
   } catch (e) { h.p.status = 'error'; h.p.err = 'Could not reach the server: ' + e.message; }
   askSave(); askRender();
@@ -6181,6 +6204,7 @@ function invUpdate(){
 }
 
 function invPrint(){
+  if(!invEditing){ toast('Save the invoice first: it gets its number when it is saved.'); return; }
   const win = window.open('','_blank');
   const doc = document.getElementById('invDoc').outerHTML;
   const coName = (INV_COMPANIES[activeCompany]||{}).name || 'Invoice';
@@ -6301,6 +6325,7 @@ async function invSendToSheets(){
     invoice: {
       company: co.name || USER_CONFIG?.businessName || '',
       invNum, dateVal, dueVal, client,
+      email: document.getElementById('invEmail')?.value.trim() || '',
       desc, sub, hstAmt, total,
       hst: effectiveHst ? 'Yes' : 'No',
       category,
@@ -6329,7 +6354,9 @@ async function invSendToSheets(){
     });
     const d = await r.json();
     if(d.ok){
-      invSyncWebsiteSale(invNum, total);
+      // The invoice gets its number from the shared series when it is saved; the form only showed a preview
+      if(d.invNum && String(d.invNum) !== String(invNum)){ const c0 = document.getElementById('invNumCustom'); if(c0) c0.value = ''; invSetNumber(String(d.invNum)); toast('Saved as invoice #' + d.invNum); }
+      if(d.websiteSale) invSyncWebsiteSale(invNum, total);
       btn.textContent = '✓ Sent!';
       btn.style.background = 'var(--green)';
       const sheetLink = USER_CONFIG?.sheetUrl ? `<a href="${USER_CONFIG.sheetUrl}" target="_blank" style="color:var(--green)">Open Sheet ↗</a>` : '';

@@ -25,6 +25,7 @@ export function jobType(j) {
   if (j.cancelled) return 'Cancelled order (fee kept)';
   const desc = String((j.invoice && j.invoice.description) || j.label || '').toLowerCase();
   const kind = j.invoice && j.invoice.kind;
+  if (kind === 'consulting') return 'Consulting';
   if (j.order || kind === 'order') return 'Tire sale';
   if (kind === 'walkin' || desc) {
     if (/purchase|new tires?|tires? sale|tires and i/.test(desc)) return 'Tire sale';
@@ -35,6 +36,7 @@ export function jobType(j) {
     if (/install|mount|tires? and i/.test(desc)) return 'Install';
     if (kind === 'walkin') return 'Other service';
   }
+  if (kind === 'books') return 'Other invoice';      // made in the app's Invoice Wizard
   return 'Unsorted';
 }
 

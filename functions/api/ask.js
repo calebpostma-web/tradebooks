@@ -13,6 +13,9 @@ import { localDate } from '../_stripe.js';
 import { ASK_GUIDE, booksContext } from '../_ask.js';
 import { CATS } from '../_bank.js';
 import { HH_CATS } from '../_household.js';
+import { findInvoice } from '../_invoices.js';
+import { draftFromOrder } from '../_invoice_draft.js';
+import { nextInvoiceNumber } from '../_invnum.js';
 
 // The one thing the Ask box may do: put up line-sorting changes for the person to confirm.
 const TOOLS = [{
@@ -41,7 +44,70 @@ const TOOLS = [{
     },
     required: ['changes'],
   },
+}, {
+  name: 'propose_invoice',
+  description: 'Put up a new invoice, or extra lines on an existing invoice, for the person to confirm. Nothing is saved until they tap Confirm. For a new invoice leave add_to_invoice out: it gets the next number in the shared series when saved. Prices are before HST. Work out cost-plus-markup prices yourself and round to cents.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      add_to_invoice: { type: 'string', description: 'Existing invoice number to add lines to, e.g. "5058". Leave out for a new invoice.' },
+      client: { type: 'string', description: 'Who the invoice is to (new invoice only).' },
+      email: { type: 'string', description: 'Optional: the email the invoice goes to, only if she gave it or it is on an earlier sale to the same customer.' },
+      date: { type: 'string', description: 'Invoice date yyyy-mm-dd. Leave out for today.' },
+      company: { type: 'string', enum: ['PC Tires', 'Postma Contracting Inc.'], description: 'Whose invoice: PC Tires for tires, parts and shop work; Postma Contracting Inc. for consulting and contracting.' },
+      category: { type: 'string', enum: ['Tire sales', 'Consulting Revenue', 'Contracting Revenue', 'Other Revenue'] },
+      hst: { type: 'boolean', description: 'Charge 13% HST. Leave out for yes.' },
+      notes: { type: 'string' },
+      lines: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'object', properties: {
+        desc: { type: 'string' }, qty: { type: 'number' }, rate: { type: 'number', description: 'Price each, before HST.' } }, required: ['desc', 'qty', 'rate'] } },
+    },
+    required: ['lines'],
+  },
 }];
+
+const r2 = n => Math.round(n * 100) / 100;
+const plus30 = s => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 30); return d.toISOString().slice(0, 10); };
+
+/** Turn a propose_invoice call into the full invoice that Confirm will save. Returns { inv } or { error }. */
+async function buildInvoiceProposal(env, userId, input, today) {
+  const add = (Array.isArray(input.lines) ? input.lines : []).slice(0, 30)
+    .map(l => ({ desc: String(l.desc || '').slice(0, 200), qty: r2(+l.qty || 0), rate: r2(+l.rate || 0) })).filter(l => l.desc && l.qty > 0 && l.rate >= 0);
+  if (!add.length) return { error: 'I need at least one line with a description, a quantity and a price.' };
+  let base = null;
+  const n = String(input.add_to_invoice || '').replace(/\D/g, '');
+  if (n) {
+    for (const key of [n, '#' + n]) {
+      const f = await findInvoice(env, userId, { invNum: key });
+      if (f.ok && f.invoice && !/^void/i.test(f.invoice.status || '')) {
+        const i = f.invoice;
+        base = { mode: 'add', invNum: i.invNum, sheetRow: i.sheetRow, client: i.client, email: '', date: i.date, due: i.due, category: i.category, notes: i.notes || '', hst: i.hstFlag !== 'No',
+          lines: (i.lines && i.lines.length ? i.lines : [{ desc: i.desc || 'As invoiced', qty: 1, rate: r2(i.sub) }]).map(l => ({ desc: l.desc, qty: +l.qty || 0, rate: +l.rate || 0 })) };
+        break;
+      }
+    }
+    if (!base) {
+      const d = await draftFromOrder(env, n, '');
+      if (!d.ok) return { error: `I can't find invoice #${n}.` };
+      const i = d.invoice;
+      base = { mode: 'add', invNum: String(i.invNum), sheetRow: null, client: i.client, email: i.email || '', date: i.date, due: i.due, category: i.category, notes: i.notes || '', hst: true, lines: i.lines };
+    }
+    base.before = r2(base.lines.reduce((s, l) => s + l.qty * l.rate, 0) * (base.hst ? 1.13 : 1));
+    base.lines = base.lines.concat(add);
+  } else {
+    const client = String(input.client || '').trim().slice(0, 120);
+    if (!client) return { error: 'Who is the invoice to?' };
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date || '') ? input.date : today;
+    const category = input.category || (input.company === 'Postma Contracting Inc.' ? 'Consulting Revenue' : 'Tire sales');
+    base = { mode: 'new', invNum: '', preview: await nextInvoiceNumber(env), sheetRow: null, client, email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.email || '') ? input.email : '',
+      date, due: plus30(date), category, notes: String(input.notes || '').slice(0, 500), hst: input.hst !== false, lines: add };
+  }
+  base.company = input.company || (/consult|contract/i.test(base.category || '') ? 'Postma Contracting Inc.' : 'PC Tires');
+  base.added = add;
+  base.sub = r2(base.lines.reduce((s, l) => s + l.qty * l.rate, 0));
+  base.hstAmt = base.hst ? r2(base.sub * 0.13) : 0;
+  base.total = r2(base.sub + base.hstAmt);
+  return { inv: base };
+}
 
 /** Check each proposed change against the books; returns { ok: [...display rows], bad: [reasons] }. */
 async function checkChanges(env, changes) {
@@ -141,6 +207,22 @@ export async function onRequestPost({ request, env }) {
       answer = (said + (bad.length ? `\n\nI couldn't set up ${bad.length} of them: ${bad.join('; ')}.` : '')).trim() || "I couldn't match that to a line in the books. Tell me the date and amount.";
     } catch (e) {
       answer = (answer ? answer + '\n\n' : '') + 'I tried to set up that change but it failed: ' + String(e.message || e).slice(0, 200);
+    }
+  }
+  const icall = out ? (out.content || []).find(c => c.type === 'tool_use' && c.name === 'propose_invoice') : null;
+  if (icall && !proposal) {
+    try {
+      const r = await buildInvoiceProposal(env, auth.userId, icall.input || {}, today);
+      if (r.inv) {
+        const pid = crypto.randomUUID();
+        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, auth.userId, question.slice(0, 1000), JSON.stringify({ type: 'invoice', invoice: r.inv })).run();
+        proposal = { id: pid, type: 'invoice', invoice: r.inv };
+        answer = ((answer ? answer + '\n\n' : '') + (r.inv.mode === 'add'
+          ? `Here's invoice #${String(r.inv.invNum).replace(/^#/, '')} with the new line${r.inv.added.length === 1 ? '' : 's'}. Nothing is saved until you tap Confirm.`
+          : `Here's the invoice. It gets its number${r.inv.preview ? ' (#' + r.inv.preview + ' if nothing else is sold first)' : ''} when you tap Confirm.`)).trim();
+      } else answer = ((answer ? answer + '\n\n' : '') + r.error).trim();
+    } catch (e) {
+      answer = (answer ? answer + '\n\n' : '') + 'I tried to set up that invoice but it failed: ' + String(e.message || e).slice(0, 200);
     }
   }
   const u = (out && out.usage) || {};

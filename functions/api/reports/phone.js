@@ -41,7 +41,7 @@ export async function onRequestGet({ request, env }) {
     const t = buildStatementTabs(data);
 
     // ── Tire shop this quarter
-    const log = salesLog(t.jobs, q.start, today);
+    const log = salesLog(t.jobs, q.start, today).filter(r => r.type !== 'Consulting');   // the tire shop only
     const sum = (a, f) => r2(a.reduce((s, x) => s + (+f(x) || 0), 0));
     const sales = sum(log, r => r.subtotal), gross = sum(log, r => r.profit);
     const pay = payablesRows(t.bank, t.amex, data.tdgDocs || [], data.statements || [], q.start, q.end)

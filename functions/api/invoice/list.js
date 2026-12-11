@@ -16,6 +16,7 @@
 
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { loadInvoices } from '../../_invoices.js';
+import { nextInvoiceNumber } from '../../_invnum.js';
 
 export const onRequestOptions = () => options();
 
@@ -32,6 +33,7 @@ export async function onRequestGet({ request, env }) {
   const invoices = [];
   let maxSeq = start - 1;
   for (const inv of res.invoices) {
+    if (/^void/i.test(inv.status || '')) continue;      // an order row replaced by its invoice
     invoices.push({
       invNum: inv.invNum, date: inv.date, client: inv.client, total: inv.total,
       status: inv.status, balanceDue: inv.balanceDue, paidSoFar: inv.paidSoFar,
@@ -46,6 +48,8 @@ export async function onRequestGet({ request, env }) {
     ok: true,
     invoices,
     numbers: invoices.map(i => i.invNum),
-    nextNumber: String(maxSeq + 1),
+    // One series for the website and the app: the website's invoice table has the running number
+    nextNumber: (await nextInvoiceNumber(env)) || String(maxSeq + 1),
+    sharedSeries: !!env.WEBSITE_DB,
   });
 }

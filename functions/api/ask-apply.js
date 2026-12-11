@@ -6,6 +6,7 @@ import { CATS } from '../_bank.js';
 import { HH_CATS } from '../_household.js';
 import { rebuildTabs } from '../_statements.js';
 import { refreshHousehold } from '../_household_sheet.js';
+import { saveInvoice } from '../_invoice_save.js';
 
 export const onRequestOptions = () => options();
 
@@ -24,6 +25,27 @@ export async function onRequestPost({ request, env, waitUntil }) {
   }
   let changes;
   try { changes = JSON.parse(p.changes); } catch { return json({ error: 'Could not read that change' }, 500); }
+  // An invoice (new, or lines added to one): saved exactly as the Invoice Wizard saves it
+  if (changes && changes.type === 'invoice') {
+    const v = changes.invoice || {};
+    const lines = (v.lines || []).map(l => ({ desc: l.desc, qty: +l.qty || 0, rate: +l.rate || 0, amt: Math.round((+l.qty || 0) * (+l.rate || 0) * 100) / 100 }));
+    const claim = await env.DB.prepare("UPDATE ask_proposals SET applied_at = datetime('now') WHERE id = ?1 AND applied_at IS NULL").bind(p.id).run();
+    if (!claim.meta || !claim.meta.changes) return json({ ok: true, already: true });
+    const r = await saveInvoice(env, auth.userId, { company: v.company, invNum: String(v.invNum || '').replace(/^#/, ''), dateVal: v.date, dueVal: v.due, client: v.client, email: v.email,
+      desc: lines.map(l => l.desc).filter(Boolean).join('; ').slice(0, 480) || 'Services', sub: v.sub, hstAmt: v.hstAmt, total: v.total, hst: v.hst ? 'Yes' : 'No',
+      category: v.category, notes: v.notes || '', sheetRow: v.sheetRow || null, lines });
+    if (!r.ok) {
+      await env.DB.prepare('UPDATE ask_proposals SET applied_at = NULL WHERE id = ?1').bind(p.id).run();
+      return json({ error: r.error || 'Could not save the invoice' }, 500);
+    }
+    if (r.websiteSale) {
+      await env.DB.prepare(`INSERT INTO job_adjustments (job_key, action, kept, note) VALUES (?1,'price',?2,'Invoice changed from the Ask box')
+        ON CONFLICT(job_key) DO UPDATE SET action = 'price', kept = excluded.kept, note = excluded.note, created_at = datetime('now')`).bind('#' + r.invNum, v.total).run();
+    }
+    const ping = fetch('https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync').catch(() => null);
+    if (waitUntil) waitUntil(ping);
+    return json({ ok: true, invoice: { invNum: r.invNum, total: v.total, company: v.company } });
+  }
   const ops = [];
   let biz = 0, hh = 0;
   for (const c of changes) {

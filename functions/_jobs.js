@@ -271,7 +271,7 @@ function finishJob(j, hstByLine) {
       j.total = c(j.adjust.kept); j.hst = Math.round(j.total * 13 / 113); j.taxBasis = 'sale'; j.subtotal = j.total - j.hst;
       j.balance = j.total - paid;
       j.profit = j.subtotal - (j.tdgTotal != null ? j.tdgTotal - j.tdgHst : 0) - j.stripeFee;
-      j.priceNote = ` (price changed at the counter from $${d(j.orderTotal).toFixed(2)}${j.adjust.note ? ': ' + j.adjust.note : ''})`;
+      j.priceNote = /^Invoice (edited|changed)/i.test(j.adjust.note || '') ? ` (invoice changed from $${d(j.orderTotal).toFixed(2)})` : ` (price changed at the counter from $${d(j.orderTotal).toFixed(2)}${j.adjust.note ? ': ' + j.adjust.note : ''})`;
     }
     const last = j.payments.filter(p => p.amount > 0).slice(-1)[0];
     j.missingOrder = !!(j.pct && !o);
@@ -373,6 +373,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     if (j.taxBasis === 'assumed' && !j.test) notes.push('No sale record found: HST taken as 13/113 of what was paid.');
     if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
     if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
+    if (j.invoice && /^books:/.test(j.invoice.ref || '')) notes.push('Invoice made in the app (Invoice Wizard).');
     if (j.missingOrder) notes.push('Order email not loaded yet: TDG order and tire count missing.');
     if (j.tdgOpen) notes.push('No TDG invoice yet. If the order was cancelled, TDG owes a refund on the card.');
     if (j.tdgExpected != null && j.tdgActual != null && j.tdgExpected !== j.tdgActual) notes.push(`TDG invoiced $${d(j.tdgActual).toFixed(2)}; the order email expected $${d(j.tdgExpected).toFixed(2)}.`);
@@ -380,7 +381,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     const ref = [j.pct, j.invoiceNo ? '#' + j.invoiceNo : ''].filter(Boolean).join(' ') || (j.label || '');
     row([
       j.date, j.name || j.label || '', j.tdgInvoiceNos || '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
-      d(j.total), d(j.hst), d(j.subtotal), 'Tires',
+      d(j.total), d(j.hst), d(j.subtotal), j.invoice && j.invoice.kind === 'consulting' ? 'Consulting' : j.invoice && j.invoice.kind === 'books' && !/tire|tpms|sensor|install|mount/i.test(j.invoice.description || '') ? 'Other' : 'Tires',
       j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} ${/cash/i.test((j.order && j.order.payment_label) || '') ? 'Cash' : 'Stripe'}` : 'No',
       j.deposit ? d(Math.max(0, j.total - j.deposit)) : 0, j.methods || '', j.status, '',
       j.tires || '', j.tdgTotal != null ? d(j.tdgTotal) : '', j.tdgHst != null ? d(j.tdgHst) : '',

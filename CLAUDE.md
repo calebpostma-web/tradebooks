@@ -837,3 +837,29 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Canadian Tire Jun 28 $1,099.69 → smallTools (jacks, heavy torque wrench; no single item over $500); Planet Print
   Jun 4 $253.12 → advert (business cards / t-shirts; move to uniforms if it was shirts); the 3 Amazon lines →
   shopSupply. Business books Apr 1 – Dec 11: 715 statement lines, 0 ❓.
+
+## Receipts going forward (2026-12-11)
+
+- Caleb: make everything easy from here on first, then load the past in reverse. Andrea already keeps every
+  receipt (her workbooks' Receipt column: "*" in Q1/Q2, "pdf" / "*" in Q3; Caleb: if she says she has it, she does).
+- **Emailed receipts** (`functions/_receipt_email.js`, Worker `fileReceiptEmail`): anything that reaches the intake
+  address and is not an order / TDG / e-transfer / website receipt copy is filed as a receipt: PDF or photo
+  attachments (else the email itself as .html) → Drive `AI Bookkeeper Receipts/<year>/From email/` named
+  `<date> <vendor> <total> <file>`; row in `receipts` (source `email` | `email-forward`, ref = message id so a
+  repeat is filed once). Vendor / date come from the forwarded header block when a person forwards it. Amount and
+  HST are read by pattern (no AI in the Worker); no amount → filed, intake status `needs_review`, won't self-link.
+  `attachReceipts` links by exact amount; emailed receipts match a charge −5…+45 days from the receipt date
+  (bills are paid later), scanner receipts stay −2…+7.
+- **TDG PDFs**: the invoice / credit memo PDF on each TDG email → Drive `AI Bookkeeper Receipts/<year>/TDG/<number> <SO>.pdf`,
+  `tdg_docs.drive_url`, linked from the Amex line's Receipt cell. Not yet seen live (first TDG email after Dec 11 will show it).
+- **"I have the receipt"** (`line_receipts`, migration 0021, `POST /api/statements/receipt {lineId|lineIds, have}`):
+  tick on each purchase in 🏦 Statements; new filter "Show purchases over $100 with no receipt yet" with one
+  button to mark the whole list. Marked lines show `✓ on file` in the Receipt column and drop off the weekly email.
+- Tested live Dec 11: Capital Automotive invoice 12416 forwarded from calebpostma@ → filed, read as $68.61 / HST
+  $7.89 / Nov 19, linked to the BMO Nov 19 e-transfer line. Tick / untick round trip OK.
+- `profiles` has TWO rows for postmacontracting@: user 2 (token g7…) and user 3 (token bw…). The live mail flow
+  (TDG, e-transfers, orders) and the books are user 3. A test sent to user 2's address is logged and ignored.
+- TDG credit memo CM5156447101 $717.64 arrived Dec 10 = the Bezaire 18" return (INV730683).
+- Not done yet: Gmail filters that auto-forward vendor receipts (Amazon, Anthropic, Bell, Google, QuickBooks
+  invoices, PayPal) to the intake address — standing rules, need Caleb's yes; loading Andrea's "*" / "pdf" marks
+  for past quarters; her PDF folder → links.

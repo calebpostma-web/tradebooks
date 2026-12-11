@@ -11,6 +11,12 @@
 
 export const TDG_SENDER = /tirediscountergroup\.ca/i;
 
+// The books match TDG documents to orders and card charges from this date (the first website order emails).
+// Older invoices loaded later (Dec 11 PDF backfill) are source 'archive': kept for the PDF link on the Amex
+// line, left out of order matching and the payables journal so finished quarters do not move.
+export const TDG_BOOKS_FROM = '2026-09-23';
+export const tdgLive = d => d && d.source !== 'archive';
+
 export function isTdgDocEmail(subject, from) {
   return /Tire Discounter Group Inc\.?:\s*(Invoice|Credit Memo)\s*#/i.test(subject || '') ||
     (TDG_SENDER.test(from || '') && /(Invoice|Credit Memo)\s*#/i.test(subject || ''));

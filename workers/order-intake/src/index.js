@@ -19,7 +19,7 @@ import { parseOrderEmail } from '../../../functions/_pctires_order.js';
 import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../../functions/_order_intake.js';
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
 import { syncStripe, localDate } from '../../../functions/_stripe.js';
-import { isTdgDocEmail, parseTdgEmail, saveTdgDoc } from '../../../functions/_tdg.js';
+import { isTdgDocEmail, parseTdgEmail, saveTdgDoc, TDG_BOOKS_FROM } from '../../../functions/_tdg.js';
 import { isTdgStatementEmail, parseTdgStatementPdf, saveTdgStatement } from '../../../functions/_tdg_statement.js';
 import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../functions/_etransfer.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
@@ -30,7 +30,7 @@ import { weeklyReport, weeklyEmail } from '../../../functions/_weekly.js';
 import { getGoogleAccessToken } from '../../../functions/_google.js';
 import { uploadToDrive } from '../../../functions/_drive.js';
 import { parseReceiptEmail, receiptFilename, receiptFiles } from '../../../functions/_receipt_email.js';
-import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, proposalText } from '../../../functions/_email_reply.js';
+import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, REPLY_SENDERS, proposalText } from '../../../functions/_email_reply.js';
 import { emailHtml, emailPlain } from '../../../functions/_email_format.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
@@ -106,6 +106,38 @@ async function replyAddress(env, userId) {
   } catch (e) { return null; }
 }
 
+/**
+ * Old emails sent to the books in one go: in Gmail, tick the emails → ⋮ → "Forward as attachment". Each attached
+ * email is read as the original (its own sender, subject and date). Used for the TDG invoice PDF backfill
+ * (Caleb, Dec 11: "save it all to Drive"); anything that is not a TDG invoice / credit memo is counted and left.
+ * One Google token and one folder lookup per year for the whole batch (Workers Free: 50 subrequests).
+ */
+async function fileAttachedEmails(env, userId, emls, { subject, headerFrom, to }) {
+  const tok = await getGoogleAccessToken(env, userId);
+  const folders = {};
+  let filed = 0, known = 0, added = 0, skipped = 0, failed = 0; const notes = [];
+  for (const a of emls.slice(0, 20)) {
+    let inner;
+    try { inner = await PostalMime.parse(bytesOf(a)); } catch (e) { failed++; continue; }
+    const s = inner.subject || '', f = inner.from?.address || '';
+    if (!/tirediscountergroup\.ca$/i.test(f) || !isTdgDocEmail(s, f)) { skipped++; continue; }
+    const doc = parseTdgEmail({ subject: s, text: inner.text || String(inner.html || '').replace(/<[^>]+>/g, ' ') });
+    if (!doc.ok || !inner.date) { failed++; notes.push((s.match(/#(\w+)/) || [])[1] || 'unread'); continue; }
+    const docDate = localDate(new Date(inner.date).toISOString());
+    const had = await env.DB.prepare('SELECT drive_url FROM tdg_docs WHERE number = ?1').bind(doc.number).first().catch(() => null);
+    if (!had) { if (!(await saveTdgDoc(env, doc, docDate, docDate < TDG_BOOKS_FROM ? 'archive' : 'forward'))) { failed++; continue; } added++; } else known++;
+    if (had && had.drive_url) continue;
+    const pdf = (inner.attachments || []).find(x => /pdf/i.test(x.mimeType || '') || /\.pdf$/i.test(x.filename || ''));
+    if (!pdf || !tok.ok) { if (!pdf) notes.push(doc.number + ' no PDF'); continue; }
+    const year = docDate.slice(0, 4);
+    const up = await uploadToDrive(tok.accessToken, { folderPath: ['AI Bookkeeper Receipts', year, 'TDG'], folderId: folders[year], filename: `${doc.number}${doc.so ? ' ' + doc.so : ''}.pdf`, mimeType: 'application/pdf', bytes: bytesOf(pdf) });
+    if (up.ok) { folders[year] = up.folderId; filed++; await env.DB.prepare('UPDATE tdg_docs SET drive_url = ?2 WHERE number = ?1').bind(doc.number, up.url).run(); }
+    else { failed++; notes.push(doc.number + ' ' + up.error); }
+  }
+  await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', status: failed ? 'needs_review' : 'booked',
+    detail: `Attached emails: ${emls.length}. TDG PDFs filed ${filed}, already known ${known}, new ${added}, not TDG ${skipped}, failed ${failed}${emls.length > 20 ? ' (only the first 20 were read)' : ''}${notes.length ? ' · ' + notes.slice(0, 8).join('; ') : ''}`.slice(0, 480) });
+}
+
 const ASK_EMAIL_URL = 'https://aibookkeeper.ca/api/ask-email';
 async function ticketCall(env, userId, kind, fields) {
   const id = crypto.randomUUID();
@@ -176,7 +208,7 @@ export default {
     let rawText = '';
     try {
       rawText = await new Response(message.raw).text();
-      parsedMail = await PostalMime.parse(rawText);
+      parsedMail = await PostalMime.parse(rawText, { forceRfc822Attachments: true });
     } catch (e) {
       await logIntake(env, { to, from: envelopeFrom, subject: '', kind: 'error', status: 'error', detail: 'MIME parse failed: ' + e.message });
       return;
@@ -208,6 +240,15 @@ export default {
 
     if (!userId) {
       await logIntake(env, { to, from: headerFrom, subject, kind: 'ignored', status: 'needs_review', detail: 'No account matches this intake address' });
+      return;
+    }
+
+    // ── Several old emails forwarded as attachments by one of us (backfill) ──
+    const emls = (parsedMail.attachments || []).filter(a => /message\/rfc822/i.test(a.mimeType || '') || /\.eml$/i.test(a.filename || ''));
+    const authRes = ((parsedMail.headers || []).filter(h => /^authentication-results$/i.test(h.key)).map(h => h.value).join(' ')) || '';
+    if (emls.length && REPLY_SENDERS.test(String(headerFrom).trim()) && (!authRes || /(dkim|spf)=pass/i.test(authRes))) {
+      try { await fileAttachedEmails(env, userId, emls, { subject, headerFrom, to }); }
+      catch (e) { await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', status: 'error', detail: 'Attached emails not handled: ' + e.message }); }
       return;
     }
 

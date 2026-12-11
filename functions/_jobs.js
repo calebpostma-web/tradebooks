@@ -18,7 +18,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 import { localDate, shortDate } from './_stripe.js';
-import { matchTdg } from './_tdg.js';
+import { matchTdg, tdgLive } from './_tdg.js';
 import { matchEtransfers } from './_etransfer.js';
 import { matchDeposits } from './_bank.js';
 
@@ -34,7 +34,7 @@ export async function loadBooksData(env, from, to) {
     env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
-    env.DB.prepare('SELECT number, kind, doc_date, so, rma, amount, po FROM tdg_docs WHERE doc_date >= ?1').bind(back),
+    env.DB.prepare('SELECT number, kind, doc_date, so, rma, amount, po, source, drive_url FROM tdg_docs WHERE doc_date >= ?1').bind(back),
   ]).catch(async () => [...await env.DB.batch([
     env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
@@ -216,7 +216,7 @@ export function buildJobs(data) {
   // 8. Cash / cheque deposits on the BMO statement (phase 4b)
   const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'));
   for (const { job: j } of deposits.values()) finishJob(j, hstByLine);
-  const tdg = matchTdg(all, (data.tdgDocs || []).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
+  const tdg = matchTdg(all, (data.tdgDocs || []).filter(tdgLive).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
   for (const j of all) {
     if (j.tdgActual != null) {
       j.tdgExpected = j.tdgTotal;

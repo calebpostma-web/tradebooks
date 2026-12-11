@@ -71,6 +71,7 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
   // whose order-time charge (up to 14 days earlier) would also fall inside an uploaded statement
   const covered = dt => amexPeriods.some(p => daysTo(p.period_start, dt) >= 14 && dt <= p.period_end);
   for (const d of tdgDocs || []) {
+    if (d.source === 'archive') continue;   // old invoices kept only for their PDF
     if (!inR(d.doc_date) || seen.has(d.number)) continue;
     // In a month whose Amex statement is uploaded, but never charged to the card: TDG paid it from money it was holding
     if (covered(d.doc_date) && daysTo(d.doc_date, amexEnd) >= 4) {

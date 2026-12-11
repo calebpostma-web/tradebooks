@@ -5746,6 +5746,7 @@ function customInv(v){
 /** Called when the Invoice Wizard tab opens: load known numbers, default to next. */
 async function invNumberInit(){
   const known = await invLoadKnown(false);
+  if(invEditing) return;      // an open invoice keeps its number (this load can finish after the invoice is opened)
   const custom = document.getElementById('invNumCustom');
   if(known && !(custom && custom.value)) invSetNumber(known.nextNumber);
   else invCheckDuplicate();

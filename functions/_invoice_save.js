@@ -40,7 +40,7 @@ export async function saveInvoice(env, userId, inv) {
   const depositDate = String(inv.depositDate || '').trim();
 
   // The shared number series: what the website's invoice table says about this number
-  const site = invNum ? await websiteInvoice(env, invNum) : null;
+  let site = invNum ? await websiteInvoice(env, invNum) : null;
   const booksFields = { kind: booksKind(category), date: inv.dateVal, customer: inv.client, email: inv.email, description: inv.desc,
     preTax: sub, tax: hstAmt, total, note: inv.company || '' };
 
@@ -50,6 +50,8 @@ export async function saveInvoice(env, userId, inv) {
     if (!found.ok) return { ok: false, error: found.error };
     const existing = found.invoice;
     if (!existing) return { ok: false, error: `No invoice at row ${inv.sheetRow}`, http: 404 };
+    // A saved invoice never changes its number
+    if (existing.invNum && String(existing.invNum).replace(/^#/, '') !== invNum.replace(/^#/, '')) { invNum = String(existing.invNum); site = await websiteInvoice(env, invNum); }
 
     // Payments already recorded stay as they are. If the legacy deposit date
     // is being set for the first time and there's no payment yet, treat it as

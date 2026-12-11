@@ -928,3 +928,8 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Receipts by phone: aibookkeeper.ca/scan (photo → read → Drive → linked to the statement line by amount).
 - Open question to Caleb: "I don't want the duplicate to show up" — which duplicate (McElroy's TDG deposit CD96410
   $1,007.42 in the TDG-holding figure, or the MOVED #5039 line)? Not changed.
+- Dec 11: #5060 PCT-OCJTU2 "Dave Abaute" = Dave A Baute. Paid by RBC cheque #354, $2,218.82, dated Dec 11 (manual_payments,
+  Cheque). When it is deposited at BMO, `matchDeposits` should link the deposit so it is not counted twice.
+- McElroy duplicate: Caleb cancelled TDG order 728994 by email from calebpostma@ on Nov 29; TDG (Simone McCalla) replied
+  Nov 30 "request to cancel has been sent off to the warehouse". The $1,007.42 deposit CD96410 was still on TDG's Dec 1
+  statement: refund expected on the December Amex statement.

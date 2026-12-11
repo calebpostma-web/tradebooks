@@ -710,3 +710,21 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   in the same cached block, with a guide line to keep household and company apart. Before this it
   had no household data (Andrea's Dec 8 "Buying for family / friends" question). Works on phones:
   the 💬 Ask button is on /app and on /money (hidden only in scan mode).
+
+## Caleb's picks (2026-12-10)
+
+- line_choices set by hand (note starts "Caleb Dec 10"): Canadian Tire Sarnia Oct 27 $225.40 battery →
+  vehicle (not a personal vehicle), $25.39 → smallTools; Ray-Mac Nov 2 $206.01 → smallTools (Oct 30
+  BMO $375.95 stays shopSupply, Andrea's pick); Canadian Tire Oct 4 $109.56 + Nov 30 BMO $197.72 →
+  smallTools ("Canadian Tire is tools"; gas bar lines are fuel, so no vendor rule); Capital Automotive
+  Equipment $68.61 → repairs (tire machine parts); Nov Amazon ×7 → shopSupply.
+- Chatham Christian e-transfers from the business BMO (Nov 5 $250, Nov 24 $200 OFSAA) = personal
+  donations (Caleb: donate personally, not a sponsorship) → `shareholder`; receipts in their own names.
+- Parks Blueberries (a billable greenhouse controls job; details live in another project): Amex Sep 14
+  $639.82 mini PC + Sep 15 $162.48 memory → `parts`, named "Parks Blueberries job materials". No
+  invoice to that customer in the books yet.
+- APC: INV1012604 (Nov 30, $294.23, calipers for the 2010 Grand Caravan) was billed to Postma Heating's
+  APC account; Caleb and Sheri agreed it comes off the monthly bill → when the monthly payment is
+  short by that, book the difference as vehicle repair with $33.85 HST.
+- Still ❓ in Q3: BMO Oct 29 ABM deposit $160, Costco $146.90, "PC Tires" −$1.13, Koomans −$32 /
+  Andrea +$32, Broadbent +$50 deposit.

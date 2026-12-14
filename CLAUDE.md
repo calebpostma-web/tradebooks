@@ -968,3 +968,6 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   Caleb's own card: link → add → $1 + HST walk-in charge → refund.
 - Caleb still holds Drill It's card number from this morning's order (#5062): it should be destroyed once the
   customer has added the card himself. The security code may never be kept.
+- Dec 14: Caleb's Amex app screenshots, Nov 29 – Dec 14, show no refund of the McElroy $1,007.42 (CD96410). Amex
+  balance set to $20,638.09 as of Dec 14 (card_balances). Follow-up sent from calebpostma@ to Simone McCalla
+  (simone.mccalla@tirediscountergroup.ca), cc postmacontracting@, in the "Order 728994" thread.

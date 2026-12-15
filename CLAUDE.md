@@ -1000,3 +1000,16 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Books: manual_payments id 1 ($450 cash) re-keyed to `REPLACED:PCT-QKX7WV` (not deleted) because the website now
   has the cash. Journal: #5053 PAID $711.69 (incl. $6.16 card fee, charged as #5056); #5056 stays as MOVED.
 - Website numbers 5000–5068: 69 invoices, none missing (Dec 15).
+
+## Counter changes on the reader (2026-12-15)
+
+- Caleb: customers pay part cash / part card, or drop the install ("their buddy is putting them on"). pctires main:
+  reader order page, owner-only box "split the payment or change the order":
+  - **Card for part of it**: `charge` with `amount` (owner only, $1 ≤ amount ≤ due). Cash / e-transfer part still
+    via "Paid another way" (any amount), before or after.
+  - **No install: tires only** / **Change the price** (new price before tax + required reason): action
+    `change_order` → KV snapshot (`installRemoved`, `priceAdjust`, `priceReason`, `changes[]`), tax at the order's
+    own rate, total / due; refuses if already paid more than the new total (refund first). Website D1 invoice keeps
+    its number; `updateInvoiceAmounts` sets pre_tax / tax / total and appends "Changed at the counter …" to the note.
+  - Books: the website invoice total already wins in `_jobs.js`; the Sales tab note now shows the counter change.
+- Tested against a fake Stripe + KV + D1 (`/home/claude/work/counter/t.mjs`, test and live modes).

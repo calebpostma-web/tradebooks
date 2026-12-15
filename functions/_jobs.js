@@ -75,7 +75,7 @@ export async function loadBooksData(env, from, to) {
   if (env.WEBSITE_DB) {
     try {
       const [iv, pm] = await env.WEBSITE_DB.batch([
-        env.WEBSITE_DB.prepare('SELECT seq, ref, kind, created_at, order_number, customer, description, pre_tax, tax, total, status FROM invoices WHERE created_at >= ?1').bind(back),
+        env.WEBSITE_DB.prepare('SELECT seq, ref, kind, created_at, order_number, customer, description, pre_tax, tax, total, status, note FROM invoices WHERE created_at >= ?1').bind(back),
         env.WEBSITE_DB.prepare('SELECT id, invoice_seq, at, method, amount, stripe_pi, note FROM payments WHERE at >= ?1').bind(back),
       ]);
       invoices = iv.results || []; payments = pm.results || []; websiteOk = true;
@@ -376,6 +376,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
     if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
     if (j.invoice && /^books:/.test(j.invoice.ref || '')) notes.push('Invoice made in the app (Invoice Wizard).');
+    if (j.invoice && /Changed at the counter/.test(j.invoice.note || '')) notes.push(String(j.invoice.note).split(' | ').filter(x => /Changed at the counter/.test(x)).join(' | '));
     if (j.missingOrder) notes.push('Order email not loaded yet: TDG order and tire count missing.');
     if (j.tdgOpen) notes.push('No TDG invoice yet. If the order was cancelled, TDG owes a refund on the card.');
     if (j.tdgExpected != null && j.tdgActual != null && j.tdgExpected !== j.tdgActual) notes.push(`TDG invoiced $${d(j.tdgActual).toFixed(2)}; the order email expected $${d(j.tdgExpected).toFixed(2)}.`);

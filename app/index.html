@@ -3898,6 +3898,21 @@ const CLAUDE_PROXY = '/claude-proxy';
 // silently and every AI feature failed) — use the undated alias.
 const CLAUDE_MODEL = 'claude-sonnet-5';
 
+// The reply can start with a thinking block (empty text), so join every text
+// block instead of reading content[0]. Reading only [0] made receipt scans come back
+// empty: "the AI reply was not in the expected format" (Dec 14, Petro-Canada / Canadian Tire).
+function claudeText(d) {
+  return (d.content || []).filter(b => b && b.type === 'text').map(b => b.text || '').join('').trim();
+}
+// Pull the first {...} object out of a reply, even with ``` fences or words around it.
+function parseJsonReply(raw) {
+  const s = String(raw || '').replace(/```json|```/g, '').trim();
+  try { return JSON.parse(s); } catch (e) {}
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a >= 0 && b > a) return JSON.parse(s.slice(a, b + 1));
+  throw new Error('JSON: no object in reply');
+}
+
 async function callClaude(prompt, maxTokens = 1000) {
   const token = localStorage.getItem(AUTH_KEY);
   const r = await fetch(CLAUDE_PROXY, {
@@ -3914,7 +3929,7 @@ async function callClaude(prompt, maxTokens = 1000) {
   });
   const d = await r.json();
   if (d.error) throw new Error(d.error);
-  return d.content?.[0]?.text || '';
+  return claudeText(d);
 }
 
 async function callClaudeWithImage(prompt, b64, mediaType) {
@@ -3927,7 +3942,7 @@ async function callClaudeWithImage(prompt, b64, mediaType) {
     },
     body: JSON.stringify({
       model: CLAUDE_MODEL,
-      max_tokens: 1000,
+      max_tokens: 2000,
       messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
         { type: 'text', text: prompt }
@@ -3936,7 +3951,7 @@ async function callClaudeWithImage(prompt, b64, mediaType) {
   });
   const d = await r.json();
   if (d.error) throw new Error(d.error);
-  return d.content?.[0]?.text || '';
+  return claudeText(d);
 }
 
 async function callClaudeWithPDF(prompt, b64, maxTokens = 4096) {
@@ -3959,7 +3974,7 @@ async function callClaudeWithPDF(prompt, b64, maxTokens = 4096) {
   });
   const d = await r.json();
   if (d.error) throw new Error(d.error);
-  return d.content?.[0]?.text || '';
+  return claudeText(d);
 }
 
 
@@ -6746,8 +6761,8 @@ Return ONLY a JSON object with these exact fields:
 {
   "date": "YYYY-MM-DD or empty string",
   "vendor": "merchant/store name",
-  "total": "total amount as number string e.g. 45.18",
-  "hst": "HST/GST amount if visible, else calculate as total/(1+taxRate)*taxRate rounded to 2 decimal places. Use the applicable provincial tax rate.",
+  "total": "the amount paid, tax included, as number string e.g. 45.18 (if the photo shows more than one receipt, read the biggest, clearest one)",
+  "hst": "total sales tax on the receipt. In Ontario that is 13% HST. Gas stations (Petro-Canada, Esso, Shell…) often print it in two parts, federal and provincial (FHST + PHST, or GST + PST portion): ADD the parts together. If no tax is printed, calculate total/1.13*0.13. Round to 2 decimals.",
   "net": "total minus hst, rounded to 2 decimal places",
   "category": "exactly one of: ${getExpCats().join(', ')}",
   "confidence": "High, Medium, or Low",
@@ -6763,8 +6778,11 @@ No other text, just the JSON.`;
     } else {
       raw = await callClaudeWithImage(prompt, rcptB64, rcptMediaType);
     }
-    const clean=raw.replace(/```json|```/g,'').trim();
-    rcptResult=JSON.parse(clean);
+    if(!String(raw||'').trim()){
+      // Empty reply: try once more before giving up.
+      raw = rcptMediaType==='application/pdf' ? await callClaudeWithPDF(prompt, rcptB64, 1000) : await callClaudeWithImage(prompt, rcptB64, rcptMediaType);
+    }
+    rcptResult=parseJsonReply(raw);
     rcptShowResult();
   } catch(e){
     console.error('Receipt scan failed:',e);

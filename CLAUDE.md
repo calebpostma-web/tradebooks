@@ -971,3 +971,13 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - Dec 14: Caleb's Amex app screenshots, Nov 29 – Dec 14, show no refund of the McElroy $1,007.42 (CD96410). Amex
   balance set to $20,638.09 as of Dec 14 (card_balances). Follow-up sent from calebpostma@ to Simone McCalla
   (simone.mccalla@tirediscountergroup.ca), cc postmacontracting@, in the "Order 728994" thread.
+
+## Receipt scanner fix (2026-12-14)
+
+- Scans of a Petro-Canada and a Canadian Tire receipt failed with "the AI reply was not in the expected
+  format". Cause: the model's reply now often starts with a `thinking` block (empty text) and
+  `callClaude*` read only `content[0].text` → empty string → JSON.parse failed. Now `claudeText(d)` joins
+  every text block; `parseJsonReply` strips fences / extra words; an empty reply is retried once; image
+  calls get max_tokens 2000. Prompt: gas stations print HST as FHST + PHST → add them (Petro-Canada
+  $7.03 + $11.25 = $18.28); with two receipts in one photo it reads the biggest one.
+- Live test: Petro-Canada Dec 14 $158.91 / HST $18.28; Canadian Tire #021 Dec 14 $227.40 / HST $26.16.

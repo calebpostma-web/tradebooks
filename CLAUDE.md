@@ -1,5 +1,18 @@
 # tradebooks — project notes for Claude
 
+## The one rule (Caleb, said many times, last on 2026-12-15)
+
+**Make Andrea's life easier.** Caleb's words: "Making my wife's life easier is the only thing that matters."
+She is the person who uses this every day. Before building or changing anything, ask: does this take a step away
+from her, or add one? Take your time and do it properly (Caleb: "take your time for the credits"). What that means
+in practice:
+
+- She should never have to type something the system can already see (a deposit, a name, an amount, a date).
+- She should never have to ask Caleb what a number is: the answer belongs in the books, with a note saying why.
+- She should never have to keep a second copy (her spreadsheet, a deleted PDF, a note on paper) for the books to be right.
+- Read `ask_log` first. Every question she asks the Ask box is a place the books fell short: fix the cause, not just the answer.
+- Plain words, big buttons, one obvious next step. Nothing she saves may be lost or renumbered.
+
 ## What this is
 
 A free, personalized bookkeeping web app for **Caleb Postma**, a Chatham-Kent

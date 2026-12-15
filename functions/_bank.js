@@ -237,7 +237,7 @@ export function bankRows(lines, ctx) {
       const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
       const net = amt - dep.keepChange;
       push(rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
-        amt, 'hstSalesSplit', { revCat: j.invoice && j.invoice.kind === 'consulting' ? 'consulting' : undefined, hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
+        amt, 'hstSalesSplit', { revCat: j.invoice && j.invoice.kind === 'consulting' ? 'consulting' : undefined, hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.recorded ? 'The payment recorded by hand on this sale, now on the statement.' : dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
       continue;
     }
     // 4. Fixed rules
@@ -342,7 +342,15 @@ export function matchDeposits(jobs, bmoLines) {
     const j = jobs.filter(x => !x.test && x.balance > 0 && x.balance === c && /postma/i.test(x.name || '')
       && daysApart(x.date, l.line_date) >= -1 && daysApart(x.date, l.line_date) <= 120)
       .sort((a, b) => daysApart(b.date, l.line_date) - daysApart(a.date, l.line_date))[0];
-    if (!j) continue;
+    if (!j) {
+      // Already recorded by hand on the sale as a direct deposit (Andrea saw it in the BMO app before the
+      // statement came: #342282, $3,817.50): link the statement line to that payment, don't count it again.
+      let hit = null;
+      for (const x of jobs) for (const p of x.payments) if (!hit && !x.test && !p.depositLine && /direct deposit|eft/i.test(p.method || '') && p.amount === c
+        && Math.abs(daysApart(p.date, l.line_date)) <= 14) hit = { j: x, p };
+      if (hit) { hit.p.depositLine = l.id; hit.p.bankDate = l.line_date; out.set(l.id, { job: hit.j, keepChange: 0, recorded: true }); }
+      continue;
+    }
     j.payments.push({ date: l.line_date, bankDate: l.line_date, method: 'Direct deposit', amount: c, fee: 0, source: 'deposit', note: l.description });
     j.balance = 0;
     out.set(l.id, { job: j, keepChange: 0 });

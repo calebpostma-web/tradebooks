@@ -1018,3 +1018,20 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   (amount before tax + required note) → its own invoice line ("Added — TPMS sensor", "Price adjusted down — only 2
   tires") in `snap.extraLines`; the note goes into the website invoice note → Sales journal notes. Never below what
   is already paid (no refunds). `price` (whole new price) is still in the API, no button.
+
+## Invoices from before the 5000 numbers (2026-12-15)
+
+- Andrea asked the Ask box why Postma Heating paid $3,817.50 (December BMO app); the books had nothing. It is her
+  invoice **#342282**, Nov 23, emailed to Sheri: 4 Nexen N'blue 215/55R16 @ $162.14 + 8 Yokohama Geolandar AT4
+  LT245/75R16 @ $341.22 = $3,378.32 + HST $439.18. She made it in the Invoice Wizard, downloaded the PDF and never
+  saved it (before Dec 10 the PDF didn't need a save). Her words: "I just save them as a PDF and then delete it."
+- Her sent mail holds many 3422xx invoices never saved in the app (only 342281 is in 🧾 Invoices): 342281 Onion Barn
+  May 4, 342282 Windmill May 19 AND Nov 23 Postma (number used twice), 342287, 342289, 342292, 342296, 342300,
+  342303, 342308, 342309, 342311, 342313, 342314, 342315, 342317 David Dease Oct 9 AND Oct 26 to Postma (twice).
+- New table `old_invoices` (migration 0023, run): invoices sent before the shared series. `loadBooksData` adds them
+  to `invoices` in the website-invoice shape (`old: true`, key `#<number>`, or `#<number> (<date>)` when a number
+  was used twice), so they are sales in the journal / AR / Ask box. Gap check limited to 5000–9999.
+- #342282 loaded; paid by manual_payments id 14 (Direct deposit, dated Dec 15 until the statement). `_bank.js`
+  Postma-deposit matcher: when no open invoice matches, a BMO POSTMA credit equal to a hand-recorded direct-deposit
+  payment (±14 days) links to it (`recorded: true`) → tire sale, not "PCI monthly consulting", not counted twice.
+- Not loaded yet: the other 3422xx invoices (offered to Caleb).

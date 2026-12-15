@@ -81,6 +81,18 @@ export async function loadBooksData(env, from, to) {
       invoices = iv.results || []; payments = pm.results || []; websiteOk = true;
     } catch (e) { console.warn('WEBSITE_DB read failed', e.message); }
   }
+  // Invoices sent before the shared 5000 series (Andrea's 3422xx PDFs, never saved in the books):
+  // same shape as a website invoice so they are sales like any other. A number used twice gets the date on its key.
+  try {
+    const old = (await env.DB.prepare('SELECT * FROM old_invoices WHERE inv_date >= ?1 ORDER BY inv_date').bind(back.slice(0, 10)).all()).results || [];
+    const seen = new Map();
+    for (const o of (await env.DB.prepare('SELECT number FROM old_invoices').all()).results || []) seen.set(o.number, (seen.get(o.number) || 0) + 1);
+    for (const o of old) invoices.push({
+      seq: seen.get(o.number) > 1 ? o.number + ' (' + o.inv_date + ')' : o.number, ref: 'old:' + o.id, kind: o.kind || 'books',
+      created_at: o.inv_date + 'T17:00:00Z', order_number: null, customer: o.customer, description: o.description,
+      pre_tax: o.pre_tax, tax: o.tax, total: o.total, status: 'issued', note: o.note || '', old: true,
+    });
+  } catch (e) { /* old_invoices not migrated yet */ }
   return {
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
     tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
@@ -376,6 +388,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
     if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
     if (j.invoice && /^books:/.test(j.invoice.ref || '')) notes.push('Invoice made in the app (Invoice Wizard).');
+    if (j.invoice && j.invoice.old) notes.push('Invoice from before the 5000 numbers (PDF emailed, not saved in the app). ' + (j.invoice.note || ''));
     if (j.invoice && /Changed at the counter/.test(j.invoice.note || '')) notes.push(String(j.invoice.note).split(' | ').filter(x => /Changed at the counter/.test(x)).join(' | '));
     if (j.missingOrder) notes.push('Order email not loaded yet: TDG order and tire count missing.');
     if (j.tdgOpen) notes.push('No TDG invoice yet. If the order was cancelled, TDG owes a refund on the card.');
@@ -393,7 +406,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     if (!j.test) { tot += j.total; hst += j.hst; bal += Math.max(0, j.balance); fee += j.stripeFee; }
   }
   // Every invoice number is accounted for: say so if one in this quarter's run isn't in the books
-  const nums = jobs.map(j => +j.invoiceNo).filter(n => n >= 5000).sort((a, b) => a - b);
+  const nums = jobs.map(j => +j.invoiceNo).filter(n => n >= 5000 && n < 10000).sort((a, b) => a - b);
   const gaps = [];
   for (let n = nums[0]; nums.length && n <= nums[nums.length - 1]; n++) if (!nums.includes(n)) gaps.push('#' + n);
   row([], '');

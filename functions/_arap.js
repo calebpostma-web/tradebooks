@@ -24,12 +24,12 @@ export function arapFrom(data, from, today) {
   const customers = salesLog(jobs, from, today)
     .filter(r => r.balance > 0.004)
     .map(r => ({ date: r.date, invoice: r.invoice || '', order: r.order || '', customer: r.customer || '', what: String(r.description || r.type || '').slice(0, 80),
-      total: r.total, paid: r.paid, owing: r.balance, age: days(r.date, today), deposit: r.deposit || 0 }))
+      total: r.total, paid: r.paid, owing: r.balance, age: days(r.date, today), deposit: r.deposit || 0, saleKey: r.key, notes: r.notes || [] }))
     .sort((a, b) => a.date.localeCompare(b.date));
   const byKey = new Map(jobs.map(j => [j.pct || ('#' + j.invoiceNo), j]));
   for (const c of customers) {
     const j = byKey.get(c.order) || byKey.get('#' + String(c.invoice).replace(/^#/, ''));
-    c.key = c.order || (c.invoice ? '#' + String(c.invoice).replace(/^#/, '') : '');
+    c.key = c.order || (c.invoice ? '#' + String(c.invoice).replace(/^#/, '') : '');   // order number first: corrections saved earlier are keyed that way
     if (j && j.adjust && j.adjust.action === 'ok') { c.note = 'Checked: ' + (j.adjust.note || 'correct as it is.'); c.checked = true; }
   }
   for (const c of customers) {

@@ -44,6 +44,10 @@ export function proposalText(p) {
     L.push(`**${v.mode === 'add' ? 'Invoice #' + String(v.invNum).replace(/^#/, '') : 'New invoice'} to ${cell(v.client || '')}** (${cell(v.company || '')})`, '', '| Item | Qty | Each | Amount |', '|---|---:|---:|---:|');
     for (const l of v.lines || []) L.push(`| ${cell(String(l.desc).slice(0, 70))} | ${l.qty} | ${money(l.rate)} | ${money(l.qty * l.rate)} |`);
     L.push('', `Subtotal ${money(v.sub)}${v.hst ? ', HST ' + money(v.hstAmt) : ', no HST'}, **total ${money(v.total)}**${v.mode === 'add' && v.before != null ? ' (was ' + money(v.before) + ')' : ''}`);
+  } else if (p.type === 'sale') {
+    for (const i of p.items || []) L.push(i.kind === 'payment'
+      ? `- **Payment on ${cell(i.label)}**: ${money(i.amount)} by ${cell(String(i.method).toLowerCase())} on ${i.date}. Owing goes from ${money(i.owingBefore)} to ${money(i.owingAfter)}.`
+      : `- **Note on ${cell(i.label)}**: ${cell(i.note)}`);
   } else {
     L.push('| Date | Account | What | Amount | Becomes |', '|---|---|---|---:|---|');
     for (const c of p.changes || []) L.push(`| ${c.date} | ${c.book === 'household' ? 'Household' : c.account === 'AMEX' ? 'Amex' : 'BMO'} | ${cell(String(c.name || c.desc || '').slice(0, 40))} | ${money(c.amount)} | ${cell(c.to)}${c.hst === 'none' ? ' (no HST)' : c.hst && c.hst !== 'auto' ? ' (HST ' + money(+c.hst) + ')' : ''} |`);

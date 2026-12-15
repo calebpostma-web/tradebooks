@@ -99,12 +99,16 @@ export async function saveInvoice(env, userId, inv) {
   if (depositRequired > 0 && depositDate) {
     payments.push({ date: depositDate, method: 'e-transfer', amount: Math.min(depositRequired, total), kind: 'deposit', pending: true, recordedAt: new Date().toISOString() });
   }
+  // An invoice made for money that has already come in ("make the invoice" on the no-invoice list)
+  if (inv.paidBy && +inv.paidBy.amount > 0) {
+    payments.push({ date: inv.paidBy.date || inv.dateVal || '', method: inv.paidBy.method || 'e-transfer', amount: Math.min(round2(+inv.paidBy.amount), total), kind: 'payment', recordedAt: new Date().toISOString() });
+  }
   const { status, balanceDue, paid } = deriveStatus({ total, payments, depositRequired });
 
   const row = {
     invNum, date: inv.dateVal || '', client: inv.client || '', desc: inv.desc || '',
     sub, hst: hstAmt, total, hstFlag: inv.hst || 'Yes', due: inv.dueVal || '',
-    status, datePaid: '', notes: inv.notes ? String(inv.notes) : '', category,
+    status, datePaid: status === 'Paid' && inv.paidBy ? (inv.paidBy.date || '') : '', notes: inv.notes ? String(inv.notes) : '', category,
     depositAmount: depositRequired, depositDate, balanceDue, lines, payments,
   };
   const a = await appendInvoiceRow(env, userId, row);

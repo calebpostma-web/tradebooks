@@ -94,7 +94,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.pa
 const cents = n => Math.round(Number(n || 0) * 100);
 
 /** Name score 0–3: last name match is worth 2, first name 1 (Matt ~ Matthew, Jeff ~ Jeffery). A one-word name counts as both. */
-function nameScore(a, b) {
+export function nameScore(a, b) {
   const x = normName(a), y = normName(b);
   if (!x.length || !y.length) return 0;
   let sc = 0;
@@ -118,7 +118,9 @@ function nameScore(a, b) {
  * Outgoing: name contains PREMA → supplier payment (memo = Prema invoice),
  * ANDREA POSTMA → owner/pay, anything else → for Andrea to label.
  */
-export function matchEtransfers(jobs, etransfers) {
+export function matchEtransfers(jobs, etransfers, byHand) {
+  const links = (byHand && byHand.links) || new Map();
+  const findJob = (byHand && byHand.findJob) || (() => null);
   const rows = [];
   const byPct = new Map(jobs.map(j => [String(j.pct || '').toUpperCase(), j]));
   const bySeq = new Map();
@@ -137,6 +139,19 @@ export function matchEtransfers(jobs, etransfers) {
     touched.add(job);
     row.kind = 'sale'; row.job = job; row.note = `${job.pct || job.key} ${job.name || ''} (${how})`.trim();
     if (e.needs_claim) row.note += '. Had to be claimed: check it reached the bank';
+  };
+
+  // An e-transfer payment already typed onto a sale (the website's "paid another way", or recorded in the app)
+  // and not yet tied to its Interac email
+  const recorded = p => (p.source === 'website' || p.source === 'manual') && /e-?transfer/i.test(p.method || '') && !p.etRef && p.amount > 0;
+  const covers = (p, e) => p.amount <= cents(e.amount) && cents(e.amount) - p.amount <= 500;   // same money, or rounded up by ≤ $5
+  // Tie the email to that payment: counted once. The payment takes the day the money really came.
+  const linkPay = (row, job, p, e, how) => {
+    p.etRef = e.ref || e.id || 'linked'; p.bankDate = e.et_date;
+    if (e.et_date < p.date) { p.recordedOn = p.date; p.date = e.et_date; }
+    row.kind = 'sale'; row.job = job; row.keepCents = cents(e.amount) - p.amount;
+    row.note = `${job.pct || job.key} ${job.name || ''} (${how})`.trim();
+    touched.add(job);
   };
 
   // Pass 1: classify; link website-recorded e-transfers; memo and full-balance matches
@@ -164,8 +179,17 @@ export function matchEtransfers(jobs, etransfers) {
       }
       continue;
     }
-    // 0. The website already recorded this e-transfer against a sale: link it, don't add it twice.
-    const site = jobs.map(j => ({ j, p: j.payments.find(p => p.source === 'website' && /e-?transfer/i.test(p.method) && !p.etRef
+    // 0a. Tied by hand to a sale ("make the invoice" / "it's this invoice" in the app)
+    const lk = links.get('et:' + e.id);
+    if (lk && !lk.job_key) row.noInvoice = lk.reason || 'no invoice';
+    const tied = lk && lk.job_key ? findJob(lk.job_key) : null;
+    if (tied) {
+      const p = tied.payments.find(p => recorded(p) && covers(p, e));
+      if (p) linkPay(row, tied, p, e, 'tied by hand'); else attach(row, tied, e, 'tied by hand');
+      continue;
+    }
+    // 0. The website (or the app) already recorded this e-transfer against a sale: link it, don't add it twice.
+    const site = jobs.map(j => ({ j, p: j.payments.find(p => recorded(p)
       && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
       .filter(x => x.p).sort((a, b) => nameScore(b.j.name, e.name) - nameScore(a.j.name, e.name))[0];
     if (site) {
@@ -182,6 +206,14 @@ export function matchEtransfers(jobs, etransfers) {
     const full = open().filter(j => inWindow(j, e) && pays(j, e)).map(j => ({ j, sc: nameScore(j.name, e.name) }))
       .filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
     if (full) { attach(row, full.j, e, 'name + amount'); continue; }
+    // 2b. The invoice was made, and the e-transfer typed onto it, well after the money came (Andrea, Dec 15:
+    //     invoices #5069–#5071 for November e-transfers). Same name, same money (or rounded up ≤ $5), up to 75 days
+    //     later, and no other e-transfer from them sits beside that payment's own date.
+    const late = jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => recorded(p) && covers(p, e)
+      && daysBetween(e.et_date, p.date) > 5 && daysBetween(e.et_date, p.date) <= 75
+      && !sorted.some(o => o !== e && o.done && o.direction === 'in' && covers(p, o) && Math.abs(daysBetween(o.et_date, p.date)) <= 5)) }))
+      .filter(x => x.p && x.sc >= 2).sort((a, b) => b.sc - a.sc || (cents(e.amount) - a.p.amount) - (cents(e.amount) - b.p.amount))[0];
+    if (late) { linkPay(row, late.j, late.p, e, 'invoice made later'); continue; }
     later.push(row);
   }
   // Pass 2: part payments. First and last name must match, one sale only, no more than the balance.

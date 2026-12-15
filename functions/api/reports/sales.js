@@ -11,7 +11,10 @@
 // ════════════════════════════════════════════════════════════════════
 
 import { authenticateRequest, json, options } from '../../_shared.js';
-import { loadBooksData, buildJobs } from '../../_jobs.js';
+import { loadBooksData } from '../../_jobs.js';
+import { buildStatementTabs } from '../../_statements.js';
+import { moneyNoInvoice } from '../../_noinvoice.js';
+import { nextInvoiceNumber } from '../../_invnum.js';
 import { localDate } from '../../_stripe.js';
 import { salesLog, groupRows, WEEKDAY_ORDER } from '../../_reports.js';
 
@@ -33,7 +36,11 @@ export async function onRequestGet({ request, env }) {
   try {
     const data = await loadBooksData(env, from, to);
     data.today = today;
-    const { jobs, etransfers } = buildJobs(data);
+    const built = buildStatementTabs(data);
+    const { jobs, etransfers } = built;
+    // Money in the bank in this window, booked as a sale, with no invoice behind it
+    let noInvoice = { items: [], hidden: [], total: 0 };
+    try { noInvoice = moneyNoInvoice(data, built, from, to); } catch (e) { noInvoice.error = String(e.message || e); }
     const log = salesLog(jobs, from, to);
 
     // Customer e-transfers in this window that no sale explains (walk-ins before Nov 10,
@@ -48,6 +55,8 @@ export async function onRequestGet({ request, env }) {
       byType: groupRows(log, r => r.type, TYPE_ORDER),
       byWeekday: groupRows(log, r => r.weekday, WEEKDAY_ORDER),
       byMonth: groupRows(log, r => r.date.slice(0, 7)).sort((a, b) => a.key.localeCompare(b.key)),
+      noInvoice,
+      nextNumber: await nextInvoiceNumber(env).catch(() => null),
       unmatchedEtransfers: {
         count: loose.length,
         total: Math.round(loose.reduce((s, r) => s + r.e.amount, 0) * 100) / 100,

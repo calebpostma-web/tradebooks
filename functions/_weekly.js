@@ -3,10 +3,11 @@
 // statement, bigger purchases with no receipt on file, customers who owe, household
 // lines to pick. Built from the same data as the tabs; read-only.
 import { loadBooksData } from './_jobs.js';
-import { statementRowsFrom } from './_statements.js';
+import { statementRowsFrom, buildStatementTabs } from './_statements.js';
+import { moneyNoInvoice } from './_noinvoice.js';
 import { arapFrom } from './_arap.js';
 import { loadHousehold } from './_household.js';
-import { localDate } from './_stripe.js';
+import { localDate, quarterOf as fiscalQuarter } from './_stripe.js';
 
 const NOT_A_PURCHASE = new Set(['amexPay', 'wages', 'andreaLoan', 'craTax', 'shareholder', 'tireSales', 'consulting', 'lawn', 'keepChange', 'bank', 'tiresCogs', 'insurance', 'propTax']);
 const RECEIPT_OVER = 100;
@@ -32,7 +33,11 @@ export async function weeklyReport(env) {
   const from = fyStart(today);
   const data = await loadBooksData(env, from, today);
   data.today = today;
-  const st = statementRowsFrom(data, from, today);
+  const built = buildStatementTabs(data);
+  const st = statementRowsFrom(data, from, today, built);
+  // Money in the bank this quarter, counted as a sale, with no invoice behind it
+  let noInvoice = { items: [], total: 0 };
+  try { noInvoice = moneyNoInvoice(data, built, fiscalQuarter(today).start, today); } catch (e) { /* extra */ }
   const real = st.lines.filter(l => !String(l.lineId).startsWith('PENDING'));
   const picks = real.filter(l => l.pick);
   const noReceipt = real.filter(l => !l.pick && !l.receipt && l.category && !NOT_A_PURCHASE.has(l.category)
@@ -42,8 +47,8 @@ export async function weeklyReport(env) {
   try { hhPicks = (await loadHousehold(env, today.slice(0, 4) + '-01-01', today)).rows.filter(r => r.pick).length; } catch (e) { hhPicks = null; }
   const miss = { BMO: missingMonths(data.statements || [], 'BMO', from, today), AMEX: missingMonths(data.statements || [], 'AMEX', from, today) };
   const customers = (ar.ar && ar.ar.customers) || [];
-  return { today, from, picks, noReceipt, customers, arTotal: ar.ar ? ar.ar.customersTotal : 0, hhPicks, miss,
-    counts: { picks: picks.length, noReceipt: noReceipt.length, owing: customers.length, hhPicks, missingBmo: miss.BMO.length, missingAmex: miss.AMEX.length } };
+  return { today, from, picks, noReceipt, customers, arTotal: ar.ar ? ar.ar.customersTotal : 0, hhPicks, miss, noInvoice,
+    counts: { noInvoice: noInvoice.items.length, picks: picks.length, noReceipt: noReceipt.length, owing: customers.length, hhPicks, missingBmo: miss.BMO.length, missingAmex: miss.AMEX.length } };
 }
 
 export function weeklyEmail(r) {
@@ -52,7 +57,8 @@ export function weeklyEmail(r) {
   const cell = v => String(v == null ? '' : v).replace(/\|/g, '/').trim();
   const lineTable = ls => ['| Date | Account | What | Amount |', '|---|---|---|---:|',
     ...ls.map(l => `| ${l.date} | ${l.account === 'AMEX' ? 'Amex' : 'BMO'} | ${cell(String(l.name || l.description).slice(0, 44))} | ${money(l.total).trim()} |`)];
-  const nothing = !r.picks.length && !r.noReceipt.length && !r.customers.length && !r.hhPicks && !r.miss.BMO.length && !r.miss.AMEX.length;
+  const ni = (r.noInvoice && r.noInvoice.items) || [];
+  const nothing = !ni.length && !r.picks.length && !r.noReceipt.length && !r.customers.length && !r.hhPicks && !r.miss.BMO.length && !r.miss.AMEX.length;
   if (nothing) L.push('Nothing. Every line is sorted, every statement is in, nobody owes.', '');
 
   if (r.miss.BMO.length || r.miss.AMEX.length) {
@@ -75,6 +81,12 @@ export function weeklyEmail(r) {
     if (r.noReceipt.length > 15) L.push(`… and ${r.noReceipt.length - 15} smaller ones`);
     L.push('If you have it, tick "I have the receipt" on the Statements page (there is a view of just these). A paper receipt: take a photo at aibookkeeper.ca/scan. An emailed one: forward it to this address.', '');
   }
+  if (ni.length) {
+    L.push(`## Money in this quarter with no invoice (${ni.length}, ${money(r.noInvoice.total).trim()})`, '| Came in | From | How | Amount |', '|---|---|---|---:|');
+    for (const i of ni.slice(0, 20)) L.push(`| ${i.date} | ${cell(String(i.who || i.label).slice(0, 30))} | ${cell(i.how)} | ${money(i.amount).trim()} |`);
+    if (ni.length > 20) L.push(`… and ${ni.length - 20} more`);
+    L.push('It is counted as a sale already. To give it an invoice number: Reports page in the app (top), or "Money with no invoice" on the phone. One tap fills in the name, the amount and the day it came.', '');
+  }
   if (r.customers.length) {
     L.push(`## Customers who owe (${r.customers.length}, ${money(r.arTotal).trim()})`, '| Date | Invoice | Customer | Owing |', '|---|---|---|---:|');
     for (const c of r.customers.slice(0, 20)) L.push(`| ${c.date} | ${cell([c.invoice, c.order].filter(Boolean).join(' '))} | ${cell(String(c.customer).slice(0, 24))}${c.age > 30 ? ' (' + c.age + ' days)' : ''} | ${money(c.owing).trim()} |`);
@@ -84,6 +96,7 @@ export function weeklyEmail(r) {
   L.push('Open the app: https://aibookkeeper.ca/app', '');
   L.push('## You can reply to this email', 'Tell me what a line was ("the Oct 4 Canadian Tire charge was tools"), or ask anything about the books. I send back what I would change, and nothing is saved until you reply YES.');
   const c = r.counts, bits = [];
+  if (c.noInvoice) bits.push(`${c.noInvoice} deposit${c.noInvoice === 1 ? "" : "s"} with no invoice`);
   if (c.picks) bits.push(`${c.picks} to sort`);
   if (c.noReceipt) bits.push(`${c.noReceipt} receipts missing`);
   if (c.owing) bits.push(`${c.owing} owing`);

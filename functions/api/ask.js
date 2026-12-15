@@ -8,7 +8,8 @@
 // ════════════════════════════════════════════════════════════════════
 import { authenticateRequest, json, options } from '../_shared.js';
 import { householdContext } from '../_household.js';
-import { loadBooksData } from '../_jobs.js';
+import { loadBooksData, buildJobs } from '../_jobs.js';
+import { checkPayment, checkNote, PAY_METHODS } from '../_sale_changes.js';
 import { localDate } from '../_stripe.js';
 import { ASK_GUIDE, booksContext } from '../_ask.js';
 import { CATS } from '../_bank.js';
@@ -62,6 +63,30 @@ const TOOLS = [{
         desc: { type: 'string' }, qty: { type: 'number' }, rate: { type: 'number', description: 'Price each, before HST.' } }, required: ['desc', 'qty', 'rate'] } },
     },
     required: ['lines'],
+  },
+}, {
+  name: 'propose_sale_updates',
+  description: 'Put up payments to record on a sale, and / or notes to keep on a sale, for the person to confirm. Nothing is saved until they tap Confirm. A payment is for money the sales journal does not show on that sale yet (cash, a cheque, an e-transfer, debit, a direct deposit). A note is anything worth remembering about a sale. Never add a payment that is already in the sale\'s payments column.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      updates: {
+        type: 'array', minItems: 1, maxItems: 20,
+        items: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['payment', 'note'] },
+            sale: { type: 'string', description: 'The invoice or order number exactly as in the SALES JOURNAL: "#5070", "PCT-ABC123", "#342282 (2026-11-23)".' },
+            amount: { type: 'number', description: 'Payment only: dollars paid, HST included.' },
+            date: { type: 'string', description: 'Payment only: yyyy-mm-dd the money came. Leave out for today.' },
+            method: { type: 'string', enum: PAY_METHODS, description: 'Payment only: how they paid.' },
+            note: { type: 'string', description: 'kind note: the note itself, in plain words. kind payment: optional short remark.' },
+          },
+          required: ['kind', 'sale'],
+        },
+      },
+    },
+    required: ['updates'],
   },
 }];
 
@@ -162,7 +187,7 @@ export async function runAsk(env, userId, question, historyIn) {
     .filter(h => h && h.q && h.a).map(h => [{ role: 'user', content: String(h.q).slice(0, 4000) }, { role: 'assistant', content: String(h.a).slice(0, 8000) }]).flat();
   const today = localDate(new Date().toISOString());
   const from = fromDate(today);
-  let ctx;
+  let ctx, booksData = null;
   try {
     const data = await loadBooksData(env, from, today);
     data.today = today;
@@ -173,6 +198,7 @@ export async function runAsk(env, userId, question, historyIn) {
 - The app (https://aibookkeeper.ca/app): 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines), Receipt Scanner.
 
 `;
+    booksData = data;
     ctx = where + booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
   } catch (e) {
     return { status: 500, body: { error: 'Could not load the books: ' + e.message } };
@@ -180,6 +206,7 @@ export async function runAsk(env, userId, question, historyIn) {
 
   let hh = '';
   try { hh = await householdContext(env, today); } catch (e) { hh = ''; }
+
   const system = [
     { type: 'text', text: ASK_GUIDE },
     { type: 'text', text: `Today is ${today}. BOOKS DATA (${from} to ${today}):\n\n${ctx}${hh ? '\n\n' + hh : ''}`, cache_control: { type: 'ephemeral' } },
@@ -228,6 +255,27 @@ export async function runAsk(env, userId, question, historyIn) {
       } else answer = ((answer ? answer + '\n\n' : '') + r.error).trim();
     } catch (e) {
       answer = (answer ? answer + '\n\n' : '') + 'I tried to set up that invoice but it failed: ' + String(e.message || e).slice(0, 200);
+    }
+  }
+  // A payment or a note on a sale: checked against the books as they stand, parked, handed back to confirm
+  const scall = out ? (out.content || []).find(c => c.type === 'tool_use' && c.name === 'propose_sale_updates') : null;
+  if (scall && !proposal) {
+    try {
+      const { jobs } = buildJobs(booksData);
+      const ok = [], bad = [];
+      for (const up of (Array.isArray(scall.input && scall.input.updates) ? scall.input.updates : []).slice(0, 20)) {
+        const c = up.kind === 'payment' ? checkPayment(jobs, up, today) : checkNote(jobs, up);
+        if (c.ok) ok.push(c.ok); else bad.push(c.error);
+      }
+      if (ok.length) {
+        const pid = crypto.randomUUID();
+        await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, userId, question.slice(0, 1000), JSON.stringify({ type: 'sale', items: ok })).run();
+        proposal = { id: pid, type: 'sale', items: ok };
+      }
+      const said = proposal ? (answer ? answer + '\n\n' : '') + `Here's what I'd save. Nothing is saved until you tap Confirm.` : (answer || '');
+      answer = (said + (bad.length ? '\n\n' + bad.join(' ') : '')).trim() || "I couldn't find that sale. Tell me the invoice number or the customer.";
+    } catch (e) {
+      answer = (answer ? answer + '\n\n' : '') + 'I tried to set that up but it failed: ' + String(e.message || e).slice(0, 200);
     }
   }
   const u = (out && out.usage) || {};

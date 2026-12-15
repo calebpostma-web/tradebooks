@@ -15,6 +15,8 @@
 //                  pay links, and anything the website didn't number
 // ════════════════════════════════════════════════════════════════════
 
+import { jobKeyOf } from './_jobs.js';
+
 const d = n => Math.round(Number(n || 0)) / 100;
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -80,6 +82,10 @@ export function salesLog(jobs, from, to) {
         stripeFee: d(j.stripeFee),
         profit: d(j.profit),
         status: j.status || '',
+        // What a person wrote on this sale, and what was changed at the counter (the website's own note)
+        key: jobKeyOf(j),
+        notes: (j.userNotes || []).map(n => ({ id: n.id, date: n.date, note: n.note, by: n.author || '' })),
+        info: j.invoice && /Changed at the counter/.test(j.invoice.note || '') ? String(j.invoice.note).split(' | ').filter(x => /Changed at the counter/.test(x)).join(' | ') : '',
       };
     });
 }

@@ -93,13 +93,34 @@ export async function loadBooksData(env, from, to) {
       pre_tax: o.pre_tax, tax: o.tax, total: o.total, status: 'issued', note: o.note || '', old: true,
     });
   } catch (e) { /* old_invoices not migrated yet */ }
+  // Notes typed on a sale, and money tied by hand to the sale it paid (migration 0024)
+  let jobNotes = [], moneyLinks = [];
+  try {
+    const [n1, n2] = await env.DB.batch([env.DB.prepare('SELECT * FROM job_notes ORDER BY created_at, id'), env.DB.prepare('SELECT * FROM money_links')]);
+    jobNotes = n1.results || []; moneyLinks = n2.results || [];
+  } catch (e) { /* job_notes / money_links not migrated yet */ }
   return {
+    jobNotes, moneyLinks,
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
     tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
   };
 }
 
 function addDays(ymd, n) { return new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+
+// ── Keys: how a sale is named in corrections, payments, notes and links ──
+// PCT-XXXXXX (website order), #5070 (invoice), #342282 (2026-11-23) (an old number used twice), stripe:<pi> (card charge with no sale record)
+export const normJobKey = k => {
+  k = String(k || '').trim().toUpperCase();
+  if (!k || /^(PCT-|STRIPE:|REPLACED:)/.test(k)) return k;
+  return '#' + k.replace(/^#\s*/, '');
+};
+export const jobKeys = j => [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(normJobKey);
+export function findJobIn(jobs, key) { const k = normJobKey(key); if (!k) return null; for (const j of jobs) if (jobKeys(j).includes(k)) return j; return null; }
+/** The key the app saves against a sale: its invoice number when it has one, else its order number. */
+export const jobKeyOf = j => (j.invoice && j.invoice.seq != null ? '#' + j.invoice.seq : (j.order && j.order.order_no) || j.key);
+/** How a sale is named to a person: "#5070 Wecker Farms". */
+export const jobLabel = j => [j.invoiceNo ? '#' + j.invoiceNo : '', j.pct || '', j.name || j.label || ''].filter(Boolean).join(' ').trim();
 
 /**
  * Build job records. Returns { jobs, hstByLine } where hstByLine maps a
@@ -186,9 +207,8 @@ export function buildJobs(data) {
   // 6. Corrections recorded in the app, by order or invoice number:
   //    merge (a walk-in charge that was really part of an order), manual payments (cash the website missed),
   //    cancel / ok (below)
-  const normKey = k => String(k || '').trim().toUpperCase().replace(/^#?(\d+)$/, '#$1');
-  const keysOf = j => [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(normKey);
-  const findJob = k => { k = normKey(k); for (const j of jobs.values()) if (keysOf(j).includes(k)) return j; return null; };
+  const normKey = normJobKey;
+  const findJob = k => findJobIn(jobs.values(), k);
   for (const a of (data.adjustments || []).filter(a => a.action === 'merge')) {
     const from = findJob(a.job_key), into = findJob(a.note);
     if (!from || !into || from === into) continue;
@@ -218,15 +238,24 @@ export function buildJobs(data) {
     const keys = [j.order && j.order.order_no, j.invoice && j.invoice.order_number, j.invoice && '#' + j.invoice.seq, j.key].filter(Boolean).map(k => String(k).toUpperCase());
     j.adjust = keys.map(k => adj.get(k)).find(Boolean) || null;
   }
+  // Notes typed on a sale (app, phone, Ask box): they follow the sale everywhere it is shown
+  for (const n of data.jobNotes || []) {
+    const j = findJob(n.job_key);
+    if (j) (j.userNotes || (j.userNotes = [])).push({ id: n.id, date: String(n.created_at || '').slice(0, 10), note: n.note, author: n.author || '' });
+  }
+  // Money tied by hand to the sale it paid ("make the invoice" / "it's this invoice")
+  const links = new Map((data.moneyLinks || []).map(l => [l.source, l]));
+  const all = [];
+  const byHand = { links, findJob: k => findJobIn(all, k) };
   // 7. Finish each job: totals, tax, balance, status, HST per Stripe payment
   const hstByLine = new Map();
   for (const j of jobs.values()) finishJob(j, hstByLine);
-  const all = [...jobs.values()];
+  for (const j of jobs.values()) all.push(j);
   // 7. Customer e-transfers from the BMO notices (phase 4a); re-finish the sales they paid
-  const et = matchEtransfers(all, data.etransfers || []);
+  const et = matchEtransfers(all, data.etransfers || [], byHand);
   for (const j of et.touched) finishJob(j, hstByLine);
   // 8. Cash / cheque deposits on the BMO statement (phase 4b)
-  const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'));
+  const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'), byHand);
   for (const { job: j } of deposits.values()) finishJob(j, hstByLine);
   const tdg = matchTdg(all, (data.tdgDocs || []).filter(tdgLive).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
   for (const j of all) {
@@ -383,7 +412,7 @@ export function salesTabValues(q, jobs, websiteOk) {
   row(['', `Built by AI Bookkeeper from the website, its order emails and Stripe. TDG price is TDG's own invoice when it has arrived, otherwise the cost on the order email.${websiteOk ? '' : ' The website invoice database could not be read on this run.'}`], '');
   let tot = 0, hst = 0, bal = 0, fee = 0;
   for (const j of jobs) {
-    const notes = [];
+    const notes = (j.userNotes || []).map(n => `Note (${shortDate(n.date)}): ${String(n.note).replace(/\.$/, '')}.`);
     if (j.taxBasis === 'assumed' && !j.test) notes.push('No sale record found: HST taken as 13/113 of what was paid.');
     if (j.payments.some(p => p.source === 'website-card')) notes.push('Card payment not paid out by Stripe yet.');
     if (j.order && !j.order.tdg_so && !j.stripeOnly) notes.push('No TDG order on the order email.');
@@ -397,7 +426,7 @@ export function salesTabValues(q, jobs, websiteOk) {
     const ref = [j.pct, j.invoiceNo ? '#' + j.invoiceNo : ''].filter(Boolean).join(' ') || (j.label || '');
     row([
       j.date, j.name || j.label || '', j.tdgInvoiceNos || '', j.tdgSo || (j.stripeOnly || !j.pct ? 'n/a' : ''), ref,
-      d(j.total), d(j.hst), d(j.subtotal), j.invoice && j.invoice.kind === 'consulting' ? 'Consulting' : j.invoice && j.invoice.kind === 'books' && !/tire|tpms|sensor|install|mount/i.test(j.invoice.description || '') ? 'Other' : 'Tires',
+      d(j.total), d(j.hst), d(j.subtotal), j.invoice && j.invoice.kind === 'consulting' ? 'Consulting' : j.invoice && j.invoice.kind === 'books' && !/tire|tpms|sensor|install|mount|flat|repair|swap|balanc|rotat|change ?over|wheel|rim/i.test(j.invoice.description || '') ? 'Other' : 'Tires',
       j.deposit ? `$${d(j.deposit).toFixed(2).replace(/\.00$/, '')} ${/cash/i.test((j.order && j.order.payment_label) || '') ? 'Cash' : 'Stripe'}` : 'No',
       j.deposit ? d(Math.max(0, j.total - j.deposit)) : 0, j.methods || '', j.status, '',
       j.tires || '', j.tdgTotal != null ? d(j.tdgTotal) : '', j.tdgHst != null ? d(j.tdgHst) : '',

@@ -7,6 +7,7 @@ import { HH_CATS } from '../_household.js';
 import { rebuildTabs } from '../_statements.js';
 import { refreshHousehold } from '../_household_sheet.js';
 import { saveInvoice } from '../_invoice_save.js';
+import { loadBuilt, checkPayment, paymentStmt, noteStmt } from '../_sale_changes.js';
 
 export const onRequestOptions = () => options();
 
@@ -51,6 +52,27 @@ export async function applyProposal(env, userId, proposalId, cancel, waitUntil) 
     const ping = fetch('https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync').catch(() => null);
     if (waitUntil) waitUntil(ping);
     return { status: 200, body: { ok: true, invoice: { invNum: r.invNum, total: v.total, company: v.company } } };
+  }
+  // Payments and notes on a sale: checked once more against the books as they are now, then saved together
+  if (changes && changes.type === 'sale') {
+    const items = Array.isArray(changes.items) ? changes.items : [];
+    if (!items.length) return { status: 400, body: { error: 'Nothing to save' } };
+    const claim = await env.DB.prepare("UPDATE ask_proposals SET applied_at = datetime('now') WHERE id = ?1 AND applied_at IS NULL").bind(p.id).run();
+    if (!claim.meta || !claim.meta.changes) return { status: 200, body: { ok: true, already: true } };
+    const undo = () => env.DB.prepare('UPDATE ask_proposals SET applied_at = NULL WHERE id = ?1').bind(p.id).run();
+    try {
+      const pays = items.filter(i => i.kind === 'payment');
+      if (pays.length) {
+        const { built, today } = await loadBuilt(env);
+        for (const i of pays) {
+          const c = checkPayment(built.jobs, { sale: i.key, amount: i.amount, date: i.date, method: i.method }, today);
+          if (c.error) { await undo(); return { status: 409, body: { error: c.error } }; }
+        }
+      }
+      await env.DB.batch(items.map(i => i.kind === 'payment' ? paymentStmt(env, i, 'Ask box') : noteStmt(env, i, 'Ask box')));
+    } catch (e) { await undo(); return { status: 500, body: { error: 'Could not save: ' + String(e.message || e).slice(0, 200) } }; }
+    rebuildTabs({ waitUntil });
+    return { status: 200, body: { ok: true, sale: true, payments: items.filter(i => i.kind === 'payment').length, notes: items.filter(i => i.kind === 'note').length } };
   }
   const ops = [];
   let biz = 0, hh = 0;

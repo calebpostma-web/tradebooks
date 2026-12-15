@@ -46,16 +46,9 @@ export function buildStatementTabs(data) {
   return { ...built, bank, amex };
 }
 
-export function statementRowsFrom(data, from, to) {
-  const { hstByLine, etransfers, deposits } = buildJobs(data);
-  const linesByPayout = new Map();
-  for (const l of data.lines) { if (!linesByPayout.has(l.payout_id)) linesByPayout.set(l.payout_id, []); linesByPayout.get(l.payout_id).push(l); }
-  const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
-  const marks = new Map((data.lineReceipts || []).map(m => [m.line_id, m]));
-  const vendorChoice = vendorChoiceLookup(choices);
+export function statementRowsFrom(data, from, to, built) {
+  const { bank, amex } = built || buildStatementTabs(data);
   const sl = (data.statementLines || []);
-  const bank = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [], marks });
-  const amex = amexRows(sl.filter(l => l.account === 'AMEX'), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [], marks });
   const byId = new Map(sl.map(l => [l.id, l]));
   const shape = (r, account) => {
     const src = byId.get(r.lineId) || {};

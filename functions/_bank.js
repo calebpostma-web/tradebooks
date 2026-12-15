@@ -190,7 +190,7 @@ export function bankRows(lines, ctx) {
     }
     if (choice) { push(applyChoice('bank', l, choice, vendorName(l.description))); continue; }
     // 2. e-Transfers
-    if (/E-?TRANSFER/.test(D) && !/FEE/.test(D)) {
+    if (/E-?TRANSFER/.test(D) && !/FEE/.test(D) && !(ctx.deposits.get(l.id) || {}).tied) {
       const dir = /RECEIVED|DEPOSIT/.test(D) || amt > 0 ? 'in' : 'out';
       const cands = ctx.etransferRows.filter(r => !usedEt.has(r) && r.e.direction === dir && r.kind !== 'notice'
         && Math.abs(r.e.amount - Math.abs(amt)) < 0.005 && daysApart(r.e.et_date, date) >= -1 && daysApart(r.e.et_date, date) <= 5)
@@ -198,14 +198,14 @@ export function bankRows(lines, ctx) {
       const r = cands[0];
       if (r) {
         usedEt.add(r);
-        const e = r.e;
+        const e = r.e, n0 = out.length;
         if (r.kind === 'sale' && r.job) {
           const j = r.job;
-          const keep = j.balance < 0 && -j.balance <= 500 ? r2(-j.balance / 100) : 0;   // rounded up (cents)
+          const keep = r.keepCents > 0 ? r2(r.keepCents / 100) : j.balance < 0 && -j.balance <= 500 ? r2(-j.balance / 100) : 0;   // rounded up (cents)
           const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
           const net = Math.abs(amt) - keep;
           const hst = r2(net - net / (1 + rate));
-          push(rowFor('bank', date, `E-transfer from ${title(e.name)} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.trim(), amt, 'hstSalesSplit',
+          push(rowFor('bank', date, `E-transfer from ${title(e.name)} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(), amt, 'hstSalesSplit',
             { hst, keepChange: keep, note: r.note }));
         } else if (r.kind === 'refund' && r.job) {
           const j = r.job, rate = j.subtotal ? j.hst / j.subtotal : 0.13;
@@ -225,10 +225,14 @@ export function bankRows(lines, ctx) {
           else if (dir === 'in') push(rowFor('bank', date, label, amt, 'hstSalesSplit', { pick: true, note: 'No sale found for this e-transfer. Put in as a tire sale for now: confirm, or pick what it was.' }));
           else push(rowFor('bank', date, label, amt, null, { pick: true, note: 'Pick a category.' }));
         }
+        // Which e-transfer email this line is, and the sale it paid: used by the "money in with no invoice" list
+        for (const x of out.slice(n0)) { x.et = e; if (r.job && (r.kind === 'sale' || r.kind === 'refund')) x.job = r.job; if (r.noInvoice) x.noInvoice = true; }
         continue;
       }
-      push(rowFor('bank', date, `E-transfer ${dir === 'in' ? 'received' : 'sent'}`, amt, null, { pick: true, note: 'No e-transfer email found for this one. Pick a category.' }));
-      continue;
+      if (!ctx.deposits.get(l.id)) {   // (tied by hand to a sale: handled just below)
+        push(rowFor('bank', date, `E-transfer ${dir === 'in' ? 'received' : 'sent'}`, amt, null, { pick: true, note: 'No e-transfer email found for this one. Pick a category.' }));
+        continue;
+      }
     }
     // 3. Deposits matched to a sale
     const dep = ctx.deposits.get(l.id);
@@ -236,8 +240,9 @@ export function bankRows(lines, ctx) {
       const j = dep.job;
       const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
       const net = amt - dep.keepChange;
-      push(rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
-        amt, 'hstSalesSplit', { revCat: j.invoice && j.invoice.kind === 'consulting' ? 'consulting' : undefined, hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.recorded ? 'The payment recorded by hand on this sale, now on the statement.' : dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` }));
+      const dr = rowFor('bank', date, `${/ABM|ATM/.test(D) ? 'Cash/cheque deposited' : /E-?TRANSFER/.test(D) ? 'E-transfer' : 'Deposit'} from ${j.name || ''} ${j.pct || ''}${j.invoiceNo ? ' #' + j.invoiceNo : ''}`.replace(/\s+/g, ' ').trim(),
+        amt, 'hstSalesSplit', { revCat: j.invoice && j.invoice.kind === 'consulting' ? 'consulting' : undefined, hst: r2(net - net / (1 + rate)), keepChange: dep.keepChange, note: dep.tied ? 'Tied by hand to this sale.' : dep.recorded ? 'The payment recorded by hand on this sale, now on the statement.' : dep.cashOf ? 'The cash recorded against this sale, taken to the bank.' : `Matched to the sale's balance of $${(j.total / 100).toFixed(2)} less earlier payments.` });
+      dr.job = j; push(dr);
       continue;
     }
     // 4. Fixed rules
@@ -331,13 +336,36 @@ function title(s) { return String(s || '').toLowerCase().replace(/\b\w/g, c => c
 // ── Deposits → sales (used by _jobs.js so the Sales tab shows them as paid) ──
 
 /** BMO credits that are deposits (not Stripe, not e-transfers): match each to one open sale balance (exact or rounded up ≤ $5). */
-export function matchDeposits(jobs, bmoLines) {
+export function matchDeposits(jobs, bmoLines, byHand) {
   const out = new Map();
+  // 0. Tied by hand to a sale ("make the invoice" / "it's this invoice" in the app): that line pays that sale.
+  //    If the same money was already typed onto the sale, the line is linked to that payment, not added again.
+  const links = (byHand && byHand.links) || new Map();
+  const findJob = (byHand && byHand.findJob) || (() => null);
+  for (const l of links.size ? bmoLines : []) {
+    const lk = links.get('line:' + l.id);
+    const j = lk && lk.job_key && l.amount > 0 ? findJob(lk.job_key) : null;
+    if (!j) continue;
+    const c = Math.round(l.amount * 100);
+    const p = j.payments.find(p => !p.depositLine && !p.etRef && (p.source === 'website' || p.source === 'manual') && !/card|stripe|visa|mastercard|amex|debit/i.test(p.method || '')
+      && p.amount > 0 && p.amount <= c && c - p.amount <= 500);
+    if (p) {
+      p.depositLine = l.id; p.bankDate = l.line_date;
+      if (l.line_date < p.date) { p.recordedOn = p.date; p.date = l.line_date; }
+      out.set(l.id, { job: j, keepChange: r2((c - p.amount) / 100), recorded: true, tied: true });
+      continue;
+    }
+    const keep = j.balance > 0 && c > j.balance && c - j.balance <= 500 ? c - j.balance : 0;
+    j.payments.push({ date: l.line_date, bankDate: l.line_date, fee: 0, source: 'deposit', note: l.description, depositLine: l.id, amount: c - keep,
+      method: /E-?TRANSFER/i.test(l.description) ? 'E-transfer' : /POSTMA|DIRECT DEPOSIT|BILL PAYMENT/i.test(l.description) ? 'Direct deposit' : /ABM|ATM/i.test(l.description) ? 'Cash/cheque (ATM)' : 'Deposit' });
+    j.balance -= c - keep;
+    out.set(l.id, { job: j, keepChange: r2(keep / 100), tied: true });
+  }
   const deps = bmoLines.filter(l => l.amount > 0 && /DEPOSIT/i.test(l.description) && !/STRIPE|E-?TRANSFER|DIRECT DEPOSIT/i.test(l.description))
     .sort((a, b) => a.line_date.localeCompare(b.line_date) || b.amount - a.amount);
   // Postma Heating pays its invoices straight into the account (bill payment / direct deposit, "POSTMA MSP/DIV"):
   // one that is exactly an open invoice's balance to them pays that invoice (tires or consulting).
-  for (const l of bmoLines.filter(x => x.amount > 0 && /POSTMA/i.test(x.description) && !/E-?TRANSFER/i.test(x.description)).sort((a, b) => a.line_date.localeCompare(b.line_date))) {
+  for (const l of bmoLines.filter(x => !out.has(x.id) && x.amount > 0 && /POSTMA/i.test(x.description) && !/E-?TRANSFER/i.test(x.description)).sort((a, b) => a.line_date.localeCompare(b.line_date))) {
     const c = Math.round(l.amount * 100);
     const j = jobs.filter(x => !x.test && x.balance > 0 && x.balance === c && /postma/i.test(x.name || '')
       && daysApart(x.date, l.line_date) >= -1 && daysApart(x.date, l.line_date) <= 120)
@@ -356,6 +384,7 @@ export function matchDeposits(jobs, bmoLines) {
     out.set(l.id, { job: j, keepChange: 0 });
   }
   for (const l of deps) {
+    if (out.has(l.id)) continue;
     const c = Math.round(l.amount * 100);
     const cands = jobs.filter(j => !j.test && j.balance > 0 && c >= j.balance && c - j.balance <= 500
       && daysApart(j.date, l.line_date) >= -1 && daysApart(j.date, l.line_date) <= 75)

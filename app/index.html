@@ -2698,6 +2698,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <div class="gsub" id="goHello">What do you need?</div>
     <button class="gbtn primary" onclick="goScan()"><span class="gi">📷</span><span><div class="gt">Scan a receipt</div><div class="gd">Opens the camera</div></span></button>
     <button class="gbtn" onclick="goList('owed')"><span class="gi">💵</span><span><div class="gt">Money owed to us</div><div class="gd" id="goOwedSub">Customers who still owe</div></span><span class="gn" id="goOwedAmt"></span></button>
+    <button class="gbtn" onclick="goNoInv()"><span class="gi">❓</span><span><div class="gt">Money with no invoice</div><div class="gd" id="goNiSub">Deposits that still need one</div></span><span class="gn" id="goNiAmt"></span></button>
     <button class="gbtn" onclick="goList('owe')"><span class="gi">🧾</span><span><div class="gt">Money we owe</div><div class="gd" id="goOweSub">Amex and suppliers</div></span><span class="gn" id="goOweAmt"></span></button>
     <button class="gbtn" onclick="goAsk()"><span class="gi">💬</span><span><div class="gt">Ask a question</div><div class="gd">About anything in the books</div></span></button>
     <button class="gbtn small" onclick="goMoney()"><span class="gi" style="font-size:1.6rem">📈</span><span><div class="gt">How the shop is doing</div></span></button>
@@ -4193,6 +4194,89 @@ async function goTotals(){
     document.getElementById('goOwedSub').textContent = x.ar.customers.length ? x.ar.customers.length + (x.ar.customers.length === 1 ? ' customer owes' : ' customers owe') : 'Nobody owes right now';
     document.getElementById('goOweAmt').textContent = goRound(x.apTotal);
   } catch (e) {}
+  try {
+    const n = await goNiLoad();
+    document.getElementById('goNiAmt').textContent = n.items.length ? String(n.items.length) : '✓';
+    document.getElementById('goNiSub').textContent = n.items.length ? (n.items.length === 1 ? '1 deposit this quarter needs one' : n.items.length + ' deposits this quarter need one') : 'Every deposit has an invoice';
+  } catch (e) {}
+}
+// Money in the bank this quarter with no invoice (GET /api/money/unbilled)
+let goNi = null, goNiAt = 0;
+async function goNiLoad(force){
+  if (!force && goNi && Date.now() - goNiAt < 60000) return goNi;
+  const res = await fetch(`${API_BASE}/money/unbilled`, { headers: goAuth() });
+  if (res.status === 401) { goSignedOut(); throw new Error('Please sign in again'); }
+  const x = await res.json();
+  if (!res.ok) throw new Error(x.error || res.status);
+  goNi = x; goNiAt = Date.now();
+  return x;
+}
+const goDay = ymd => { const [y, mo, d] = String(ymd).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric' }); };
+const GO_INPUT = 'width:100%;box-sizing:border-box;font-size:1.15rem;padding:.75rem;border:1.5px solid #111;border-radius:12px;margin-top:.5rem';
+async function goNoInv(force){
+  const box = document.getElementById('goList');
+  document.getElementById('goHomeView').style.display = 'none';
+  box.style.display = '';
+  showTab('go');
+  goSub('Money with no invoice');
+  if (!goNi || force) box.innerHTML = '<div class="gnote">Loading…</div>';
+  let x;
+  try { x = await goNiLoad(force); } catch (e) { box.innerHTML = `<div class="gnote" style="color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goNoInv(true)">Try again</button>`; return; }
+  const rows = x.items.map((it, i) => `<div class="grow"><div class="r1"><span>${esc(it.who || it.label || it.how)}</span><span>${goMoneyFmt(it.amount)}</span></div>
+      <div class="r2">${goDay(it.date)} · ${esc(it.how)}${it.memo ? ' · “' + esc(it.memo) + '”' : ''}</div>
+      <div id="goNi${i}"><button class="gwide go" onclick="goNiMake(${i})">Make the invoice</button>
+        <div class="gact"><button onclick="goNiTie(${i})">It's on an invoice</button><button onclick="goNiHideAsk(${i})">No invoice needed</button></div></div></div>`).join('')
+    || '<div class="grow"><div class="r1"><span>Every deposit this quarter has an invoice</span><span>✓</span></div></div>';
+  box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">In the bank since ${goDay(x.from)}, counted as a sale, no invoice</div><div class="gtot">${x.items.length ? goMoneyFmt(x.total) : '$0'}</div>${rows}
+    <button class="gwide" onclick="goNoInv(true)">↻ Refresh</button>`;
+}
+function goNiMake(i){
+  const it = goNi.items[i], el = document.getElementById('goNi' + i); if (!it || !el) return;
+  el.innerHTML = `<div class="r2" style="margin-top:.8rem">Who paid?</div><input type="text" id="goNiClient${i}" value="${esc(it.who || '')}" placeholder="Customer name" style="${GO_INPUT}">
+    <div class="r2" style="margin-top:.8rem">What was it for?</div>
+    <div class="gact">${NI_WHAT.map(w => `<button onclick="document.getElementById('goNiDesc${i}').value='${w}'">${w}</button>`).join('')}</div>
+    <input type="text" id="goNiDesc${i}" placeholder="or type it" maxlength="200" style="${GO_INPUT}">
+    <div class="r2" style="margin-top:.6rem">Invoice for ${goMoneyFmt(it.amount)} (HST included), dated ${goDay(it.date)}, paid by this ${esc(it.how.toLowerCase())}.</div>
+    <button class="gwide go" id="goNiSave${i}" onclick="goNiSave(${i})">Save the invoice</button><button class="gwide" onclick="goNoInv()">Cancel</button>`;
+}
+async function goNiSave(i){
+  const it = goNi.items[i], btn = document.getElementById('goNiSave' + i); if (!it) return;
+  const client = document.getElementById('goNiClient' + i).value.trim(), desc = document.getElementById('goNiDesc' + i).value.trim();
+  if (!client) { toast('Who paid? Type the name.'); return; }
+  if (!desc) { toast('What was it for? Tap one or type it.'); return; }
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try { const out = await saleApi('/money/invoice', { source: it.source, client, desc }); toast(`Invoice #${out.invNum} saved for ${out.client}`, 5000); goNoInv(true); }
+  catch (e) { toast(e.message, 6000); btn.disabled = false; btn.textContent = 'Save the invoice'; }
+}
+function goNiTie(i){
+  const it = goNi.items[i], el = document.getElementById('goNi' + i); if (!it || !el) return;
+  const sug = it.suggest || [];
+  el.innerHTML = (sug.length ? `<div class="r2" style="margin-top:.8rem">Which invoice did this pay?</div>` + sug.map((s, n) => `<button class="gwide" style="text-align:left;padding:.7rem .8rem" onclick="goNiTieSave(${i}, ${n})">${esc(s.label)}<div style="font-weight:400;font-size:.95rem;color:#555">${goDay(s.date)} · ${goMoneyFmt(s.total)}${s.owing ? ' · owes ' + goMoneyFmt(s.owing) : ' · paid'}</div></button>`).join('')
+      : `<div class="r2" style="margin-top:.8rem">No invoice with that name or that amount. If there should be one, make it.</div>`)
+    + `<button class="gwide" onclick="goNoInv()">Back</button>`;
+}
+async function goNiTieSave(i, n){
+  const it = goNi.items[i], s = it && (it.suggest || [])[n]; if (!s) return;
+  try { const out = await saleApi('/money/link', { source: it.source, key: s.key }); toast('Tied to ' + out.label, 5000); goNoInv(true); } catch (e) { toast(e.message, 7000); }
+}
+function goNiHideAsk(i){
+  const el = document.getElementById('goNi' + i); if (!el) return;
+  el.innerHTML = `<div class="r2" style="margin-top:.8rem">It stays counted as a sale, with no invoice number.</div><button class="gwide go" onclick="goNiHide(${i})">Yes, no invoice for this one</button><button class="gwide" onclick="goNoInv()">Cancel</button>`;
+}
+async function goNiHide(i){
+  const it = goNi.items[i]; if (!it) return;
+  try { await saleApi('/money/link', { source: it.source, none: true }); toast('Taken off the list'); goNoInv(true); } catch (e) { toast(e.message); }
+}
+// A note on a customer who owes ("says he'll pay Friday")
+function goNoteForm(i){
+  const el = document.getElementById('goNote' + i); if (!el) return;
+  el.innerHTML = `<input type="text" id="goNoteIn${i}" maxlength="500" placeholder="What should we remember?" style="${GO_INPUT}"><button class="gwide go" onclick="goNoteSave(${i})">Save the note</button>`;
+  document.getElementById('goNoteIn' + i).focus();
+}
+async function goNoteSave(i){
+  const c = goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i], v = document.getElementById('goNoteIn' + i).value.trim();
+  if (!c || !v) return;
+  try { await saleApi('/jobs/note', { key: c.key, note: v, from: 'phone' }); toast('Note saved'); goList('owed', true); } catch (e) { toast(e.message); }
 }
 function goScan(){
   // The camera has to be opened inside this tap, so the input is clicked before anything else waits
@@ -4235,7 +4319,8 @@ async function goList(kind, force){
       return `<div class="grow"><div class="r1"><span>${esc(c.customer || inv)}</span><span>${goMoneyFmt(c.owing)}</span></div>
         <div class="r2">${esc(inv)} · ${day(c.date)}${c.age > 1 ? ' · ' + c.age + ' days ago' : ''}${c.paid > 0 ? ' · paid ' + goMoneyFmt(c.paid) + ' of ' + goMoneyFmt(c.total) : ''}</div>
         ${c.what ? `<div class="r2">${esc(c.what)}</div>` : ''}
-        ${c.key ? `<div id="goPay${i}"><button class="gwide" onclick="goPayPick(${i})">They paid…</button></div>` : ''}</div>`;
+        ${(c.notes || []).map(n => `<div class="r2" style="color:#111">📝 ${esc(n.note)}</div>`).join('')}
+        ${c.key ? `<div id="goPay${i}"><button class="gwide" onclick="goPayPick(${i})">They paid…</button></div><div id="goNote${i}"><button class="gwide" onclick="goNoteForm(${i})">Add a note</button></div>` : ''}</div>`;
     }).join('') || '<div class="grow"><div class="r1"><span>Nobody owes right now</span><span></span></div></div>';
     const extra = [
       x.ar.stripeTotal ? `<div class="grow"><div class="r1"><span>Card payments on their way</span><span>${goMoneyFmt(x.ar.stripeTotal)}</span></div><div class="r2">Stripe pays these into BMO${x.ar.stripe[0] ? ', next on ' + day(x.ar.stripe[0].date) : ''}.</div></div>` : '',
@@ -4482,7 +4567,7 @@ function arapPayForm(key, owing){
   if (!box) return;
   const today = rpYmd(new Date());
   box.innerHTML = `<input type="date" value="${today}" id="arapPDate_${id}" style="font-size:.75rem;padding:.15rem">
-    <select id="arapPMethod_${id}" style="font-size:.75rem;padding:.15rem"><option>Cash</option><option>Cheque</option><option>E-transfer</option><option>Debit</option><option>Card</option></select>
+    <select id="arapPMethod_${id}" style="font-size:.75rem;padding:.15rem"><option>Cash</option><option>Cheque</option><option>E-transfer</option><option>Debit</option><option>Card</option><option>Direct deposit</option></select>
     <span style="font-size:.72rem">$</span><input type="number" step="0.01" min="0" value="${(+owing || 0).toFixed(2)}" id="arapPAmt_${id}" style="width:80px;font-size:.75rem;padding:.15rem">
     <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${key}','payment')">Save</button>
     <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>
@@ -4542,8 +4627,10 @@ async function arapLoad(){
       <details open><summary style="cursor:pointer;color:var(--ink)"><strong>Customers with a balance owing</strong> (${m(x.ar.customersTotal)})</summary>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;color:var(--ink)"><thead><tr><th ${th}>Date</th><th ${th}>Invoice / order</th><th ${th}>Customer</th><th ${th}>Total</th><th ${th}>Paid</th><th ${th}>Owing</th><th ${th}>Note</th></tr></thead><tbody>
       ${x.ar.customers.map(c => `<tr><td ${td}>${fmtDate(c.date)}</td><td ${td}>${esc([c.invoice && '#' + String(c.invoice).replace(/^#/, ''), c.order].filter(Boolean).join(' / '))}</td><td ${td}>${esc(c.customer)}</td><td ${tdr}>${m(c.total)}</td><td ${tdr}>${m(c.paid)}</td><td ${tdr}><strong>${m(c.owing)}</strong></td><td style="padding:.35rem .4rem;border-top:1px solid var(--paper3);vertical-align:top;font-size:.75rem;color:var(--ink3)">${esc(c.note || '')}
+        ${(c.notes || []).map(n => `<div style="color:var(--ink)">📝 ${esc(n.note)} <span style="color:var(--ink3)">(${fmtDate(n.date)})</span></div>`).join('')}
         ${c.key ? `<div class="rp-noprint" style="margin-top:.3rem;display:flex;gap:.3rem;flex-wrap:wrap" id="arapAct_${esc(c.key.replace(/[^A-Z0-9]/gi, ''))}">
           <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapPayForm('${esc(c.key)}', ${c.owing})">Paid…</button>
+          <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapNoteForm('${esc(c.key)}')">Note…</button>
           <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapCancelForm('${esc(c.key)}', ${c.paid})">Cancelled…</button>
           ${c.checked ? `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','clear')">Undo check</button>` : `<button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapAdjust('${esc(c.key)}','ok')">Mark checked</button>`}
         </div>` : ''}</td></tr>`).join('') || `<tr><td ${td} colspan="7">None</td></tr>`}
@@ -4557,6 +4644,131 @@ async function arapLoad(){
       ${x.ap.tdgSince.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;color:var(--ink)"><strong>TDG since the last Amex statement</strong> (${m(x.ap.tdgSinceTotal)})</summary><div style="margin-top:.3rem">${x.ap.tdgSince.map(t => `${fmtDate(t.date)} · ${esc(t.number)} · ${m(t.amount)}`).join('<br>')}</div></details>` : ''}
       <div style="font-size:.72rem;color:var(--ink3);margin-top:.6rem">Not included yet: HST owing to CRA, unpaid Prema invoices, cash.</div>`;
   } catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span>`; }
+}
+
+// ── Notes on a sale, and money in with no invoice (Andrea, Dec 15) ─────────────────────────
+// POST /api/jobs/note, /api/money/invoice, /api/money/link. Shared by Reports, the AR card and the phone app.
+let niData = { items: [], hidden: [] }, niNext = null;
+const NI_WHAT = ['Tire swap', 'Flat repair', 'Tires and install', 'Tires only', 'TPMS sensor', 'Balance and rotation'];
+async function saleApi(path, body){
+  const res = await fetch(`${API_BASE}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify(body) });
+  if (res.status === 401 && GO_MODE) { goSignedOut(); throw new Error('Please sign in again'); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'Could not save');
+  return out;
+}
+async function reportsReloadKeep(){
+  const w = document.querySelector('.rp-log-wrap'), st = w ? w.scrollTop : 0, y = window.scrollY;
+  await reportsLoad();
+  const w2 = document.querySelector('.rp-log-wrap'); if (w2) w2.scrollTop = st; window.scrollTo(0, y);
+}
+function saleNotesHtml(r, i){
+  const day = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
+  return `<div id="rpNote${i}" style="max-width:300px;margin-top:.15rem">${(r.notes || []).map(n => `<div style="margin-bottom:.15rem">📝 ${esc(n.note)} <span style="color:var(--ink3);white-space:nowrap">(${day(n.date)})</span> <a href="#" class="rp-noprint" title="Remove this note" style="color:var(--ink3);text-decoration:none" onclick="saleNoteAskRemove(this, ${+n.id});return false">×</a></div>`).join('')}
+    ${r.info ? `<div style="color:var(--ink3);font-size:.72rem">${esc(r.info)}</div>` : ''}
+    ${r.key ? `<a href="#" class="rp-noprint" style="font-size:.72rem;white-space:nowrap" onclick="saleNoteForm(${i});return false">＋ note</a>` : ''}</div>`;
+}
+function saleNoteForm(i){
+  const r = reportsData && reportsData.sales[i], box = document.getElementById('rpNote' + i);
+  if (!r || !box || box.querySelector('input')) return;
+  const f = document.createElement('div'); f.className = 'rp-noprint'; f.style.cssText = 'display:flex;gap:.25rem;margin-top:.25rem';
+  f.innerHTML = '<input type="text" maxlength="500" placeholder="Anything worth remembering about this sale" style="flex:1;min-width:150px;font-size:.75rem;padding:.25rem"><button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .5rem">Save</button>';
+  const inp = f.querySelector('input'), btn = f.querySelector('button');
+  const go = async () => {
+    const v = inp.value.trim(); if (!v) { inp.focus(); return; }
+    btn.disabled = true;
+    try { await saleApi('/jobs/note', { key: r.key, note: v }); toast('Note saved on ' + (r.invoice || r.order || 'the sale')); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} }
+    catch (e) { toast(e.message); btn.disabled = false; }
+  };
+  btn.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+  box.appendChild(f); inp.focus();
+}
+// Removing a note takes two taps, so one can't be lost by a slip
+function saleNoteAskRemove(a, id){
+  a.textContent = 'remove this note?'; a.style.color = 'var(--red)'; a.style.textDecoration = 'underline';
+  a.onclick = async () => { try { await saleApi('/jobs/note', { id, remove: true }); toast('Note removed'); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} } catch (e) { toast(e.message); } return false; };
+}
+function arapNoteForm(key){
+  const id = key.replace(/[^A-Z0-9]/gi, ''), box = document.getElementById('arapAct_' + id);
+  if (!box) return;
+  box.innerHTML = `<input type="text" maxlength="500" id="arapNote2_${id}" placeholder="Note on this sale (e.g. says he'll pay Friday)" style="flex:1;min-width:220px;font-size:.75rem;padding:.2rem">
+    <button class="btn btn-green btn-sm" style="font-size:.7rem;padding:.15rem .45rem" id="arapNoteBtn_${id}">Save</button>
+    <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>`;
+  const inp = document.getElementById('arapNote2_' + id), btn = document.getElementById('arapNoteBtn_' + id);
+  const go = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } btn.disabled = true;
+    try { await saleApi('/jobs/note', { key, note: v }); toast('Note saved'); arapLoad(); if (reportsData) reportsReloadKeep(); } catch (e) { toast(e.message); btn.disabled = false; } };
+  btn.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+  inp.focus();
+}
+
+// Money that reached the bank, is counted as a sale, and has no invoice
+function niCardHtml(ni){
+  if (!ni || (!ni.items.length && !(ni.hidden || []).length)) return '';
+  const row = (it, i) => `<div style="padding:.6rem 0;border-top:1px solid var(--paper3)">
+      <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <div><strong>${fmtDate(it.date)}</strong> · ${esc(it.how)}${it.who ? ' from <strong>' + esc(it.who) + '</strong>' : ''}${it.memo ? ' · “' + esc(it.memo) + '”' : ''}
+          <div style="font-size:.74rem;color:var(--ink3)">On the Bank tab as “${esc(it.label)}” (${esc(it.bookedAs)})${it.pending ? ' · not on a statement yet' : ''}</div></div>
+        <div style="font-family:var(--mono);font-weight:600;white-space:nowrap">$${fmtMoney(it.amount)}</div></div>
+      <div class="rp-noprint" id="niAct${i}" style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.4rem">
+        <button class="btn btn-green btn-sm" onclick="niMake(${i})">Make the invoice</button>
+        <button class="btn btn-outline btn-sm" onclick="niTie(${i})">It's already on an invoice…</button>
+        <button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button></div></div>`;
+  const hid = (ni.hidden || []).length ? `<details class="rp-noprint" style="margin-top:.6rem;font-size:.8rem"><summary style="cursor:pointer;color:var(--ink3)">${ni.hidden.length} marked “no invoice needed”</summary>
+      ${ni.hidden.map((it, i) => `<div style="padding:.3rem 0">${fmtDate(it.date)} · ${esc(it.who || it.label)} · $${fmtMoney(it.amount)} <a href="#" onclick="niUndo(${i});return false">put it back on the list</a></div>`).join('')}</details>` : '';
+  return `<div class="card" style="padding:1rem 1.25rem;border-left:4px solid var(--green)">
+      <div style="font-family:var(--serif);font-size:1.1rem">Money in with no invoice${ni.items.length ? ` (${ni.items.length} · $${fmtMoney(ni.total)})` : ''}</div>
+      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">${ni.items.length ? 'These reached the bank in this period and are counted as sales, but there is no invoice for them. “Make the invoice” fills in the name, the amount and the day the money came; you only say what it was for.' : 'Every deposit in this period has an invoice.'}</div>
+      ${ni.items.map(row).join('')}${hid}</div>`;
+}
+function niMake(i){
+  const it = niData.items[i], box = document.getElementById('niAct' + i); if (!it || !box) return;
+  const hst = Math.round((it.amount - it.amount / 1.13) * 100) / 100;
+  box.innerHTML = `<div style="width:100%;display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end">
+      <div class="field" style="margin:0"><label>Customer</label><input type="text" id="niClient${i}" value="${esc(it.who || '')}" placeholder="Who paid?" style="width:200px"></div>
+      <div class="field" style="margin:0;flex:1;min-width:220px"><label>What was it for?</label><input type="text" id="niDesc${i}" placeholder="Tire swap, flat repair, 4 tires…" maxlength="200"></div>
+      <div class="field" style="margin:0"><label>Invoice total (HST in)</label><input type="number" step="0.01" id="niTotal${i}" value="${it.amount.toFixed(2)}" style="width:110px"></div></div>
+    <div style="width:100%;display:flex;gap:.3rem;flex-wrap:wrap">${NI_WHAT.map(w => `<button class="btn btn-outline btn-sm" style="font-size:.72rem;padding:.15rem .5rem" onclick="document.getElementById('niDesc${i}').value='${w}'">${w}</button>`).join('')}</div>
+    <div style="width:100%;font-size:.76rem;color:var(--ink3)">Dated ${fmtDate(it.date)}, the day the money came. $${fmtMoney(it.amount)} includes $${fmtMoney(hst)} HST. It takes the next invoice number${niNext ? ' (#' + esc(String(niNext)) + ' if nothing else is sold first)' : ''} and shows as paid by this ${esc(it.how.toLowerCase())}. If they rounded up, put the real total (up to $5 less).</div>
+    <button class="btn btn-green btn-sm" id="niSave${i}" onclick="niSave(${i})">Save the invoice</button>
+    <button class="btn btn-outline btn-sm" onclick="document.getElementById('rpBody').innerHTML = reportsRender(reportsData)">Back</button>`;
+  document.getElementById(it.who ? 'niDesc' + i : 'niClient' + i).focus();
+}
+async function niSave(i){
+  const it = niData.items[i], btn = document.getElementById('niSave' + i); if (!it) return;
+  const client = document.getElementById('niClient' + i).value.trim(), desc = document.getElementById('niDesc' + i).value.trim(), total = document.getElementById('niTotal' + i).value;
+  if (!client) { toast('Who paid? Type the customer name.'); return; }
+  if (!desc) { toast('What was it for?'); return; }
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const out = await saleApi('/money/invoice', { source: it.source, client, desc, total });
+    toast(`Invoice #${out.invNum} made for ${out.client}: $${fmtMoney(out.total)}, paid ${fmtDate(out.date)}`, 6000);
+    await reportsReloadKeep(); try { arapLoad(); } catch (e) {}
+  } catch (e) { toast(e.message, 6000); btn.disabled = false; btn.textContent = 'Save the invoice'; }
+}
+function niTie(i){
+  const it = niData.items[i], box = document.getElementById('niAct' + i); if (!it || !box) return;
+  const sug = it.suggest || [];
+  box.innerHTML = `<span style="font-size:.8rem">Which invoice did this pay?</span>
+    ${sug.length ? `<select id="niPick${i}" style="font-size:.8rem;padding:.2rem;max-width:380px"><option value="">Pick one…</option>${sug.map(s => `<option value="${esc(s.key)}">${esc(s.label)} · ${fmtDate(s.date)} · $${fmtMoney(s.total)}${s.owing ? ' (owing $' + fmtMoney(s.owing) + ')' : ' (paid)'}</option>`).join('')}</select><span style="font-size:.8rem">or</span>` : ''}
+    <input type="text" id="niKey${i}" placeholder="invoice number, e.g. 5070" style="width:170px;font-size:.8rem;padding:.2rem">
+    <button class="btn btn-green btn-sm" id="niTieBtn${i}" onclick="niTieSave(${i})">Save</button>
+    <button class="btn btn-outline btn-sm" onclick="document.getElementById('rpBody').innerHTML = reportsRender(reportsData)">Back</button>`;
+}
+async function niTieSave(i){
+  const it = niData.items[i]; if (!it) return;
+  const pick = document.getElementById('niPick' + i), key = (document.getElementById('niKey' + i).value.trim() || (pick && pick.value) || '');
+  if (!key) { toast('Pick the invoice or type its number'); return; }
+  const btn = document.getElementById('niTieBtn' + i); btn.disabled = true;
+  try { const out = await saleApi('/money/link', { source: it.source, key }); toast('Tied to ' + out.label, 5000); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} }
+  catch (e) { toast(e.message, 7000); btn.disabled = false; }
+}
+async function niHide(i){
+  const it = niData.items[i]; if (!it) return;
+  try { await saleApi('/money/link', { source: it.source, none: true }); toast('Taken off the list. It stays counted as a sale.'); await reportsReloadKeep(); } catch (e) { toast(e.message); }
+}
+async function niUndo(i){
+  const it = (niData.hidden || [])[i]; if (!it) return;
+  try { await saleApi('/money/link', { source: it.source, undo: true }); toast('Back on the list'); await reportsReloadKeep(); } catch (e) { toast(e.message); }
 }
 
 function rpYmd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -4663,18 +4875,17 @@ function reportsRender(d){
     rpGroupTable('By day of the week', d.byWeekday, 'Day') +
     (d.byMonth.length > 1 ? rpGroupTable('By month', d.byMonth.map(r => ({ ...r, key: monthName(r.key) })), 'Month') : '');
 
-  const u = d.unmatchedEtransfers;
-  const loose = u.count ? `<div class="card" style="padding:1rem 1.25rem;background:var(--paper2)">
-      <div style="font-size:.88rem"><strong>${u.count} e-transfers in (${rpMoney(u.total)})</strong> aren't tied to a sale, so they're not counted above: walk-ins before the website, contracting work, or family money. They're on the E-transfers tab in the books.</div></div>` : '';
+  niData = d.noInvoice || { items: [], hidden: [] }; niNext = d.nextNumber || null;
+  const loose = niCardHtml(niData);
 
   const td = (v, x = '') => `<td style="padding:.35rem .5rem;vertical-align:top;${x}">${v}</td>`;
   const R = 'text-align:right;white-space:nowrap';
   const shortD = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
-  const rows = d.sales.map(r => `<tr style="border-bottom:1px solid var(--paper3)">
+  const rows = d.sales.map((r, i) => `<tr style="border-bottom:1px solid var(--paper3)">
       ${td(fmtDate(r.date), 'white-space:nowrap')}${td(esc(r.weekday.slice(0, 3)))}
       ${td(esc([r.order, r.invoice].filter(Boolean).join(' ')), 'white-space:nowrap')}
       ${td(esc(r.customer))}
-      ${td(esc(r.type) + (r.description ? `<div style="color:var(--ink3);font-size:.72rem;max-width:260px">${esc(r.description)}</div>` : ''))}
+      ${td(esc(r.type) + (r.description ? `<div style="color:var(--ink3);font-size:.72rem;max-width:260px">${esc(r.description)}</div>` : '') + saleNotesHtml(r, i), 'min-width:200px')}
       ${td(esc(r.tdgInvoices || '') + (r.tdgSo ? `<div style="color:var(--ink3);font-size:.72rem">${esc(r.tdgSo)}</div>` : ''), 'white-space:nowrap')}
       ${td(fmtMoney(r.subtotal), R)}
       ${td(fmtMoney(r.hst) + (r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''), R)}
@@ -4690,13 +4901,13 @@ function reportsRender(d){
   const log = `<div class="card" style="padding:1.1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.5rem;margin-bottom:.6rem">
       <div style="font-family:var(--serif);font-size:1.1rem">Sales journal</div>
-      <div style="font-size:.75rem;color:var(--ink3)">Every sale: order or invoice number, what was bought, the TDG invoice, deposit and each payment, HST, Stripe fee and profit. * HST worked out as 13/113 because there's no sale record.</div>
+      <div style="font-size:.75rem;color:var(--ink3)">Every sale: order or invoice number, what was bought, the TDG invoice, deposit and each payment, HST, Stripe fee and profit. Use “＋ note” under what they bought to write down anything worth remembering about that sale. * HST worked out as 13/113 because there's no sale record.</div>
     </div>
     <div class="rp-log-wrap" style="max-height:560px;overflow:auto">
     <table style="width:100%;border-collapse:collapse;font-size:.76rem">
       <thead style="position:sticky;top:0;background:var(--white)"><tr style="border-bottom:1px solid var(--rule);color:var(--ink3);font-size:.66rem;text-transform:uppercase;letter-spacing:.05em">
-        ${H('Date')}${H('Day')}${H('Order / invoice')}${H('Customer')}${H('What they bought')}${H('TDG invoice')}
-        ${H('Before HST', 1)}${H('HST', 1)}${H('Total', 1)}${H('Deposit', 1)}${H('Payments')}${H('Status')}${H('Stripe fee', 1)}${H('Profit', 1)}</tr></thead>
+        ${H('Date')}${H('Day')}${H('Order / invoice')}${H('Customer')}${H('What they bought / notes')}${H('TDG invoice')}
+         ${H('Before HST', 1)}${H('HST', 1)}${H('Total', 1)}${H('Deposit', 1)}${H('Payments')}${H('Status')}${H('Stripe fee', 1)}${H('Profit', 1)}</tr></thead>
       <tbody>${rows || '<tr><td colspan="14" style="padding:1rem;text-align:center;color:var(--ink3)">No sales in this period.</td></tr>'}</tbody>
       <tfoot><tr style="border-top:1px solid var(--rule);font-weight:500">
         <td colspan="6" style="padding:.45rem .5rem">Totals (${d.sales.length} sales)</td>
@@ -4706,7 +4917,7 @@ function reportsRender(d){
         <td style="padding:.45rem .5rem;${R}">${fmtMoney(fee)}</td><td style="padding:.45rem .5rem;${R}">${fmtMoney(t.profit)}</td></tr></tfoot>
     </table></div></div>`;
   const notes = `<div style="font-size:.75rem;color:var(--ink3);line-height:1.6;margin-top:.5rem">${d.notes.map(n => '• ' + esc(n)).join('<br>')}</div>`;
-  return kpis + groups + loose + log + notes;
+  return loose + kpis + groups + log + notes;
 }
 
 function reportsCsv(){
@@ -4715,8 +4926,8 @@ function reportsCsv(){
   const cols = [['date','Date'],['weekday','Day'],['order','Order'],['invoice','Invoice'],['customer','Customer'],['type','Job type'],['description','What they bought'],
     ['tdgInvoices','TDG invoice'],['tdgSo','TDG order'],['subtotal','Before HST'],['hst','HST'],['total','Total'],['hstBasis','HST basis'],['deposit','Deposit'],
     ['paymentsText','Payments (date method amount)'],['paid','Paid'],['balance','Owing'],['methods','Paid by'],['paidDate','Paid date'],
-    ['tdgCost','TDG tire cost before HST'],['stripeFee','Stripe fee'],['profit','Profit'],['status','Status']];
-  d.sales.forEach(r => { r.paymentsText = (r.payments || []).map(p => `${p.date} ${p.method} ${p.amount.toFixed(2)}`).join('; '); });
+    ['tdgCost','TDG tire cost before HST'],['stripeFee','Stripe fee'],['profit','Profit'],['status','Status'],['notesText','Notes']];
+  d.sales.forEach(r => { r.notesText = [...(r.notes || []).map(n => `${n.date}: ${n.note}`), r.info || ''].filter(Boolean).join(' / '); r.paymentsText = (r.payments || []).map(p => `${p.date} ${p.method} ${p.amount.toFixed(2)}`).join('; '); });
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const lines = [cols.map(c => c[1]).join(',')].concat(d.sales.map(r => cols.map(c => q(r[c[0]])).join(',')));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
@@ -4895,6 +5106,7 @@ const ASK_KEY = 'tradebooks_ask_history';
 let askHistory = [];
 try { askHistory = JSON.parse(localStorage.getItem(ASK_KEY) || '[]').slice(-20); } catch (e) { askHistory = []; }
 const ASK_STARTERS = [
+  'Which deposits have no invoice?',
   'What still needs a category on the statements?',
   'The Oct 4 Canadian Tire charge was tools',
   'Which sales still have money owing?',
@@ -4939,8 +5151,21 @@ async function askOpenInvoice(i){
   await invOpenFromLink();
   try { setInvCompany(/contracting/i.test((h.p.invoice || {}).company || '') ? 'primary' : 'trading'); invUpdate(); } catch(e){}
 }
+// A payment or a note on a sale, put up by the Ask box
+function askSaleCard(h, i){
+  const p = h.p, items = p.items || [];
+  const rows = items.map((it, n) => `<div style="padding:.35rem 0;${n ? 'border-top:1px solid var(--rule)' : ''}">${it.kind === 'payment'
+    ? `<div><strong>Payment</strong> on ${esc(it.label)}</div><div>$${fmtMoney(it.amount)} by ${esc(String(it.method).toLowerCase())} on ${esc(fmtDate(it.date))}</div><div style="color:var(--ink3);font-size:.8rem">Owing goes from $${fmtMoney(it.owingBefore)} to $${fmtMoney(it.owingAfter)}</div>`
+    : `<div><strong>Note</strong> on ${esc(it.label)}</div><div>“${esc(it.note)}”</div>`}</div>`).join('');
+  const foot = p.status === 'done' ? '<div style="margin-top:.5rem;color:var(--green);font-weight:600">✓ Saved. It shows in the sales journal now.</div>'
+    : p.status === 'cancelled' ? '<div style="margin-top:.5rem;color:var(--ink3)">Cancelled. Nothing was saved.</div>'
+    : p.status === 'error' ? `<div style="margin-top:.5rem;color:var(--red)">${esc(p.err || 'Could not save')}</div><div style="margin-top:.4rem"><button class="btn btn-green btn-sm" onclick="askApply(${i})">Try again</button></div>`
+    : `<div style="margin-top:.6rem;display:flex;gap:.5rem"><button class="btn btn-green btn-sm" id="askOk${i}" onclick="askApply(${i})">Confirm and save</button><button class="btn btn-outline btn-sm" onclick="askApply(${i}, true)">Cancel</button></div>`;
+  return `<div style="margin-top:.6rem;padding:.6rem .75rem;border:1px solid var(--rule);border-radius:10px;background:var(--paper2,#fafaf7)">${rows}${foot}</div>`;
+}
 function askCard(h, i){
   if (h.p && h.p.type === 'invoice') return askInvoiceCard(h, i);
+  if (h.p && h.p.type === 'sale') return askSaleCard(h, i);
   const p = h.p; if (!p || !p.changes || !p.changes.length) return '';
   const rows = p.changes.map(c => `<div style="padding:.35rem 0;border-top:1px solid var(--rule)"><div>${esc(fmtDate(c.date))} · ${esc(c.book === 'household' ? 'Household' : c.account === 'AMEX' ? 'Amex' : 'BMO')} · <strong>$${fmtMoney(Math.abs(c.amount))}</strong></div>
     <div style="color:var(--ink3);font-size:.8rem">${esc(c.name || c.desc)}</div>

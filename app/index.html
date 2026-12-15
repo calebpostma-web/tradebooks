@@ -4715,10 +4715,16 @@ function niCardHtml(ni){
         <button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button></div></div>`;
   const hid = (ni.hidden || []).length ? `<details class="rp-noprint" style="margin-top:.6rem;font-size:.8rem"><summary style="cursor:pointer;color:var(--ink3)">${ni.hidden.length} marked “no invoice needed”</summary>
       ${ni.hidden.map((it, i) => `<div style="padding:.3rem 0">${fmtDate(it.date)} · ${esc(it.who || it.label)} · $${fmtMoney(it.amount)} <a href="#" onclick="niUndo(${i});return false">put it back on the list</a></div>`).join('')}</details>` : '';
+  // This quarter is the one still open; earlier quarters are filed, so theirs are tucked away
+  const q0 = rpYmd(rpRange('quarter')[0]);
+  const now = [], old = [];
+  ni.items.forEach((it, i) => (it.date >= q0 ? now : old).push(row(it, i)));
+  const sum = f => ni.items.filter(f).reduce((t, it) => t + it.amount, 0);
+  const older = old.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;font-size:.85rem;color:var(--ink3)">${old.length} from earlier quarters ($${fmtMoney(sum(it => it.date < q0))}): already filed, here if you want to give them a number</summary>${old.join('')}</details>` : '';
   return `<div class="card" style="padding:1rem 1.25rem;border-left:4px solid var(--green)">
-      <div style="font-family:var(--serif);font-size:1.1rem">Money in with no invoice${ni.items.length ? ` (${ni.items.length} · $${fmtMoney(ni.total)})` : ''}</div>
-      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">${ni.items.length ? 'These reached the bank in this period and are counted as sales, but there is no invoice for them. “Make the invoice” fills in the name, the amount and the day the money came; you only say what it was for.' : 'Every deposit in this period has an invoice.'}</div>
-      ${ni.items.map(row).join('')}${hid}</div>`;
+      <div style="font-family:var(--serif);font-size:1.1rem">Money in with no invoice${now.length ? ` (${now.length} · $${fmtMoney(sum(it => it.date >= q0))})` : ''}</div>
+      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">${now.length ? 'These reached the bank this quarter and are counted as sales, but there is no invoice for them. “Make the invoice” fills in the name, the amount and the day the money came; you only say what it was for.' : 'Every deposit this quarter has an invoice.'}</div>
+      ${now.join('')}${older}${hid}</div>`;
 }
 function niMake(i){
   const it = niData.items[i], box = document.getElementById('niAct' + i); if (!it || !box) return;

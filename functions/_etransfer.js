@@ -154,6 +154,15 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     touched.add(job);
   };
 
+  // The same money already typed on a sale: same amount, within 5 days. Best name first.
+  const sameMoney = e => jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => recorded(p)
+    && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
+    .filter(x => x.p).sort((a, b) => b.sc - a.sc || Math.abs(daysBetween(a.p.date, e.et_date)) - Math.abs(daysBetween(b.p.date, e.et_date)));
+  const linkSite = (row, site, e) => {
+    site.p.etRef = e.ref || 'linked'; site.p.bankDate = e.et_date;
+    row.kind = 'sale'; row.job = site.j; row.note = `${site.j.pct || site.j.key} ${site.j.name || ''} (recorded on the website)`.trim();
+  };
+
   // Pass 1: classify; link website-recorded e-transfers; memo and full-balance matches
   const later = [];
   for (const e of sorted) {
@@ -189,14 +198,10 @@ export function matchEtransfers(jobs, etransfers, byHand) {
       continue;
     }
     // 0. The website (or the app) already recorded this e-transfer against a sale: link it, don't add it twice.
-    const site = jobs.map(j => ({ j, p: j.payments.find(p => recorded(p)
-      && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
-      .filter(x => x.p).sort((a, b) => nameScore(b.j.name, e.name) - nameScore(a.j.name, e.name))[0];
-    if (site) {
-      site.p.etRef = e.ref || 'linked'; site.p.bankDate = e.et_date;
-      row.kind = 'sale'; row.job = site.j; row.note = `${site.j.pct || site.j.key} ${site.j.name || ''} (recorded on the website)`.trim();
-      continue;
-    }
+    //    Here only when the name fits (every order has a $50 deposit: Emmanuel's $50 on Nov 23 used to take the
+    //    $50 typed on Max Broadbent's order the next day). A payer with another name gets its turn after pass 1.
+    const site = sameMoney(e).filter(x => x.sc >= 2)[0];
+    if (site) { linkSite(row, site, e); continue; }
     // 1. Memo names the sale
     const pm = /PCT-[A-Z0-9]{4,}/i.exec(e.memo || '');
     const im = /#?\b(5\d{3})\b/.exec(e.memo || '');
@@ -216,9 +221,12 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     if (late) { linkPay(row, late.j, late.p, e, 'invoice made later'); continue; }
     later.push(row);
   }
-  // Pass 2: part payments. First and last name must match, one sale only, no more than the balance.
+  // Pass 2: what is left. First the same money typed on a sale under another name (a spouse or a company paid),
+  // then part payments: first and last name must match, one sale only, no more than the balance.
   for (const row of later) {
     const e = row.e;
+    const site = sameMoney(e)[0];
+    if (site) { linkSite(row, site, e); continue; }
     const cands = open().filter(j => inWindow(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance);
     if (cands.length === 1) { attach(row, cands[0], e, 'name, part payment'); continue; }
     row.kind = 'unmatched-in';

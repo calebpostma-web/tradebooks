@@ -152,7 +152,7 @@ export async function linkMoney(env, input, ctx) {
   // The money must have somewhere to land: a balance still owing, or the same payment already typed on the sale
   const c = cents(item.amount), et = source.startsWith('et:');
   const typed = j.payments.some(p => !p.etRef && !p.depositLine && (p.source === 'website' || p.source === 'manual') && p.amount > 0 && p.amount <= c && c - p.amount <= 500
-    && (et ? /e-?transfer/i.test(p.method || '') : !/card|stripe|visa|mastercard|amex|debit/i.test(p.method || '')));
+    && (et ? /e-?transfer|cash/i.test(p.method || '') : !/card|stripe|visa|mastercard|amex|debit/i.test(p.method || '')));
   if (!typed && !(j.balance > 0 && c <= j.balance + 500))
     return { status: 409, body: { error: j.balance > 0 ? `${jobLabel(j)} only owes ${money(j.balance / 100)}; this is ${money(item.amount)}.` : `${jobLabel(j)} is already paid in full by other money (${j.methods || 'paid'}). Pick another invoice, or make a new one for this.` } };
   const key = jobKeyOf(j);

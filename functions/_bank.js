@@ -392,7 +392,7 @@ export function matchDeposits(jobs, bmoLines, byHand) {
     if (!cands.length) {
       // Cash already recorded against a sale (website or the app), now taken to the bank
       const cash = [];
-      for (const j of jobs) for (const p of j.payments) if (!j.test && !p.depositLine && /cash|cheque/i.test(p.method || '') && p.amount > 0 && c >= p.amount && c - p.amount <= 500
+      for (const j of jobs) for (const p of j.payments) if (!j.test && !p.depositLine && !p.etRef && /cash|cheque/i.test(p.method || '') && p.amount > 0 && c >= p.amount && c - p.amount <= 500
         && daysApart(p.date, l.line_date) >= 0 && daysApart(p.date, l.line_date) <= 45) cash.push({ j, p });
       cash.sort((a, b) => (c - a.p.amount) - (c - b.p.amount) || daysApart(a.p.date, l.line_date) - daysApart(b.p.date, l.line_date));
       if (cash[0]) { cash[0].p.depositLine = l.id; cash[0].p.bankDate = l.line_date; out.set(l.id, { job: cash[0].j, keepChange: r2((c - cash[0].p.amount) / 100), cashOf: true }); }

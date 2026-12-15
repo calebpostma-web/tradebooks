@@ -144,6 +144,9 @@ export function matchEtransfers(jobs, etransfers, byHand) {
   // An e-transfer payment already typed onto a sale (the website's "paid another way", or recorded in the app)
   // and not yet tied to its Interac email
   const recorded = p => (p.source === 'website' || p.source === 'manual') && /e-?transfer/i.test(p.method || '') && !p.etRef && p.amount > 0;
+  // A deposit typed as cash that really came by e-transfer (Emmanuel, Nov 23: "$50 cash deposit" on the order,
+  // $50 e-transfer from Emmanuel the same day)
+  const typedCash = p => (p.source === 'website' || p.source === 'manual') && /cash/i.test(p.method || '') && !p.etRef && !p.depositLine && p.amount > 0;
   const covers = (p, e) => p.amount <= cents(e.amount) && cents(e.amount) - p.amount <= 500;   // same money, or rounded up by ≤ $5
   // Tie the email to that payment: counted once. The payment takes the day the money really came.
   const linkPay = (row, job, p, e, how) => {
@@ -193,8 +196,9 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     if (lk && !lk.job_key) row.noInvoice = lk.reason || 'no invoice';
     const tied = lk && lk.job_key ? findJob(lk.job_key) : null;
     if (tied) {
-      const p = tied.payments.find(p => recorded(p) && covers(p, e));
-      if (p) linkPay(row, tied, p, e, 'tied by hand'); else attach(row, tied, e, 'tied by hand');
+      const p = tied.payments.find(p => recorded(p) && covers(p, e)) || tied.payments.find(p => typedCash(p) && covers(p, e));
+      if (p) { if (typedCash(p)) { p.note = ((p.note || '') + ' (typed as cash; came by e-transfer)').trim(); p.method = 'E-transfer'; } linkPay(row, tied, p, e, 'tied by hand'); }
+      else attach(row, tied, e, 'tied by hand');
       continue;
     }
     // 0. The website (or the app) already recorded this e-transfer against a sale: link it, don't add it twice.
@@ -202,6 +206,14 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     //    $50 typed on Max Broadbent's order the next day). A payer with another name gets its turn after pass 1.
     const site = sameMoney(e).filter(x => x.sc >= 2)[0];
     if (site) { linkSite(row, site, e); continue; }
+    // 0c. Same name, same amount, within 5 days, but typed on the sale as cash: it is this e-transfer
+    const asCash = jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => typedCash(p) && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
+      .filter(x => x.p && x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
+    if (asCash) {
+      asCash.p.note = ((asCash.p.note || '') + ' (typed as cash; came by e-transfer)').trim(); asCash.p.method = 'E-transfer';
+      linkPay(row, asCash.j, asCash.p, e, 'typed as cash on the sale');
+      continue;
+    }
     // 1. Memo names the sale
     const pm = /PCT-[A-Z0-9]{4,}/i.exec(e.memo || '');
     const im = /#?\b(5\d{3})\b/.exec(e.memo || '');

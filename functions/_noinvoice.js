@@ -15,6 +15,7 @@ import { jobKeyOf, jobLabel } from './_jobs.js';
 
 const r2 = n => Math.round(n * 100) / 100;
 const daysApart = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+const shift = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const title = s => String(s || '').toLowerCase().replace(/(^|[\s\-'])\S/g, c => c.toUpperCase());
 
 /**
@@ -60,7 +61,8 @@ export function moneyNoInvoice(data, built, from, to) {
     if (lk && !lk.job_key) { hidden.push({ ...item, reason: lk.reason || '' }); continue; }
     // Sales this money could belong to: same name, or the same total, in the three months around it
     const c = Math.round(amt * 100);
-    item.suggest = jobs.filter(j => Math.abs(daysApart(j.date, date)) <= 90)
+    const lo = shift(date, -90), hi = shift(date, 90);          // plain string compares: this runs for every sale
+    item.suggest = jobs.filter(j => j.date >= lo && j.date <= hi)
       .map(j => ({ j, sc: who ? nameScore(j.name, who) : 0, same: Math.abs(j.total - c) <= 500 }))
       .filter(x => x.sc >= 2 || x.same)
       .sort((a, b) => (b.sc + (b.same ? 2 : 0)) - (a.sc + (a.same ? 2 : 0)) || Math.abs(daysApart(a.j.date, date)) - Math.abs(daysApart(b.j.date, date)))

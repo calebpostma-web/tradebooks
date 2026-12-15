@@ -990,3 +990,13 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   link 'never', no prefilled email; `/create-pi` gets `cardOnly` → `payment_method_types[]=card` (idempotency key
   `pi-<order>-card`). Customers' checkout unchanged. Checked live Dec 14 (one unpaid $0.50 TEST-CARDONLY PaymentIntent
   was created on Stripe to prove the server side; never charged).
+
+## Tikesha Brown closed on the website too (2026-12-15)
+
+- Caleb recorded her $450 cash on the website reader (#5053, Dec 15 11:00), so the reader asked for $205.53 more:
+  the $211.69 Visa sat on walk-in #5056. pctires main: new owner action `link_payment` in `functions/terminal.js`
+  ({action, ownerToken, order, pi}) adds a succeeded reader PaymentIntent to an order's KV balance (no charge, no
+  email, website D1 invoices untouched). Run for PCT-QKX7WV + pi_3UkAtoRufNpmOxQP1KBj4zu3 → reader due $0.
+- Books: manual_payments id 1 ($450 cash) re-keyed to `REPLACED:PCT-QKX7WV` (not deleted) because the website now
+  has the cash. Journal: #5053 PAID $711.69 (incl. $6.16 card fee, charged as #5056); #5056 stays as MOVED.
+- Website numbers 5000–5068: 69 invoices, none missing (Dec 15).

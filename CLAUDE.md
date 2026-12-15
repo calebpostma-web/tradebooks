@@ -1034,4 +1034,15 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
 - #342282 loaded; paid by manual_payments id 14 (Direct deposit, dated Dec 15 until the statement). `_bank.js`
   Postma-deposit matcher: when no open invoice matches, a BMO POSTMA credit equal to a hand-recorded direct-deposit
   payment (±14 days) links to it (`recorded: true`) → tire sale, not "PCI monthly consulting", not counted twice.
-- Not loaded yet: the other 3422xx invoices (offered to Caleb).
+- Dec 15 (Caleb: yes): **41 old invoices loaded** (FY from Apr 1), from Sheri's "Postma EFT" remittance emails (every
+  Postma invoice # / date / amount; print view `view=pt&th=<id>` read from the Gmail tab) and the invoice numbers in
+  Andrea's Q1–Q3 Bank tabs (`/home/claude/work/q1/old_inv_rows.txt`, SQL in `/home/claude/work/oldinv/load.sql`).
+  Each has a manual payment (method + date from her workbook / the EFT; note "Old invoice backfill Dec 15"). Card-paid
+  ones merged: stripe:pi_3TvjsD… → #342299, stripe:pi_3TyHnY… → #342304, stripe:pi_3TyXa7… → #342305, PCT-74ITS4 →
+  #342309. Used twice: 342281 (JLT/Onion Barn May 4 + Wesley Shuttleworth Nov 17), 342282 (Windmill May 19 + Postma
+  Nov 23), 342317 (David Dease Oct 9 + Postma Oct 26); 342287 + 342287B. 342308 = Lennox Live expenses billed back
+  (no HST; Andrea booked it against Conferences/Travel) — it is in the journal as "Other invoice". 342316 = Rudy
+  Bressette's website order PCT-VR1YVD (not added). No record found anywhere: 342284, 342290, 342297, 342302, 342310,
+  342312. Not loaded: before Apr 1 (342262–342274, last fiscal year).
+- Sheri's EFT emails: $3,817.50 for #342282 was deposited **Dec 7**; $726.10 for #5058 on **Dec 15** (manual payment
+  added; the December BMO statement links both).

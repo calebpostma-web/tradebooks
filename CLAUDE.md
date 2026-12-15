@@ -1059,3 +1059,59 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   342312. Not loaded: before Apr 1 (342262–342274, last fiscal year).
 - Sheri's EFT emails: $3,817.50 for #342282 was deposited **Dec 7**; $726.10 for #5058 on **Dec 15** (manual payment
   added; the December BMO statement links both).
+
+## Notes on a sale, money in with no invoice, Ask box payments (2026-12-15)
+
+Andrea's Ask box questions that day were one question three times: who is this deposit, is there an invoice, and
+where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $123.45). Three pieces, all live:
+
+- **Notes on a sale** (`job_notes`, migration 0024, run). `POST /api/jobs/note { key, note }` / `{ id, remove }`.
+  Added with "＋ note" under what they bought in the Reports sales journal, "Note…" on the AR list, "Add a note"
+  on /go, or the Ask box. Shown in the journal, the 🧾 Sales tab notes column, the CSV, the AR list and the Ask data.
+  Keys go through `normJobKey` / `findJobIn` (`_jobs.js`): `5070`, `#5070`, `PCT-…`, `#342282 (2026-11-23)`, `#342287B`.
+  Saving is light on purpose (`saleKeyLight`: a few indexed reads, no books build) and the page updates in place.
+- **Money in with no invoice** (`functions/_noinvoice.js` `moneyNoInvoice(data, built, from, to)`): every Bank-tab
+  line that is money in, booked as a sale, not Stripe, with no sale record holding it. Item `source` = `et:<etransfers.id>`
+  when the Interac email is known, else `line:<statement_lines.id>`. Shown at the top of Reports (this quarter open,
+  earlier quarters folded away), on /go ("Money with no invoice"), in Monday's email and in the Ask data.
+  - "Make the invoice" → `POST /api/money/invoice { source, client, desc, total? }` → `invoiceForMoney`
+    (`_sale_changes.js`): amount, date and e-transfer name come from the books; `saveInvoice` with `paidBy`; invoice
+    dated the day the money came; `money_links` row ties the money to it; an automatic note says when it was made.
+  - "It's already on an invoice…" → `POST /api/money/link { source, key }` (refused if that sale is already paid
+    by other money). "No invoice needed" → `{ source, none: true }` (hidden, `undo: true` puts it back).
+  - `money_links` are applied as step 0a in `matchEtransfers` and step 0 in `matchDeposits` (`byHand`). Her own
+    category pick on the Bank line still wins on the Bank tab, so tying never moves a filed quarter.
+  - Dec 15 list for Oct–Dec: UV Electric $158.20 e-transfer (Nov 25) and the "PCT-Louis" cash $785 + $160 (Oct 29).
+    31 more from Apr–Sep (before order emails were loaded / walk-ins numbered): folded away, not a to-do.
+  - NOT run live: making an invoice from the list (it uses a real invoice number) and tying to an existing invoice.
+    Run live: the list, hide / undo, the refusals, notes add / remove.
+- **Ask box** `propose_sale_updates` (payment and / or note on a sale) → `ask_proposals.changes = { type: 'sale', items }`
+  → Confirm card (`askSaleCard`) or YES by email → `applyProposal` re-checks each payment against the books as they
+  are (`checkPayment`: sale exists, not moved / void, amount ≤ owing + $5, not a duplicate within 3 days, method
+  known) → `manual_payments` / `job_notes`. ASK_GUIDE: never send her to type in the Google Sheet (every tab is
+  rebuilt); money with no invoice → the list, not `propose_invoice`. Run live: note confirm; payment proposal
+  (cancelled). The payment confirm itself has not been run live.
+- **E-transfer matching** (`_etransfer.js`): (0) a typed e-transfer payment is claimed by the same NAME first; another
+  payer of the same amount only gets it in pass 2 (Emmanuel's $50 on Nov 23 used to take the $50 typed on Max
+  Broadbent's order). (0c) a deposit typed as CASH on the sale + same name, same amount, ≤5 days → it is that
+  e-transfer (Emmanuel #5022). (2b) an invoice made weeks after the money (#5069 Khan, #5070 Wecker, #5071 Alex,
+  made Dec 15 for November e-transfers): same name, same money or ≤$5 more, up to 75 days → tied, counted once,
+  payment dated the day the money came. Hand-recorded e-transfer payments (`manual_payments`) tie to their email
+  the same way.
+- Checked against a snapshot taken before the change: sales journal totals, AR / AP and all three quarters' HST
+  are to the cent the same; the only differences are those four sales' payment dates and Emmanuel's Bank line.
+
+### CPU limit — read before adding work to buildJobs
+
+- Pages Functions on the Free plan get **10 ms of CPU per request** (Cloudflare's limits page); the books build takes
+  far more and survives on Cloudflare's tolerance. On Dec 15, ~3:20–3:38 pm, scoring names for every e-transfer
+  against every sale doubled the build and EVERY books endpoint returned 503 "Worker exceeded resource limits"
+  (error 1102). Fixed: names are split once (`normName` cache), typed payments are indexed once, cheap amount / date
+  filters run before any name scoring. `/home/claude/work/notes/bench2.mjs <tree>` times buildJobs / statement tabs /
+  the list on a synthetic year: keep it at or under the tree before your change.
+- A burst of ~10 heavy requests in a few seconds can still trip 1102 for a moment. The lasting fix is the Workers
+  Paid plan (30 s CPU); that is a purchase, Caleb's call. Not bought.
+- Cash typed on /go ("They paid…") goes to `manual_payments` only; the website reader still shows the balance.
+  If the same cash is then also entered on the reader it counts twice (Tikesha Brown): one place, not both.
+  Shawn Sedlacek #5052 PCT-W8M9MX: $1,803.79 cash recorded from /go Dec 14 (manual_payments id 13); the website
+  does not have it.

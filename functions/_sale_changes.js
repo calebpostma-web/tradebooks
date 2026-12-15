@@ -5,7 +5,7 @@
 // exactly the same thing and check the same things first.
 // ════════════════════════════════════════════════════════════════════
 
-import { loadBooksData, findJobIn, jobKeyOf, jobLabel, longDate } from './_jobs.js';
+import { loadBooksData, findJobIn, jobKeyOf, jobLabel, longDate, normJobKey } from './_jobs.js';
 import { buildStatementTabs, rebuildTabs } from './_statements.js';
 import { moneyNoInvoice } from './_noinvoice.js';
 import { saveInvoice } from './_invoice_save.js';
@@ -75,6 +75,27 @@ export function checkNote(jobs, input) {
   const note = clean(input.note, 500);
   if (note.length < 2) return { error: 'What should the note say?' };
   return { ok: { kind: 'note', key: jobKeyOf(j), label: jobLabel(j), note } };
+}
+
+/**
+ * Does a sale with this number exist? Asked straight of the tables (a few indexed reads), without building the
+ * whole books: saving a note must stay light (Cloudflare's CPU allowance per request is small).
+ * Returns the key to save under, or null.
+ */
+export async function saleKeyLight(env, key) {
+  const k = normJobKey(key);
+  if (!k) return null;
+  const one = async (db, sql, ...b) => { try { return db ? await db.prepare(sql).bind(...b).first() : null; } catch (e) { return null; } };
+  if (k.startsWith('PCT-')) {
+    return (await one(env.DB, 'SELECT 1 x FROM web_orders WHERE order_no = ?1', k)) || (await one(env.WEBSITE_DB, 'SELECT 1 x FROM invoices WHERE order_number = ?1', k)) ? k : null;
+  }
+  if (!k.startsWith('#')) return null;
+  const n = k.slice(1);
+  if (/^\d+$/.test(n) && (await one(env.WEBSITE_DB, 'SELECT 1 x FROM invoices WHERE seq = ?1', +n))) return k;
+  const dated = /^(\S+) \((\d{4}-\d{2}-\d{2})\)$/.exec(n);
+  if (dated) return (await one(env.DB, 'SELECT 1 x FROM old_invoices WHERE upper(number) = ?1 AND inv_date = ?2', dated[1], dated[2])) ? k : null;
+  const olds = await one(env.DB, 'SELECT COUNT(*) c FROM old_invoices WHERE upper(number) = ?1', n);
+  return olds && olds.c === 1 ? k : null;      // a number used twice needs its date: the heavy check sorts that out
 }
 
 export function paymentStmt(env, p, author) {

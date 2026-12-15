@@ -4677,8 +4677,12 @@ function saleNoteForm(i){
   const go = async () => {
     const v = inp.value.trim(); if (!v) { inp.focus(); return; }
     btn.disabled = true;
-    try { await saleApi('/jobs/note', { key: r.key, note: v }); toast('Note saved on ' + (r.invoice || r.order || 'the sale')); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} }
-    catch (e) { toast(e.message); btn.disabled = false; }
+    try {
+      const out = await saleApi('/jobs/note', { key: r.key, note: v });
+      (r.notes || (r.notes = [])).push({ id: out.id, date: out.date, note: out.note, by: 'app' });
+      toast('Note saved on ' + (r.invoice || r.order || 'the sale'));
+      const box2 = document.getElementById('rpNote' + i); if (box2) box2.outerHTML = saleNotesHtml(r, i);
+    } catch (e) { toast(e.message); btn.disabled = false; }
   };
   btn.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
   box.appendChild(f); inp.focus();
@@ -4686,7 +4690,13 @@ function saleNoteForm(i){
 // Removing a note takes two taps, so one can't be lost by a slip
 function saleNoteAskRemove(a, id){
   a.textContent = 'remove this note?'; a.style.color = 'var(--red)'; a.style.textDecoration = 'underline';
-  a.onclick = async () => { try { await saleApi('/jobs/note', { id, remove: true }); toast('Note removed'); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} } catch (e) { toast(e.message); } return false; };
+  a.onclick = async () => {
+    try {
+      await saleApi('/jobs/note', { id, remove: true }); toast('Note removed');
+      (reportsData ? reportsData.sales : []).forEach((r, i) => { if ((r.notes || []).some(n => n.id === id)) { r.notes = r.notes.filter(n => n.id !== id); const b = document.getElementById('rpNote' + i); if (b) b.outerHTML = saleNotesHtml(r, i); } });
+    } catch (e) { toast(e.message); }
+    return false;
+  };
 }
 function arapNoteForm(key){
   const id = key.replace(/[^A-Z0-9]/gi, ''), box = document.getElementById('arapAct_' + id);
@@ -4696,7 +4706,7 @@ function arapNoteForm(key){
     <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.15rem .45rem" onclick="arapLoad()">Back</button>`;
   const inp = document.getElementById('arapNote2_' + id), btn = document.getElementById('arapNoteBtn_' + id);
   const go = async () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } btn.disabled = true;
-    try { await saleApi('/jobs/note', { key, note: v }); toast('Note saved'); arapLoad(); if (reportsData) reportsReloadKeep(); } catch (e) { toast(e.message); btn.disabled = false; } };
+    try { await saleApi('/jobs/note', { key, note: v }); toast('Note saved'); arapLoad(); } catch (e) { toast(e.message); btn.disabled = false; } };
   btn.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
   inp.focus();
 }

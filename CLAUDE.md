@@ -1115,3 +1115,33 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   If the same cash is then also entered on the reader it counts twice (Tikesha Brown): one place, not both.
   Shawn Sedlacek #5052 PCT-W8M9MX: $1,803.79 cash recorded from /go Dec 14 (manual_payments id 13); the website
   does not have it.
+
+## Andrea's Q3 workbook vs the app (2026-12-15, her file as saved 3:25 pm)
+
+- Her live file: Drive "Q3 Oct to Dec 2026.xlsx" (id 1q1tm2qrdfevBoMEu2L5N98KSuidrhP1r, owner andreamariepostma@, read-only
+  to us; never edited). Tabs: Bank, Amex template, Home Office, "Q3 Oct to Dec " (HST report), Sales (only to Oct 10).
+  Her Stripe sales are undated rows under each "Stripe payout" row on the Bank tab.
+- How to redo it: dump the D1 tables to files, rebuild with the repo's own functions in node
+  (`/home/claude/work/q3dec15/s/app.mjs`, reproduces the live HST numbers to the cent), read her file with
+  `s/her.py`, compare with `s/cmp_bank.py`, `s/cmp2.py` (Stripe + column totals), `s/stripe.mjs`, `s/cmp_amex.py`.
+- Result: every one of the app's 82 Bank lines and 151 Amex lines is in her file, same amounts. Her HST report:
+  sales $96,741.54, collected $12,656.44, paid $6,118.66. App after today's fixes: $92,037.41 / $11,964.51 / $6,275.34.
+  The whole gap is accounted for:
+  - December money she enters from the BMO app that is on no statement or email yet: Postma #342282 $3,817.50 (Dec 7),
+    Baute cheque #5060 $2,218.82 (Dec 11), cash deposits Dec 15, debit purchases (Costco, Giant Tiger, Petro-Canada,
+    Canadian Tire). The app only pre-counts Stripe payouts and e-transfers; the rest arrives with the December statement.
+  - Her slips (hers to fix, rows as of Dec 15): row 73 Krystle Dillon $1,085.66 sales typed 109.25, should be 960.76;
+    row 95 Jamal Khan sales 135.60 → 120.00; row 10 PCT-GF86FM sales 645.37 → 571.12; Dec 7 payout #5033 sales
+    203.40 → 180.00; Oct 19 payout: the $100 Stripe minimum-balance release booked as a sale; Nov 16 payout Jeff
+    Duquette HST 267.19 → 269.19; Oct 26 payout Joshua Maxwell fee 64.63 → 64.36.
+  - 28 Amex rows and the Dec 15 cash rows have no columns filled in yet.
+- App fixes that came out of it: (1) cancelled order with nothing kept: the deposit now carries 13/113 so the
+  refund nets to zero (Chandler Wilson $50, Lisa Libby $458.92: app was $58.55 short on HST collected).
+  (2) `priorQuarter` category (CATS, no column, not in the picker): BMO Oct 1 ABM deposit $890 (Rudy Bressette,
+  invoice 342316) was reported in her filed Q2; set by hand so Q3 does not count it again. (3) Amex Oct 16
+  Kaffee-Restaurant Mozart Vienna $51.33: no HST (line_choices, hst none), as in her file.
+- Open: Alex #5071 $55: her split is right ($5.85 HST, $45, $4.15 keep the change); the app's Bank row uses 13/113
+  of $55 ($0.48 more HST) because her pick on the line wins over the tied invoice. Chatham Christian $250 (Nov 5):
+  her file has it under Advertisement; the app has it as personal (Caleb, Dec 10). Her Dec 15 cash split
+  (#5052 $1,850, #5019 $900, #5037 $20, #5053 $450) does not match what is recorded on those invoices
+  (#5052 $1,803.79, #5019 $1,052.88).

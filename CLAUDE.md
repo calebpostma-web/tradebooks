@@ -1141,7 +1141,11 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   invoice 342316) was reported in her filed Q2; set by hand so Q3 does not count it again. (3) Amex Oct 16
   Kaffee-Restaurant Mozart Vienna $51.33: no HST (line_choices, hst none), as in her file.
 - Open: Alex #5071 $55: her split is right ($5.85 HST, $45, $4.15 keep the change); the app's Bank row uses 13/113
-  of $55 ($0.48 more HST) because her pick on the line wins over the tied invoice. Chatham Christian $250 (Nov 5):
-  her file has it under Advertisement; the app has it as personal (Caleb, Dec 10). Her Dec 15 cash split
+  of $55 ($0.48 more HST) because her pick on the line wins over the tied invoice.
+- **Chatham Christian, corrected Dec 15** (Andrea, by email; Caleb: "I was wrong"): the Nov 5 $250 is an ad in the
+  school's auction booklet and the Nov 24 $200 an ad on its OFSAA live feed (she has one receipt, the other is coming;
+  no HST charged). Both are `advert`, hst none, in line_choices. This replaces the Dec 10 "personal donation" entries
+  above. Lesson: when her sheet and an instruction from Caleb disagree about what something was, ask her before
+  telling her to change it; she had the receipt. Her Dec 15 cash split
   (#5052 $1,850, #5019 $900, #5037 $20, #5053 $450) does not match what is recorded on those invoices
   (#5052 $1,803.79, #5019 $1,052.88).

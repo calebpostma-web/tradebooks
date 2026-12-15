@@ -89,7 +89,19 @@ export async function saveEtransfer(env, e, source = 'email') {
 
 // ── Matching ─────────────────────────────────────────────────────────
 
-const normName = s => clean(s).toUpperCase().replace(/[^A-Z ]/g, ' ').split(' ').filter(w => w.length > 1);
+// Names are compared thousands of times per build (every e-transfer against every sale): split each one once.
+// The Pages plan allows very little CPU per request, so this matters (Dec 15: every books page went to
+// "Worker exceeded resource limits" when names were scored before the cheap amount / date filter).
+const _names = new Map();
+const normName = s => {
+  let v = _names.get(s);
+  if (v === undefined) {
+    v = clean(s).toUpperCase().replace(/[^A-Z ]/g, ' ').split(' ').filter(w => w.length > 1);
+    if (_names.size > 4000) _names.clear();
+    _names.set(s, v);
+  }
+  return v;
+};
 const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 const cents = n => Math.round(Number(n || 0) * 100);
 
@@ -158,9 +170,10 @@ export function matchEtransfers(jobs, etransfers, byHand) {
   };
 
   // The same money already typed on a sale: same amount, within 5 days. Best name first.
-  const sameMoney = e => jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => recorded(p)
+  // (amount and date first, names only for the few that are left: see the note on normName)
+  const sameMoney = e => jobs.map(j => ({ j, p: j.payments.find(p => recorded(p)
     && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
-    .filter(x => x.p).sort((a, b) => b.sc - a.sc || Math.abs(daysBetween(a.p.date, e.et_date)) - Math.abs(daysBetween(b.p.date, e.et_date)));
+    .filter(x => x.p).map(x => ({ ...x, sc: nameScore(x.j.name, e.name) })).sort((a, b) => b.sc - a.sc || Math.abs(daysBetween(a.p.date, e.et_date)) - Math.abs(daysBetween(b.p.date, e.et_date)));
   const linkSite = (row, site, e) => {
     site.p.etRef = e.ref || 'linked'; site.p.bankDate = e.et_date;
     row.kind = 'sale'; row.job = site.j; row.note = `${site.j.pct || site.j.key} ${site.j.name || ''} (recorded on the website)`.trim();
@@ -207,8 +220,8 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     const site = sameMoney(e).filter(x => x.sc >= 2)[0];
     if (site) { linkSite(row, site, e); continue; }
     // 0c. Same name, same amount, within 5 days, but typed on the sale as cash: it is this e-transfer
-    const asCash = jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => typedCash(p) && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
-      .filter(x => x.p && x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
+    const asCash = jobs.map(j => ({ j, p: j.payments.find(p => typedCash(p) && p.amount === cents(e.amount) && Math.abs(daysBetween(p.date, e.et_date)) <= 5) }))
+      .filter(x => x.p).map(x => ({ ...x, sc: nameScore(x.j.name, e.name) })).filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
     if (asCash) {
       asCash.p.note = ((asCash.p.note || '') + ' (typed as cash; came by e-transfer)').trim(); asCash.p.method = 'E-transfer';
       linkPay(row, asCash.j, asCash.p, e, 'typed as cash on the sale');
@@ -226,10 +239,10 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     // 2b. The invoice was made, and the e-transfer typed onto it, well after the money came (Andrea, Dec 15:
     //     invoices #5069–#5071 for November e-transfers). Same name, same money (or rounded up ≤ $5), up to 75 days
     //     later, and no other e-transfer from them sits beside that payment's own date.
-    const late = jobs.map(j => ({ j, sc: nameScore(j.name, e.name), p: j.payments.find(p => recorded(p) && covers(p, e)
-      && daysBetween(e.et_date, p.date) > 5 && daysBetween(e.et_date, p.date) <= 75
-      && !sorted.some(o => o !== e && o.done && o.direction === 'in' && covers(p, o) && Math.abs(daysBetween(o.et_date, p.date)) <= 5)) }))
-      .filter(x => x.p && x.sc >= 2).sort((a, b) => b.sc - a.sc || (cents(e.amount) - a.p.amount) - (cents(e.amount) - b.p.amount))[0];
+    const late = jobs.map(j => ({ j, p: j.payments.find(p => recorded(p) && covers(p, e)
+      && daysBetween(e.et_date, p.date) > 5 && daysBetween(e.et_date, p.date) <= 75) }))
+      .filter(x => x.p).map(x => ({ ...x, sc: nameScore(x.j.name, e.name) }))
+      .filter(x => x.sc >= 2 && !sorted.some(o => o !== e && o.done && o.direction === 'in' && covers(x.p, o) && Math.abs(daysBetween(o.et_date, x.p.date)) <= 5)).sort((a, b) => b.sc - a.sc || (cents(e.amount) - a.p.amount) - (cents(e.amount) - b.p.amount))[0];
     if (late) { linkPay(row, late.j, late.p, e, 'invoice made later'); continue; }
     later.push(row);
   }

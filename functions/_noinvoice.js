@@ -60,8 +60,9 @@ export function moneyNoInvoice(data, built, from, to) {
     if (lk && !lk.job_key) { hidden.push({ ...item, reason: lk.reason || '' }); continue; }
     // Sales this money could belong to: same name, or the same total, in the three months around it
     const c = Math.round(amt * 100);
-    item.suggest = jobs.map(j => ({ j, sc: who ? nameScore(j.name, who) : 0, same: Math.abs(j.total - c) <= 500 }))
-      .filter(x => (x.sc >= 2 || x.same) && Math.abs(daysApart(x.j.date, date)) <= 90)
+    item.suggest = jobs.filter(j => Math.abs(daysApart(j.date, date)) <= 90)
+      .map(j => ({ j, sc: who ? nameScore(j.name, who) : 0, same: Math.abs(j.total - c) <= 500 }))
+      .filter(x => x.sc >= 2 || x.same)
       .sort((a, b) => (b.sc + (b.same ? 2 : 0)) - (a.sc + (a.same ? 2 : 0)) || Math.abs(daysApart(a.j.date, date)) - Math.abs(daysApart(b.j.date, date)))
       .slice(0, 5).map(x => ({ key: jobKeyOf(x.j), label: jobLabel(x.j), date: x.j.date, total: r2(x.j.total / 100), owing: r2(Math.max(0, x.j.balance) / 100) }));
     items.push(item);

@@ -1013,3 +1013,8 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
     its number; `updateInvoiceAmounts` sets pre_tax / tax / total and appends "Changed at the counter …" to the note.
   - Books: the website invoice total already wins in `_jobs.js`; the Sales tab note now shows the counter change.
 - Tested against a fake Stripe + KV + D1 (`/home/claude/work/counter/t.mjs`, test and live modes).
+- Later Dec 15 (Caleb: "I just want to be able to adjust the price", no refunds): owner box is now **Card for part
+  of it** / **Adjust the price (up or down)** / **No install**. Adjust = `change_order` `charge` | `discount`
+  (amount before tax + required note) → its own invoice line ("Added — TPMS sensor", "Price adjusted down — only 2
+  tires") in `snap.extraLines`; the note goes into the website invoice note → Sales journal notes. Never below what
+  is already paid (no refunds). `price` (whole new price) is still in the API, no button.

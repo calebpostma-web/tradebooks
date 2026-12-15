@@ -359,7 +359,10 @@ function finishJob(j, hstByLine) {
       let h;
       const isLast = idx === j.payments.length - 1 && j.balance === 0;
       if (isLast) h = j.hst - allocated;
-      else h = j.total ? Math.round(p.amount * j.hst / j.total) : 0;
+      // A sale cancelled with nothing kept has no total to share out: each payment carries its own 13/113, so the
+      // deposit and its refund cancel each other (found Dec 15 against Andrea's workbook: Chandler Wilson's $50
+      // and Lisa Libby's $458.92 showed no HST coming in and HST going back out).
+      else h = j.total ? Math.round(p.amount * j.hst / j.total) : j.cancelled ? Math.round(p.amount * 13 / 113) : 0;
       allocated += h;
       p.hst = h;
       if (p.lineId) hstByLine.set(p.lineId, { hst: j.test ? 0 : h, basis: j.taxBasis, test: !!j.test, rate: j.subtotal ? j.hst / j.subtotal : null, inv: j.invoiceNo, name: j.name, pct: j.pct });

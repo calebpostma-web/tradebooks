@@ -60,6 +60,9 @@ export const CATS = {
   rental:     ['Rental',                                    null, 35],
   shareholder:['Shareholder (not a business expense)',      null, 36],
   assets:     ['Assets',                                    29,   37],
+  // No column on either tab: money that reached the bank in this quarter but was already reported (and its HST
+  // remitted) in the one before. Set by hand from Andrea's own workbook; not offered in the picker.
+  priorQuarter: ['Already reported in an earlier quarter',  null, null],
 };
 const NO_HST = new Set(['amexPay', 'wages', 'andreaLoan', 'bank', 'craTax', 'onlineAds', 'insurance', 'shareholder', 'propTax']);
 

@@ -1149,3 +1149,23 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   telling her to change it; she had the receipt. Her Dec 15 cash split
   (#5052 $1,850, #5019 $900, #5037 $20, #5053 $450) does not match what is recorded on those invoices
   (#5052 $1,803.79, #5019 $1,052.88).
+
+## Dec 15, late afternoon: tips, Friesen, what Andrea asked next
+
+- **Cash tips** (Caleb): he wanted cash overpayments to "disappear". Not built and not to be built: money that is
+  received and deposited stays on the record. What is fine: change given back (nothing to record), or a tip to the
+  person who did the work (never the shop's money; that person's own income). A voluntary tip carries no HST.
+  Planned for the "They paid" step: ask the amount handed over and what the extra was (gave change / tip to whoever
+  did the job / shop keeps it = Keep the Change).
+- Shawn Sedlacek #5052: handed over $1,850 cash; $46.21 was a tip to Caleb personally, deposited with the rest →
+  not a sale; under Andrea Loan in the deposit (MNP to confirm). Note saved on #5052.
+- Abraham Friesen #5019 PCT-0ISQ3U: son's friend, install done free by Caleb's son, tires only, $950 all in:
+  `price` 950 (job_adjustments), manual_payments id 9 corrected 1,052.88 → 900 (it had been entered Dec 7 with no
+  amount given). Journal: $840.71 + $109.29 HST, paid $50 card + $900 cash, profit $14.96. Note saved. The website
+  reader still shows $1,102.88 with a balance: do not also enter the cash there.
+- Andrea keeps thinking a corrected sale needs a new invoice. It does not: one sale, one number, corrected in place.
+- Her Ask box questions after 3:30 pm: why #5052 paid $1,850 (the app only had the exact balance), which receipt to
+  ask the school for, how #5053 was paid. She did not tap Confirm on the two notes it put up.
+- Next builds Caleb was offered (not yet approved): amount actually handed over on "They paid"; split one bank
+  deposit across several invoices (her Dec 15 deposit of $3,220 = #5052 $1,850 + #5037 $20 + #5019 $900 + #5053 $450);
+  count scanned receipts before the statement arrives; run January's Q3 HST from the app beside hers.

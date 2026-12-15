@@ -981,3 +981,12 @@ That should drop accountant fees from $3-5k (full prep) to $500-1.5k (review-onl
   calls get max_tokens 2000. Prompt: gas stations print HST as FHST + PHST → add them (Petro-Canada
   $7.03 + $11.25 = $18.28); with two receipts in one photo it reads the biggest one.
 - Live test: Petro-Canada Dec 14 $158.91 / HST $18.28; Canadian Tire #021 Dec 14 $227.40 / HST $26.16.
+
+## pctires.ca: owner phone orders get a plain card box (2026-12-14)
+
+- Caleb couldn't take a $50 card deposit over the phone: the checkout's Payment Element showed Stripe Link logged in
+  as HIM (his Amex •••• 2004) and pushed his own card. pctires main 82fd778 + 2f9537f: when signed in as owner or
+  PHONE ORDER is on (`ownerCardOnly()`), the Element is `paymentMethodTypes: ['card']`, wallets applePay / googlePay /
+  link 'never', no prefilled email; `/create-pi` gets `cardOnly` → `payment_method_types[]=card` (idempotency key
+  `pi-<order>-card`). Customers' checkout unchanged. Checked live Dec 14 (one unpaid $0.50 TEST-CARDONLY PaymentIntent
+  was created on Stripe to prove the server side; never charged).

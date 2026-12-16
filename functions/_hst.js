@@ -42,13 +42,15 @@ export function unbankedAt(jobs, D) {
     if (invoiced) { dueH = j.hst || 0; dueS = (j.total || 0) - (j.hst || 0); }
     else for (const p of pays) if (p.date && p.date <= D) { dueH += p.hst || 0; dueS += (p.amount || 0) - (p.hst || 0); }
     let bankH = 0, bankS = 0;
-    for (const p of pays) if (p.bankDate && p.bankDate <= D) { bankH += p.hst || 0; bankS += (p.amount || 0) - (p.hst || 0); }
+    // Cash / e-transfers recorded on the website or by hand are in the bank only once a deposit or an Interac email ties them
+    const banked = p => p.bankDate && p.bankDate <= D && (!(p.source === 'website' || p.source === 'manual') || p.depositLine || p.etRef);
+    for (const p of pays) if (banked(p)) { bankH += p.hst || 0; bankS += (p.amount || 0) - (p.hst || 0); }
     // Paid more than the sale (keep the change, tips): the extra was never this sale's HST
     if (invoiced && bankH > dueH) { bankS -= bankH - dueH; bankH = dueH; }
     const h = dueH - bankH, sl = dueS - bankS;
     if (Math.abs(h) < 1 && Math.abs(sl) < 1) continue;
     hst += h; sales += sl;
-    const open = pays.filter(p => p.date && p.date <= D && !(p.bankDate && p.bankDate <= D));
+    const open = pays.filter(p => p.date && p.date <= D && !banked(p));
     const why = invoiced && (j.balance || 0) > 0 && !open.length ? 'not paid yet' : open.length ? open.map(p => (p.method || 'payment') + ' ' + p.date).join(', ') + ' not in the bank yet' : 'not paid yet';
     items.push({ key: j.key, inv: j.invoiceNo || '', pct: j.pct || '', name: j.name || '', date: j.date, hst: r2(h / 100), sales: r2(sl / 100), why });
   }

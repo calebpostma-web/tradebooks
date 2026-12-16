@@ -166,6 +166,8 @@ export function buildJobs(data) {
   const keyByPi = new Map();
   const sitePayByPi = new Map();
   for (const p of data.payments) {
+    // 'books:<n>' rows are this app's own manual_payments, copied to the website so the reader agrees (_site_sync.js)
+    if (String(p.id || '').startsWith('books:')) continue;
     const key = invBySeq.get(p.invoice_seq);
     if (!key) continue;
     if (p.stripe_pi) { keyByPi.set(p.stripe_pi, key); sitePayByPi.set(p.stripe_pi, p); continue; }

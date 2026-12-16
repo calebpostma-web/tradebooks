@@ -1265,3 +1265,9 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - GOTCHA (Dec 16): `node --check` passed a backtick inside a template literal that esbuild rejects, and that push
   never deployed. Before pushing functions, run
   `WRANGLER_SEND_METRICS=false npx wrangler pages functions build --outdir /tmp/pfb` (the same bundler Pages uses).
+- **CSV before the statement** (Dec 16): the Statements drop zone takes BMO's transaction-history CSV and Amex's CSV
+  download (`readCsvStatement` in app/js/statements.js?v=5 → `POST /api/statements/upload {provisional:true}`).
+  Server: opening = last real statement's closing; lines already on it (same amount, ±3 days, each once) are dropped;
+  the result replaces any earlier provisional statement of that account (same line ids, so picks carry); refused if
+  most lines are in the household books. The Amex CSV reader is untested on a real file (header-based: Date, Date
+  Processed, Description, Cardmember, Amount; DD/MM vs MM/DD guessed from the data): check her first one.

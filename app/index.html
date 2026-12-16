@@ -2669,8 +2669,9 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
        ondrop="event.preventDefault();this.style.borderColor='var(--rule)';stmFiles(event.dataTransfer.files)">
     <div style="font-size:1.6rem">📄</div>
     <div style="font-size:.95rem;margin-top:.3rem"><strong>Drop BMO or Amex statement PDFs here</strong>, or click to choose</div>
-    <div style="font-size:.78rem;color:var(--ink3);margin-top:.25rem">One month each. Uploading the same statement again replaces it.</div>
-    <input type="file" id="stmFile" accept="application/pdf,.pdf" multiple style="display:none" onchange="stmFiles(this.files);this.value=''">
+    <div style="font-size:.78rem;color:var(--ink3);margin-top:.25rem">One month each. Uploading the same statement again replaces it.<br>
+      Before the statement comes, the CSV you download from BMO or Amex works too: it fills in the month so far, and the real statement replaces it later.</div>
+    <input type="file" id="stmFile" accept="application/pdf,.pdf,.csv,text/csv" multiple style="display:none" onchange="stmFiles(this.files);this.value=''">
   </div>
   <div id="stmRead"></div>
 
@@ -5087,7 +5088,7 @@ function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialize
 
 async function stmLibs(){
   if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
-  if (!stmReader) stmReader = await import('/app/js/statements.js?v=4');
+  if (!stmReader) stmReader = await import('/app/js/statements.js?v=5');
 }
 
 async function stmFiles(files){
@@ -5098,6 +5099,7 @@ async function stmFiles(files){
     const id = 'stm' + Math.random().toString(36).slice(2, 8);
     box.insertAdjacentHTML('afterbegin', `<div class="card" id="${id}" style="padding:1rem 1.25rem"><strong>${esc(f.name)}</strong> · reading…</div>`);
     const card = document.getElementById(id);
+    if (/\.csv$/i.test(f.name) || /csv/i.test(f.type || '')) { await stmCsv(f, card); continue; }
     try {
       const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
       const st = stmReader.readStatement(lines);
@@ -5184,6 +5186,22 @@ function stmRender(){
     </tr>`).join('')}</tbody></table></div></div>
     <div style="font-size:.75rem;color:var(--ink3)">Your picks go into the Bank and Amex tabs in the books within a minute or two. "Always for…" applies the same category to that vendor from now on (you can still change single lines).</div>`;
   stmRows = rows;
+}
+// A BMO / Amex transaction CSV: the month so far, until the statement comes (functions/api/statements/upload.js provisional)
+async function stmCsv(f, card){
+  try {
+    const st = stmReader.readCsvStatement(await f.text());
+    if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error)}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved.</div>`; return; }
+    card.innerHTML = `<strong>${esc(f.name)}</strong> · ${st.account === 'BMO' ? 'BMO' : 'Amex'} · ${st.lines.length} transactions · saving…`;
+    const res = await fetch(`${API_BASE}/statements/upload`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+      body: JSON.stringify({ provisional: true, filename: f.name, statement: { account: st.account, accountNo: st.accountNo || '', lines: st.lines } }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(out.error || 'Save failed')}</div>`; return; }
+    if (!out.lines) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--green);margin-top:.3rem">${esc(out.note || 'Nothing new.')}</div>`; return; }
+    card.innerHTML = `<div><strong>${st.account === 'BMO' ? 'BMO' : 'Amex'} · ${fmtDate(out.periodStart)} to ${fmtDate(out.periodEnd)} (so far)</strong>
+      <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${out.lines} new transactions${out.dropped ? ` · ${out.dropped} already on the last statement, left out` : ''}${st.account === 'BMO' && out.closing != null ? ' · balance now $' + fmtMoney(out.closing) : ''}</div>
+      <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">Saved ✓ The real statement replaces this when you upload it. Check the balance against the BMO app.</div></div>`;
+  } catch (e) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this file: ${esc(String(e.message || e))}</div>`; }
 }
 let stmRows = [];
 const STM_NOT_PURCHASE = new Set(['amexPay', 'wages', 'andreaLoan', 'craTax', 'shareholder', 'tireSales', 'consulting', 'lawn', 'keepChange', 'bank', 'tiresCogs', 'insurance', 'propTax']);

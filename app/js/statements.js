@@ -223,3 +223,98 @@ export function readPcMastercard(lines) {
     checks: { ...summary, charges: r2(out.filter(l => l.amount > 0).reduce((t, l) => t + l.amount, 0)) },
   };
 }
+
+// ── Transaction-history CSV (BMO online banking, Amex "Download" as CSV) ────────
+// No opening/closing balance in these files, so they come in as a PROVISIONAL statement: the server takes the
+// opening from the last real statement, keeps only what that statement doesn't already have, and the real
+// statement replaces it when it is uploaded.
+
+/** RFC-4180-ish: quoted fields, doubled quotes, commas and newlines inside quotes. */
+export function csvRows(text) {
+  const rows = []; let row = [], f = '', q = false;
+  const s = String(text).replace(/^﻿/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows.map(r => r.map(x => x.trim())).filter(r => r.some(x => x !== ''));
+}
+
+/** '20261216', '2026-12-16', '16 Dec 2026', '16 Dec. 2026', 'Dec 16, 2026', 'DD/MM/YYYY' or 'MM/DD/YYYY' (dmy says which). */
+function csvDate(s, dmy) {
+  s = String(s || '').trim().replace(/\./g, '');
+  let m;
+  if ((m = /^(\d{4})(\d{2})(\d{2})$/.exec(s))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  if ((m = /^(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})$/.exec(s)) && MON[m[2].toLowerCase()]) return ymd(m[2], m[1], m[3]);
+  if ((m = /^([A-Za-z]{3})[a-z]*\s+(\d{1,2}),?\s+(\d{4})$/.exec(s)) && MON[m[1].toLowerCase()]) return ymd(m[1], m[2], m[3]);
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) {
+    const [d, mo] = dmy ? [m[1], m[2]] : [m[2], m[1]];
+    return `${m[3]}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return null;
+}
+
+const bmoCsvDesc = (code, rest) => {
+  rest = rest.replace(/\s+/g, ' ').trim();
+  let m;
+  switch (code) {
+    case 'PR': return 'Debit Card Purchase, ' + rest;
+    case 'DS': return (/AMEX/i.test(rest) ? 'Pre-Authorized Payment, ' : 'Direct Deposit, ') + rest;
+    case 'CW':
+      if ((m = /^INTERAC ETRNSFR AD RECVD (.*)$/i.exec(rest))) return 'INTERAC e-Transfer Received, ' + m[1].trim();
+      if ((m = /^INTERAC ETRNSFR SENT (.*?)\s+\w{17,}$/i.exec(rest)) || (m = /^INTERAC ETRNSFR SENT (.*)$/i.exec(rest))) return 'INTERAC e-Transfer Sent, ' + m[1].trim();
+      return 'INTERAC e-Transfer, ' + rest;
+    case 'SC': return (/^CHQ|\$\$\$|COIN/i.test(rest) ? 'Deposit Contents fee, ' : /E-TRANSFER/i.test(rest) ? 'INTERAC e-Transfer Fee, ' : 'Service Charge, ') + rest;
+    case 'MB': return 'Deposit at, ' + rest;
+    case 'IB': return 'ABM Deposit, ' + rest;
+    case 'CK': return 'Cheque, ' + rest;
+    default: return rest;
+  }
+};
+
+/** A BMO or Amex transaction CSV → { ok, account, provisional: true, lines: [{date, desc, amount, card?, posted?}] }. */
+export function readCsvStatement(text) {
+  const rows = csvRows(text);
+  // BMO: First Bank Card, Transaction Type, Date Posted, Transaction Amount, Description
+  const bh = rows.findIndex(r => r.some(x => /^Date Posted$/i.test(x)) && r.some(x => /Transaction Amount/i.test(x)));
+  if (bh >= 0) {
+    const H = rows[bh].map(x => x.toLowerCase());
+    const iD = H.indexOf('date posted'), iA = H.findIndex(x => /transaction amount/.test(x)), iT = H.findIndex(x => /description/.test(x)), iC = H.findIndex(x => /bank card|account/.test(x));
+    const lines = [];
+    for (const r of rows.slice(bh + 1)) {
+      const date = csvDate(r[iD]), amount = r2(parseFloat(String(r[iA]).replace(/[$,\s]/g, '')));
+      if (!date || !isFinite(amount)) continue;
+      const m = /^\[(\w\w)\]\s*(.*)$/.exec(r[iT] || '');
+      lines.push({ date, amount, desc: m ? bmoCsvDesc(m[1].toUpperCase(), m[2]) : String(r[iT] || '').replace(/\s+/g, ' ').trim() });
+    }
+    if (!lines.length) return { ok: false, error: 'No transactions in this BMO file.' };
+    const cards = [...new Set(rows.slice(bh + 1).map(r => String(r[iC] || '').replace(/\D/g, '')).filter(Boolean))];
+    return { ok: true, account: 'BMO', provisional: true, accountNo: cards[0] ? cards[0].slice(-4) : '', lines: lines.sort((a, b) => a.date.localeCompare(b.date)) };
+  }
+  // Amex: Date, (Date Processed), Description, (Cardmember), Amount, ...
+  const ah = rows.findIndex(r => r.some(x => /^Date$/i.test(x)) && r.some(x => /^Amount$/i.test(x)) && r.some(x => /^Description$/i.test(x)));
+  if (ah >= 0) {
+    const H = rows[ah].map(x => x.toLowerCase());
+    const iD = H.indexOf('date'), iP = H.findIndex(x => /date processed|posting date/.test(x)), iT = H.indexOf('description'), iA = H.indexOf('amount'),
+      iC = H.findIndex(x => /card ?member/.test(x));
+    const body = rows.slice(ah + 1).filter(r => r[iD]);
+    const dmy = body.some(r => { const m = /^(\d{1,2})\/(\d{1,2})\/\d{4}$/.exec(r[iD]); return m && +m[1] > 12; });
+    const lines = [];
+    for (const r of body) {
+      const date = csvDate(r[iD], dmy), amount = r2(parseFloat(String(r[iA]).replace(/[$,\s]/g, '')));
+      if (!date || !isFinite(amount)) continue;
+      const desc = String(r[iT] || '').replace(/\s+/g, ' ').trim();
+      const payment = amount < 0 && /PAYMENT RECEIVED|PAYMENT - THANK YOU|PAIEMENT RE/i.test(desc);
+      lines.push({ date, posted: iP >= 0 ? csvDate(r[iP], dmy) : null, amount, desc, card: payment ? 'Payments' : (iC >= 0 && r[iC] ? r[iC].toUpperCase() : (amount < 0 ? 'Credits' : null)) });
+    }
+    if (!lines.length) return { ok: false, error: 'No transactions in this Amex file.' };
+    return { ok: true, account: 'AMEX', provisional: true, lines: lines.sort((a, b) => a.date.localeCompare(b.date)) };
+  }
+  return { ok: false, error: "This CSV isn't a BMO or Amex transaction download the app knows." };
+}

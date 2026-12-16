@@ -18,6 +18,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!auth) return json({ error: 'Sign in required' }, 401);
   let body;
   try { body = await request.json(); } catch { return json({ error: 'Invalid JSON' }, 400); }
+  if (body.provisional) return provisional(env, body, waitUntil);
   const st = body.statement || {};
   const account = st.account === 'BMO' || st.account === 'AMEX' ? st.account : null;
   const lines = Array.isArray(st.lines) ? st.lines : [];
@@ -77,4 +78,69 @@ export async function onRequestPost({ request, env, waitUntil }) {
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   rebuildTabs({ waitUntil }, st.periodEnd);
   return json({ ok: true, id, account, periodStart: st.periodStart, periodEnd: st.periodEnd, lines: lines.length, debits, credits });
+}
+
+// ── A transaction-history CSV (no balances): a PROVISIONAL statement ─────────────
+// Opening = the last real statement's closing. Lines that statement already has are dropped (same amount, within
+// 3 days, each used once); the rest become one provisional statement for the account, replacing any earlier one.
+// The real statement replaces it when uploaded (see the delete above).
+const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const apart = (a, b) => Math.abs(Math.round((Date.parse(a + 'T12:00:00Z') - Date.parse(b + 'T12:00:00Z')) / 864e5));
+
+async function provisional(env, body, waitUntil) {
+  const st = body.statement || {};
+  const account = st.account === 'BMO' || st.account === 'AMEX' ? st.account : null;
+  const lines = (Array.isArray(st.lines) ? st.lines : []).filter(l => l && YMD.test(l.date || '') && typeof l.amount === 'number' && isFinite(l.amount) && l.desc);
+  if (!account || !lines.length || lines.length > 2000) return json({ error: 'No transactions the app can read in this file.' }, 400);
+  const last = await env.DB.prepare(`SELECT * FROM statements WHERE account = ?1 AND COALESCE(filename,'') NOT LIKE 'provisional:%' ORDER BY period_end DESC LIMIT 1`).bind(account).first();
+  if (!last) return json({ error: `Upload at least one ${account === 'BMO' ? 'BMO' : 'Amex'} PDF statement first: the app needs its closing balance to start from.` }, 400);
+  const minDate = lines.reduce((a, l) => l.date < a ? l.date : a, '9999');
+  const have = (await env.DB.prepare(`SELECT l.line_date, l.amount FROM statement_lines l JOIN statements s ON s.id = l.statement_id
+      WHERE l.account = ?1 AND COALESCE(s.filename,'') NOT LIKE 'provisional:%' AND l.line_date >= ?2`).bind(account, addDays(minDate, -4)).all()).results || [];
+  const used = new Set();
+  const keep = lines.filter(l => {
+    const i = have.findIndex((h, k) => !used.has(k) && Math.abs(h.amount - l.amount) < 0.005 && apart(h.line_date, l.posted || l.date) <= 3);
+    if (i >= 0 && (l.posted || l.date) <= addDays(last.period_end, 3)) { used.add(i); return false; }
+    return (l.posted || l.date) > last.period_end || i < 0;
+  });
+  if (!keep.length) return json({ ok: true, account, lines: 0, note: `Nothing new: every line is already on the statement to ${last.period_end}.` });
+
+  // A personal account's file must not land in the company's books
+  try {
+    const hh = (await env.DB.prepare(`SELECT line_date, amount FROM hh_lines WHERE account LIKE ?1 AND line_date >= ?2`).bind(account + '-%', addDays(minDate, -2)).all()).results || [];
+    const hits = keep.filter(l => hh.some(h => Math.abs(h.amount - l.amount) < 0.005 && apart(h.line_date, l.date) <= 1) || hh.some(h => Math.abs(h.amount + l.amount) < 0.005 && apart(h.line_date, l.date) <= 1)).length;
+    if (hits >= 3 && hits >= keep.length / 2) return json({ error: 'This looks like a PERSONAL account (its lines are in the household books). Nothing was saved.' }, 409);
+  } catch (e) { /* no household tables */ }
+
+  keep.sort((a, b) => (a.posted || a.date).localeCompare(b.posted || b.date));
+  const periodStart = addDays(last.period_end, 1);
+  const periodEnd = keep.reduce((a, l) => (l.posted || l.date) > a ? (l.posted || l.date) : a, periodStart);
+  const id = `${account}|${periodEnd}`;
+  const opening = last.closing;
+  let bal = opening;
+  const seen = {};
+  const rows = keep.map((l, i) => {
+    const k = `${account}|${l.date}|${l.amount.toFixed(2)}`;
+    seen[k] = (seen[k] || 0) + 1;
+    if (account === 'BMO' && bal != null) bal = r2(bal + l.amount);
+    return { id: `${k}|${seen[k]}`, l, i, balance: account === 'BMO' && bal != null ? bal : null };
+  });
+  const closing = account === 'BMO' ? bal : (opening != null ? r2(opening + keep.reduce((a, l) => a + l.amount, 0)) : null);
+  const debits = r2(-keep.filter(l => l.amount < 0).reduce((a, l) => a + l.amount, 0));
+  const credits = r2(keep.filter(l => l.amount > 0).reduce((a, l) => a + l.amount, 0));
+  const prov = `SELECT id FROM statements WHERE account = ?1 AND filename LIKE 'provisional:%'`;
+  const stmts = [
+    env.DB.prepare(`DELETE FROM statement_lines WHERE statement_id IN (${prov})`).bind(account),
+    env.DB.prepare(`DELETE FROM statements WHERE id IN (${prov})`).bind(account),
+    env.DB.prepare(`INSERT OR REPLACE INTO statements (id, account, period_start, period_end, opening, closing, debits, credits, line_count, filename)
+      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(id, account, periodStart, periodEnd, opening ?? null, closing ?? null, debits, credits, keep.length,
+      ('provisional: ' + String(body.filename || 'transaction history')).slice(0, 200)),
+  ];
+  for (const { id: lid, l, i, balance } of rows) {
+    stmts.push(env.DB.prepare(`INSERT OR REPLACE INTO statement_lines (id, statement_id, account, line_date, posted, description, amount, balance, card, seq)
+      VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(lid, id, account, l.date, l.posted || null, String(l.desc).slice(0, 300), l.amount, balance, l.card || null, i));
+  }
+  for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
+  rebuildTabs({ waitUntil }, periodEnd);
+  return json({ ok: true, provisional: true, id, account, periodStart, periodEnd, lines: keep.length, dropped: lines.length - keep.length, opening, closing, debits, credits });
 }

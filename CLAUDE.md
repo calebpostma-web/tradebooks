@@ -1183,3 +1183,21 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   away (which would cover cash purchases). Build what she picks.
 - Reader: when a customer's money moved from another order (Bezaire #5059), "Paid another way → Cash" is fine;
   the merge rule drops it, and a note on the sale says so. Caleb: adding the note is easy; no new button wanted.
+
+## Receipts: the bill's own HST wins (2026-12-16)
+
+- Dec 16 I told Andrea her Bell Nov 20 HST ($23.54) should be $23.53 (13/113 of $204.54). The bill says $23.54:
+  Bell, like many bills, works HST out line by line, so the total can be a cent or two off 13/113. She was right.
+  RULE when checking her sheet: a row that doesn't add up is reported as "adds to X, should be Y"; before saying
+  WHICH column to change, open the receipt (Drive `AI Bookkeeper Receipts`, her email, the vendor's email). Never
+  "correct" an HST she typed from a receipt to the 13/113 estimate.
+- Receipt intake now reads PDF bills (`receiptFromPdfLines` in `_receipt_email.js`, first 3 content streams via
+  `pdfTextLines(bytes, { maxStreams })`): total = amount most often beside a total / amount-due label (tax labels
+  excluded); HST = amount beside an HST / tax label closest to 13/113 of it, never more than 6¢ above. For a direct
+  email the PDF must show the email's total; for a forward the PDF wins. Tested: Bell $204.54 / $23.54, TDG
+  INV730684 $653 / $75.12. Google Ads statement PDFs give no text (13/113 fallback).
+- Forwarded receipts: amounts are read only from below the forwarded header, so a note above it ("HST was charged:
+  $53.11 … Total $461.63") is ignored. The Dec 16 Akribis forward had been filed as $53.11; receipts rows 26
+  (Akribis $461.63 / $53.11) and 27 (Bell Nov 20 $204.54 / $23.54, was "Caleb Postma" $0) corrected by hand.
+- Don't forward a reply chain as a receipt (vendor = whoever is in the header block, date = today); forward the
+  vendor's own email, or rely on the Gmail filters.

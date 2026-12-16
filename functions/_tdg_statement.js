@@ -19,7 +19,7 @@ async function inflate(bytes) {
 }
 
 /** Text lines of a simple PDF (one string per text run), using the fonts' ToUnicode maps. */
-export async function pdfTextLines(bytes) {
+export async function pdfTextLines(bytes, { maxStreams = Infinity } = {}) {
   const s = latin1(bytes);
   const objs = {};
   for (const m of s.matchAll(/(\d+) 0 obj\s*<<((?:(?!endobj)[^])*?)>>\s*stream\r?\n/g)) {
@@ -50,7 +50,7 @@ export async function pdfTextLines(bytes) {
   const contents = [];
   for (const m of s.matchAll(/\/Contents\s*(?:\[([^\]]*)\]|(\d+) 0 R)/g)) {
     const ids = m[2] ? [m[2]] : [...m[1].matchAll(/(\d+) 0 R/g)].map(x => x[1]);
-    for (const id of ids) if (objs[id]) contents.push(id);
+    for (const id of ids) if (objs[id] && contents.length < maxStreams) contents.push(id);
   }
   const lines = [];
   for (const id of contents) {

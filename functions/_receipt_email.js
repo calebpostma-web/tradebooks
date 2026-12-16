@@ -49,7 +49,8 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
   // A person forwarded it: the real sender and date are in the forwarded header block
   const f = /-{3,}\s*Forwarded message\s*-{3,}[\s\S]{0,400}?From:\s*(.*?)(?:<([^>\s]+@[^>\s]+)>)?\s*[\r\n]+\s*Date:\s*([^\r\n]+)/i.exec(body)
     || /(?:^|\n)\s*From:\s*(.*?)<([^>\s]+@[^>\s]+)>\s*[\r\n]+\s*(?:Sent|Date):\s*([^\r\n]+)/i.exec(body);
-  if (f) { forwarded = true; vName = f[1] || ''; vAddr = f[2] || vAddr; when = ymd(f[3]) || when; }
+  let from = 0;                                   // where the receipt itself starts (after the forwarder's own note)
+  if (f) { forwarded = true; vName = f[1] || ''; vAddr = f[2] || vAddr; when = ymd(f[3]) || when; from = f.index; }
   else if (/^\s*(fwd?|tr)\s*:/i.test(subject)) {
     // Forwarded with no header block we can read: the subject often names the sender, and the body carries a date
     forwarded = true;
@@ -58,7 +59,8 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
     const d = /(?:invoice date|date of issue|order date|receipt date|paid on|date)[^\n]{0,20}?((?:\d{4}-\d{2}-\d{2})|(?:[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})|(?:\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+\d{4}))/i.exec(body);
     if (d) when = ymd(d[1]) || when;
   }
-  const flat = body.replace(/\r/g, '');
+  // Read amounts only from the forwarded email: a note above it ("HST was charged: $53.11 …") is not the receipt
+  const flat = body.slice(from).replace(/\r/g, '');
   let total = null;
   for (const label of TOTAL_LABELS) {
     const re = new RegExp(label.source + '[^\\d$\\n-]{0,40}\\n?\\s*' + AMOUNT, 'gi');
@@ -71,6 +73,39 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
   const hh = [...flat.matchAll(h)].map(m => money(m[1])).filter(n => n != null && n > 0 && (total == null || n < Math.abs(total)));
   if (hh.length) hst = hh[hh.length - 1];
   return { vendor: vendorFrom(vName, vAddr), date: when, total, hst, forwarded };
+}
+
+/**
+ * Total and HST read from a PDF bill or receipt (text lines from pdfTextLines). A PDF's lines are not always in
+ * reading order (Bell prints "$23.54" before "Total HST included in this bill"), so an amount counts for a label
+ * when it is within 2 lines of it. total: the amount found most often beside a "total / amount due / charged"
+ * label (ties: the larger), or `knownTotal` when the PDF shows that amount. hst: the amount beside an HST / tax
+ * label that is closest to 13/113 of the total, and not above it by more than 6 cents (tax is per line, so the
+ * bill's own figure can differ from 13/113 by a cent or two: Bell Nov 20, $204.54, HST $23.54 not $23.53).
+ */
+export function receiptFromPdfLines(lines, knownTotal = null) {
+  const L = (lines || []).slice(0, 600).map(x => String(x).trim());
+  const amtAt = i => { const m = /^\(?-?(?:CA|CAD|C)?\s*\$?\s*([\d,]+\.\d{2})\)?\s*(?:CAD)?\*?$/i.exec(L[i] || ''); return m ? parseFloat(m[1].replace(/,/g, '')) : null; };
+  const TAX = /\bH\.?S\.?T\b|G\.?S\.?T\b|\btax(es)?\b/i;
+  const beside = (re, not = null) => {
+    const out = [];
+    L.forEach((l, i) => { if (!re.test(l) || (not && not.test(l)) || amtAt(i) != null) return; for (const j of [i + 1, i - 1, i + 2, i - 2]) { const a = amtAt(j); if (a != null && a > 0) { out.push(a); break; } } });
+    return out;
+  };
+  const all = new Set(L.map((_, i) => amtAt(i)).filter(a => a != null));
+  let total = null;
+  if (knownTotal != null && all.has(Math.round(Math.abs(knownTotal) * 100) / 100)) total = Math.abs(knownTotal);
+  else {
+    const n = {};
+    for (const a of beside(/total amount|amount due|to be charged|grand total|total due|balance due|amount paid|total charged|^total\b/i, TAX)) n[a] = (n[a] || 0) + 1;
+    const best = Object.entries(n).sort((x, y) => y[1] - x[1] || +y[0] - +x[0])[0];
+    if (best) total = +best[0];
+  }
+  if (total == null) return { total: null, hst: null };
+  const est = total * 13 / 113;
+  const cands = beside(/\bH\.?S\.?T\b|G\.?S\.?T\b|\btax(es)?\b/i).filter(a => a < total && a <= est + 0.06);
+  cands.sort((x, y) => Math.abs(x - est) - Math.abs(y - est));
+  return { total, hst: cands.length ? cands[0] : null };
 }
 
 /** A file name that sorts by date and says what it is: "2026-12-08 Prema 565.00 invoice.pdf" */

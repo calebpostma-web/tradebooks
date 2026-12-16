@@ -20,7 +20,7 @@ import { bookOrder, logIntake, userForIntakeAddress, saveWebOrder } from '../../
 import { runHealthCheck, healthEmail, booksUserId } from '../../../functions/_health.js';
 import { syncStripe, localDate } from '../../../functions/_stripe.js';
 import { isTdgDocEmail, parseTdgEmail, saveTdgDoc, TDG_BOOKS_FROM } from '../../../functions/_tdg.js';
-import { isTdgStatementEmail, parseTdgStatementPdf, saveTdgStatement } from '../../../functions/_tdg_statement.js';
+import { isTdgStatementEmail, parseTdgStatementPdf, saveTdgStatement, pdfTextLines } from '../../../functions/_tdg_statement.js';
 import { isEtransferEmail, parseEtransferEmail, saveEtransfer } from '../../../functions/_etransfer.js';
 import { writeBooksTabs } from '../../../functions/_books_tabs.js';
 import { EmailMessage } from 'cloudflare:email';
@@ -29,7 +29,7 @@ import { writeHouseholdSheet } from '../../../functions/_household_sheet.js';
 import { weeklyReport, weeklyEmail } from '../../../functions/_weekly.js';
 import { getGoogleAccessToken } from '../../../functions/_google.js';
 import { uploadToDrive } from '../../../functions/_drive.js';
-import { parseReceiptEmail, receiptFilename, receiptFiles } from '../../../functions/_receipt_email.js';
+import { parseReceiptEmail, receiptFilename, receiptFiles, receiptFromPdfLines } from '../../../functions/_receipt_email.js';
 import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, REPLY_SENDERS, proposalText } from '../../../functions/_email_reply.js';
 import { emailHtml, emailPlain } from '../../../functions/_email_format.js';
 
@@ -68,6 +68,20 @@ async function fileReceiptEmail(env, userId, parsedMail, { subject, headerFrom, 
   }
   const sent = parsedMail.date ? new Date(parsedMail.date) : new Date();
   const r = parseReceiptEmail({ subject, text: parsedMail.text || '', html: parsedMail.html || '', fromName: parsedMail.from?.name || '', fromAddress: headerFrom, date: localDate(sent.toISOString()) });
+  // A PDF bill says its own total and HST: read them (Dec 16: Bell's HST is per line, $23.54 on a $204.54 bill,
+  // not the 13/113 estimate of $23.53). The PDF wins over a forwarder's note; for a direct email it must show the
+  // same total as the email. Only the first pages are read (CPU).
+  try {
+    const pdf = files.find(a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || ''));
+    const bytes = pdf ? bytesOf(pdf) : null;
+    if (bytes && bytes.length < 3e6) {
+      const p = receiptFromPdfLines(await pdfTextLines(bytes, { maxStreams: 3 }), r.forwarded ? null : r.total);
+      if (p.total != null && (r.total == null || r.forwarded || Math.abs(Math.abs(r.total) - p.total) < 0.005)) {
+        r.total = p.total; r.fromPdf = true;
+        if (p.hst != null) r.hst = p.hst;
+      }
+    }
+  } catch (e) { r.pdfError = e.message; }
   const year = (r.date || localDate(sent.toISOString())).slice(0, 4);
   const folder = ['AI Bookkeeper Receipts', year, 'From email'];
   const urls = [], names = [];

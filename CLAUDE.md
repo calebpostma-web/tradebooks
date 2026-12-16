@@ -1262,3 +1262,6 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   cent); `rowFor` opts.parts fills each column, the last part takes a cent of rounding. Payables: one line per business
   part, HST shared among them (a personal andreaLoan/shareholder part is left out and carries no HST). Statements
   page: "Split it…" under the category. Ask box: `parts` on propose_changes. Any single-category pick clears parts.
+- GOTCHA (Dec 16): `node --check` passed a backtick inside a template literal that esbuild rejects, and that push
+  never deployed. Before pushing functions, run
+  `WRANGLER_SEND_METRICS=false npx wrangler pages functions build --outdir /tmp/pfb` (the same bundler Pages uses).

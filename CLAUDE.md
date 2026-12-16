@@ -1234,3 +1234,6 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   across invoices" (undo). /go shows typed deposits but sends the split to Reports.
   Tested on the live data with Andrea's Dec 15 deposit ($3,220 = #5052 $1,803.79 + #5037 $20 + #5019 $900 + #5053 $450
   + $46.21 tip to Caleb): all four sales link their recorded cash, nothing counted twice, HST +$365.13. Not entered live.
+- Live check Dec 16 2:05 pm: `/api/money/deposit` and the pending receipt lines answer on aibookkeeper.ca. It showed Dave
+  Baute #5060 paid twice: manual_payments id 12 (RBC cheque, Dec 11) + the website reader "Cash" Dec 15 → id 12 re-keyed
+  `REPLACED:PCT-OCJTU2` (not deleted) + note on #5060. Same trap as Tikesha: one place, not both. No other sale overpaid.

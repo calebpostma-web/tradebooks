@@ -20,7 +20,7 @@ export async function onRequestGet({ request, env }) {
     const t = buildStatementTabs(data);
     const pay = payablesRows(t.bank, t.amex, data.tdgDocs || [], data.statements || [], q.start, q.end);
     const x = hstReport(q, t.bank, t.amex, data.statements || [], today, {
-      salesHst: salesJournalHst(t.jobs, q), expensesBefore: Math.round(pay.filter(r => r.expense).reduce((s, r) => s + r.before, 0) * 100) / 100 });
+      jobs: t.jobs, salesHst: salesJournalHst(t.jobs, q), expensesBefore: Math.round(pay.filter(r => r.expense).reduce((s, r) => s + r.before, 0) * 100) / 100 });
     return json(x);
   } catch (e) { return json({ error: 'Could not build the HST report: ' + e.message }, 500); }
 }

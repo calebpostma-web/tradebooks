@@ -102,7 +102,7 @@ export async function writeBooksTabs(env, userId, dates) {
       let hst = null;
       if (qb.length || qa.length) {
         hst = hstReport(q, bRows, aRows, data.statements || [], today, {
-          salesHst: salesJournalHst(jobs, q),
+          jobs, salesHst: salesJournalHst(jobs, q),
           expensesBefore: Math.round(pay.filter(r => r.expense).reduce((t, r) => t + r.before, 0) * 100) / 100 });
         await writeTab(sheets, '🧮 HST ' + q.label, hstTabValues(hst, syncedAt), HST_TAB_OPTS);
       }

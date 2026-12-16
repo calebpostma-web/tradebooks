@@ -1295,13 +1295,13 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <div class="box-code">LINE 101</div>
           <div class="box-name">Total sales and other revenue (include HST-exempt and zero-rated)</div>
           <input class="box-input" id="hst_101" type="text" placeholder="0.00" oninput="craCalcHST()">
-          <div class="box-note">Sales before HST for the quarter: tire sales and installs, consulting, other revenue (Bank tab columns F–I). Cash basis: money received, not invoices issued.</div>
+          <div class="box-note">Sales before HST for the quarter: tire sales and installs, consulting, other revenue. Every invoice dated in the quarter counts, paid yet or not, plus money that came in before its invoice (CRA: HST is owed on the earlier of the invoice date and the day you're paid).</div>
         </div>
         <div class="cra-box">
           <div class="box-code">LINE 103</div>
           <div class="box-name">GST/HST collected or collectible (13% of taxable revenue)</div>
           <input class="box-input auto" id="hst_103" type="text" placeholder="0.00" oninput="craCalcHST()">
-          <div class="box-note">HST collected on those sales (Bank E + Amex E), from each sale's own HST.</div>
+          <div class="box-note">HST on those sales, from each sale's own HST: what reached the bank (Bank E + Amex E) plus the HST on invoices not paid or not in the bank yet.</div>
         </div>
         <div class="cra-box">
           <div class="box-code">LINE 104</div>

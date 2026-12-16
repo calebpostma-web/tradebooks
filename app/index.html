@@ -4330,24 +4330,56 @@ async function goList(kind, force){
       <button class="gwide" onclick="goList('owe', true)">↻ Refresh</button>`;
   }
 }
-// "They paid…" → how → one more tap to save. Records the full balance, today.
+// "They paid…" → how → how much they handed over → one tap to save (Caleb, Dec 16).
+// Less than owing = part payment, the rest stays owing. More = say what the extra was:
+// change given back (nothing to record), a tip for whoever did the job (not the shop's money, a note on
+// the sale so the deposit can be split), or the shop keeps it (Keep the Change, other revenue with HST).
+// The payment shows on the pctires.ca reader too (/api/jobs/adjust → functions/_site_sync.js).
+function goPayCust(i){ return goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i]; }
 function goPayPick(i){
   const el = document.getElementById('goPay' + i); if (!el) return;
   el.innerHTML = `<div class="r2" style="margin-top:.7rem">How did they pay?</div><div class="gact">${['Cash', 'Cheque', 'E-transfer', 'Debit'].map(m => `<button onclick="goPayConfirm(${i}, '${m}')">${m}</button>`).join('')}</div>`;
 }
 function goPayConfirm(i, method){
-  const c = goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i], el = document.getElementById('goPay' + i); if (!c || !el) return;
-  el.innerHTML = `<button class="gwide go" onclick="goPaySave(${i}, '${method}')">Save: ${esc(c.customer || '')} paid ${goMoneyFmt(c.owing)} by ${method.toLowerCase()} today</button><button class="gwide" onclick="goList('owed')">Cancel</button>`;
+  const c = goPayCust(i), el = document.getElementById('goPay' + i); if (!c || !el) return;
+  el.innerHTML = `<div class="r2" style="margin-top:.7rem">How much did they hand over? (${esc(c.customer || '')} owes ${goMoneyFmt(c.owing)})</div>
+    <input id="goPayAmt${i}" type="number" inputmode="decimal" step="0.01" value="${(+c.owing).toFixed(2)}" style="width:100%;font-size:1.4rem;padding:.6rem;border:1.5px solid #111;border-radius:12px;margin-top:.5rem;box-sizing:border-box">
+    <button class="gwide go" onclick="goPayAmount(${i}, '${method}')">Next</button><button class="gwide" onclick="goList('owed')">Cancel</button>`;
 }
-async function goPaySave(i, method){
-  const c = goData.ar.customers.slice().sort((a, b) => b.owing - a.owing)[i], el = document.getElementById('goPay' + i); if (!c || !el) return;
+function goPayAmount(i, method){
+  const c = goPayCust(i), el = document.getElementById('goPay' + i); if (!c || !el) return;
+  const got = Math.round(parseFloat(document.getElementById('goPayAmt' + i).value) * 100) / 100;
+  if (!(got > 0)) { toast('Type the amount they handed over'); return; }
+  const owing = Math.round(c.owing * 100) / 100, extra = Math.round((got - owing) * 100) / 100;
+  const m = method.toLowerCase();
+  if (extra < 0.005) {
+    const part = got < owing - 0.005;
+    el.innerHTML = `<button class="gwide go" onclick="goPaySave(${i}, '${method}', ${got}, 0, '')">Save: ${esc(c.customer || '')} paid ${goMoneyFmt(got)} by ${m} today</button>${part ? `<div class="r2" style="margin-top:.4rem">${goMoneyFmt(owing - got)} stays owing.</div>` : ''}<button class="gwide" onclick="goList('owed')">Cancel</button>`;
+    return;
+  }
+  el.innerHTML = `<div class="r2" style="margin-top:.7rem">They handed over ${goMoneyFmt(got)}: ${goMoneyFmt(extra)} more than they owe. What was the extra?</div>
+    <button class="gwide go" onclick="goPaySave(${i}, '${method}', ${owing}, ${extra}, 'change')">I gave it back as change</button>
+    <button class="gwide" onclick="goPaySave(${i}, '${method}', ${owing}, ${extra}, 'tip')">A tip for whoever did the job</button>
+    <button class="gwide" onclick="goPaySave(${i}, '${method}', ${owing}, ${extra}, 'keep')">The shop keeps it</button>
+    <button class="gwide" onclick="goList('owed')">Cancel</button>`;
+}
+async function goPaySave(i, method, amount, extra, what){
+  const c = goPayCust(i), el = document.getElementById('goPay' + i); if (!c || !el) return;
   el.innerHTML = '<div class="r2" style="margin-top:.7rem">Saving…</div>';
+  const x = goMoneyFmt(extra);
+  const note = 'Recorded from the phone app' + (what === 'change' ? `; handed over ${goMoneyFmt(amount + extra)}, ${x} given back as change`
+    : what === 'tip' ? `; handed over ${goMoneyFmt(amount + extra)}: ${x} was a tip for whoever did the job (not the shop's money)`
+    : what === 'keep' ? `; handed over ${goMoneyFmt(amount + extra)}: the shop keeps ${x} (Keep the Change)` : '');
   try {
     const res = await fetch(`${API_BASE}/jobs/adjust`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...goAuth() },
-      body: JSON.stringify({ key: c.key, action: 'payment', date: goToday(), method, amount: c.owing, note: 'Recorded from the phone app' }) });
+      body: JSON.stringify({ key: c.key, action: 'payment', date: goToday(), method, amount, note }) });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(out.error || 'Could not save');
-    toast('Saved');
+    if (what === 'tip' || what === 'keep') {
+      await fetch(`${API_BASE}/jobs/note`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...goAuth() },
+        body: JSON.stringify({ key: c.key, note: what === 'tip' ? `${x} tip in the ${method.toLowerCase()} for whoever did the job: not the shop's money. When it goes in the bank with the rest, split the deposit and put ${x} as the tip.` : `${x} extra in the ${method.toLowerCase()}: the shop keeps it (Keep the Change). When it goes in the bank, split the deposit with ${x} as Keep the Change.` }) }).catch(() => null);
+    }
+    toast(out.site && out.site.payments && out.site.payments.ok ? 'Saved (the reader shows it too)' : 'Saved');
     goList('owed', true);
   } catch (e) { el.innerHTML = `<div class="r2" style="margin-top:.7rem;color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goPayPick(${i})">Try again</button>`; }
 }

@@ -1237,3 +1237,22 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Live check Dec 16 2:05 pm: `/api/money/deposit` and the pending receipt lines answer on aibookkeeper.ca. It showed Dave
   Baute #5060 paid twice: manual_payments id 12 (RBC cheque, Dec 11) + the website reader "Cash" Dec 15 → id 12 re-keyed
   `REPLACED:PCT-OCJTU2` (not deleted) + note on #5060. Same trap as Tikesha: one place, not both. No other sale overpaid.
+
+## BMO CSV before the statement; website orders keep their 5000 number (2026-12-16)
+
+- Andrea sent BMO's transaction-history CSV (Dec 1–16) before the December statement. Loaded through
+  `/api/statements/upload` as statement `BMO|2026-12-16`, filename `provisional: …`, descriptions mapped to the PDF
+  reader's wording ([PR] Debit Card Purchase, [DS] Direct Deposit / Pre-Authorized Payment (AMEX), [CW] INTERAC
+  e-Transfer Received/Sent, [SC] fees, [MB] Deposit at, [IB] ABM Deposit); opening 62,521.16 → 59,479.24, adds up.
+  A real (non-provisional) statement upload now deletes any provisional statement it overlaps; lines with the same
+  id move over first, so picks carry. Script: /home/claude/work/bmodec.
+- Result: 27/30 lines placed as her sheet has them. Left ❓: Costco $244.54 (she splits supplies + uniforms: one
+  statement line cannot be split across categories yet), the $1,850 ABM (Sedlacek #5052 $1,803.79 + $46.21; her
+  sheet = Keep the Change; she was told to use "It paid these invoices…"). Costco $271.18 → smallTools HST 31.20.
+- Cash/cheque typed on a sale up to 7 days AFTER it was banked ties to the deposit when the amount is exact
+  (Baute #5060: banked Dec 11, entered on the reader Dec 15).
+- Website orders sit in 🧾 Invoices under their PCT number (written from the order email). The Invoice Wizard
+  list and /api/invoice/get now show the website invoice number (`websiteNumbersForOrders`, orderNo kept), and
+  saving that row renumbers it to the 5000 number so the `price` adjustment reaches the journal (before this, an
+  edit saved under PCT-… never reached the journal). Found via George Bultje #5061 PCT-KYRWYH (Andrea's dad, to be
+  invoiced at TDG cost $1,158.76 + HST = $1,309.40; row 46 still $1,493.95 until she saves it).

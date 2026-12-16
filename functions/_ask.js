@@ -124,7 +124,7 @@ export function booksContext(data, from, to) {
     } catch (e) { /* the list is extra */ }
     const rows = [
       ...bankAll.map(r => ['BMO', r]),
-      ...amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: ctx.vendorChoice, receipts: data.receipts || [] }).map(r => ['AMEX', r]),
+      ...amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice: ctx.vendorChoice, receipts: data.receipts || [] }).map(r => ['AMEX', r]),
     ].filter(([, r]) => r.lineId && r.cells[0] && inR(r.date));
     const byId = new Map(sl.map(l => [l.id, l]));
     const cat = r => r.cat === 'hstSalesSplit' ? (r.revCat && r.revCat !== 'tireSales' && CATS[r.revCat] ? CATS[r.revCat][0] : 'Tire sale') : r.source === 'stripe' ? 'Stripe payout (sales on the Stripe tab)' : (CATS[r.cat] ? CATS[r.cat][0] + (HEADING[r.cat] ? ' → ' + HEADING[r.cat] : '') : '');
@@ -139,7 +139,7 @@ export function booksContext(data, from, to) {
       const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
       const vc = vendorChoiceLookup(choices);
       const bAll = bankRows(withPendingBmo(sl, data), { payouts: data.payouts || [], linesByPayout: lp, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice: vc, receipts: data.receipts || [] });
-      const aAll = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], choices, vendorChoice: vc, receipts: data.receipts || [] });
+      const aAll = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice: vc, receipts: data.receipts || [] });
       const qNow = quarterOf(data.today), qPrev = quarterOf(new Date(Date.parse(qNow.start + 'T12:00:00Z') - 5 * 864e5).toISOString().slice(0, 10));
       for (const q of [qPrev, qNow]) {
         const h = hstReport(q, bAll, aAll, data.statements || [], data.today, { salesHst: salesJournalHst(jobs, q) });

@@ -63,9 +63,19 @@ export async function loadBooksData(env, from, to) {
   let cardBalance = null;
   try { cardBalance = await env.DB.prepare("SELECT * FROM card_balances WHERE account = 'AMEX' ORDER BY as_of DESC LIMIT 1").first(); }
   catch (e) { /* card_balances not migrated yet */ }
-  let tdgStatement = null;
-  try { const t = await env.DB.prepare('SELECT * FROM tdg_statements ORDER BY stmt_date DESC LIMIT 1').first(); if (t) tdgStatement = { ...t, docs: JSON.parse(t.docs || '[]') }; }
-  catch (e) { /* tdg_statements not migrated yet */ }
+  let tdgStatement = null, tdgDeposits = [];
+  try {
+    const all = (await env.DB.prepare('SELECT stmt_date, docs FROM tdg_statements ORDER BY stmt_date DESC LIMIT 24').all()).results || [];
+    const t = all.length ? await env.DB.prepare('SELECT * FROM tdg_statements WHERE stmt_date = ?1').bind(all[0].stmt_date).first() : null;
+    if (t) tdgStatement = { ...t, docs: JSON.parse(t.docs || '[]') };
+    // Every "Customer Deposit" TDG has ever shown (an order it charged the card for before invoicing), for the HST rule in amexRows
+    const seen = new Set();
+    all.forEach((s, k) => { for (const d of JSON.parse(s.docs || '[]')) if (/deposit/i.test(d.type || '') && d.number && !seen.has(d.number)) {
+      seen.add(d.number);
+      const age = Math.round((Date.parse(all[0].stmt_date + 'T12:00:00Z') - Date.parse(d.date + 'T12:00:00Z')) / 864e5);
+      tdgDeposits.push({ number: d.number, date: d.date, amount: Math.abs(+d.amount || 0), open: k === 0, age });
+    } });
+  } catch (e) { /* tdg_statements not migrated yet */ }
   let tdgLinks = [], manualPayments = [];
   try {
     const [a1, a2, a3] = await env.DB.batch([env.DB.prepare('SELECT * FROM job_adjustments'), env.DB.prepare('SELECT * FROM tdg_links'), env.DB.prepare('SELECT * FROM manual_payments')]);
@@ -110,7 +120,7 @@ export async function loadBooksData(env, from, to) {
   return {
     jobNotes, moneyLinks, bookFacts, bankDeposits, depositParts,
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
-    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
+    tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, tdgDeposits, cardBalance, receipts, lineReceipts,
   };
 }
 

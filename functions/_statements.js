@@ -42,7 +42,7 @@ export function buildStatementTabs(data) {
   const vendorChoice = vendorChoiceLookup(choices);
   const sl = data.statementLines || [];
   const bank = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits, choices, vendorChoice, receipts: data.receipts || [], marks });
-  const amex = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [], marks });
+  const amex = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice, receipts: data.receipts || [], marks });
   return { ...built, bank, amex };
 }
 

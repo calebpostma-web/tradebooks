@@ -344,6 +344,20 @@ export function amexRows(lines, ctx) {
       const doc = ctx.tdgDocs.find(d => !usedDoc.has(d.number) && (d.kind === 'credit') === credit && Math.abs(Math.abs(d.amount) - Math.abs(amt)) < 0.005
         && daysApart(date, d.doc_date) >= -3 && daysApart(date, d.doc_date) <= 12);
       if (doc) usedDoc.add(doc.number);
+      // No invoice, and TDG's own statement lists this charge as a Customer Deposit (or this is that deposit coming back):
+      // a deposit isn't a purchase until TDG applies it to an invoice (ETA 168(9)), so no HST on it either way.
+      // Only when it is clearly not a live order: the refund itself, a charge whose refund is on the card, or a deposit
+      // TDG has been sitting on for 30+ days at its latest statement. (A deposit TDG later applies to an invoice keeps
+      // the usual HST, so the ITC isn't lost.)
+      const dep = !doc && (ctx.tdgDeposits || []).find(c => Math.abs(c.amount - Math.abs(amt)) < 0.005
+        && (credit ? daysApart(c.date, date) >= 0 : Math.abs(daysApart(c.date, date)) <= 3)
+        && (credit || lines.some(x => x.amount < 0 && Math.abs(x.amount + amt) < 0.005 && /TIRE DISCOUNTER/i.test(x.description) && daysApart(date, x.line_date) > 0)
+          || (c.open && c.age >= 30)));
+      if (dep) {
+        push(rowFor('amex', date, `Tire Discounter Group: deposit ${dep.number}${credit ? ' refunded' : ''}`, amt, 'tiresCogs', { hst: 0,
+          note: credit ? `TDG gave back deposit ${dep.number}. No HST, same as the charge.` : `Deposit ${dep.number}: TDG charged the card before invoicing. No HST until an invoice uses it; if the order is cancelled the refund comes back the same way.` }));
+        continue;
+      }
       const name = `Tire Discounter Group ${doc ? doc.number : ''}${doc && doc.po ? ' ' + doc.po : ''}`.trim();
       push(rowFor('amex', date, name, amt, 'tiresCogs', {
         receipt: doc ? (doc.drive_url ? `=HYPERLINK("${String(doc.drive_url).replace(/"/g, '')}","${doc.number}")` : 'TDG email') : '',

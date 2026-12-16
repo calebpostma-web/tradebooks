@@ -52,7 +52,7 @@ export async function writeBooksTabs(env, userId, dates) {
   const sl = data.statementLines || [];
   const vendorChoice = vendorChoiceLookup(choices);
   const bRows = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [] });
-  const aRows = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], choices, vendorChoice, receipts: data.receipts || [] });
+  const aRows = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice, receipts: data.receipts || [] });
   const out = [];
   try {
     data.today = today;

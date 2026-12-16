@@ -1271,3 +1271,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   the result replaces any earlier provisional statement of that account (same line ids, so picks carry); refused if
   most lines are in the household books. The Amex CSV reader is untested on a real file (header-based: Date, Date
   Processed, Description, Cardmember, Amount; DD/MM vs MM/DD guessed from the data): check her first one.
+- **TDG deposits carry no HST** (Dec 16; Andrea's Bond question): a TDG card charge with no matching invoice that TDG's
+  statements list as a "Customer Deposit" is a deposit, not a purchase (ETA s.168(9): not consideration until applied),
+  so no ITC. `loadBooksData` → `tdgDeposits` (every CD on the last 24 TDG statements, `open` = on the latest, `age` at
+  it). amexRows books HST 0 only when it is clearly not a live order: the refund itself, a charge whose refund is on the
+  card, or a CD open 30+ days at the latest statement. Otherwise the usual 13/113 (a CD later applied to an invoice
+  keeps its ITC). Bond's Oct 28 $887.55 (CD83735) set by hand: tiresCogs, HST none. Andrea keeps it under Tires
+  purchased until the refund (her call), told to take the HST off. Chris Bond's real tires = INV659363 (Nov 4, 4
+  Uniroyal Laredo A/T, $1,068.80), linked by hand; Chris works at Postma, done at cost, $135.99 loss accepted.
+- Kerr PCT-34SGYM: Caleb's old friend, rest in a few weeks, don't chase (note). Books say $575.85 owing; Caleb said
+  "the last 500": asked whether to write off $75.85, no answer yet.

@@ -47,11 +47,12 @@ const TOOLS = [{
   },
 }, {
   name: 'propose_invoice',
-  description: 'Put up a new invoice, or extra lines on an existing invoice, for the person to confirm. Nothing is saved until they tap Confirm. For a new invoice leave add_to_invoice out: it gets the next number in the shared series when saved. Prices are before HST. Work out cost-plus-markup prices yourself and round to cents.',
+  description: 'Put up a new invoice, extra lines on an existing invoice, or new prices on an existing invoice, for the person to confirm. Nothing is saved until they tap Confirm. For a new invoice leave add_to_invoice out: it gets the next number in the shared series when saved. To change what an existing invoice charges (family at cost, a discount, fewer tires than ordered), give add_to_invoice AND replace_lines: true with the full new list of lines: it keeps its number. Prices are before HST. Work out cost-plus-markup prices yourself and round to cents.',
   input_schema: {
     type: 'object',
     properties: {
-      add_to_invoice: { type: 'string', description: 'Existing invoice number to add lines to, e.g. "5058". Leave out for a new invoice.' },
+      add_to_invoice: { type: 'string', description: 'Existing invoice number to add lines to (or, with replace_lines, to re-price), e.g. "5058". Leave out for a new invoice.' },
+      replace_lines: { type: 'boolean', description: 'With add_to_invoice: the lines given REPLACE all of that invoice\'s lines (a price change). Same invoice number, never a new invoice for a correction.' },
       client: { type: 'string', description: 'Who the invoice is to (new invoice only).' },
       email: { type: 'string', description: 'Optional: the email the invoice goes to, only if she gave it or it is on an earlier sale to the same customer.' },
       date: { type: 'string', description: 'Invoice date yyyy-mm-dd. Leave out for today.' },
@@ -117,7 +118,8 @@ async function buildInvoiceProposal(env, userId, input, today) {
       base = { mode: 'add', invNum: String(i.invNum), sheetRow: null, client: i.client, email: i.email || '', date: i.date, due: i.due, category: i.category, notes: i.notes || '', hst: true, lines: i.lines };
     }
     base.before = r2(base.lines.reduce((s, l) => s + l.qty * l.rate, 0) * (base.hst ? 1.13 : 1));
-    base.lines = base.lines.concat(add);
+    if (input.replace_lines === true) { base.mode = 'change'; base.oldLines = base.lines; base.lines = add; }
+    else base.lines = base.lines.concat(add);
   } else {
     const client = String(input.client || '').trim().slice(0, 120);
     if (!client) return { error: 'Who is the invoice to?' };
@@ -249,7 +251,9 @@ export async function runAsk(env, userId, question, historyIn) {
         const pid = crypto.randomUUID();
         await env.DB.prepare('INSERT INTO ask_proposals (id, user_id, question, changes) VALUES (?1,?2,?3,?4)').bind(pid, userId, question.slice(0, 1000), JSON.stringify({ type: 'invoice', invoice: r.inv })).run();
         proposal = { id: pid, type: 'invoice', invoice: r.inv };
-        answer = ((answer ? answer + '\n\n' : '') + (r.inv.mode === 'add'
+        answer = ((answer ? answer + '\n\n' : '') + (r.inv.mode === 'change'
+          ? `Here's invoice #${String(r.inv.invNum).replace(/^#/, '')} with its new prices: same number, $${r.inv.total.toFixed(2)} instead of $${(r.inv.before || 0).toFixed(2)}. Nothing is saved until you tap Confirm.`
+          : r.inv.mode === 'add'
           ? `Here's invoice #${String(r.inv.invNum).replace(/^#/, '')} with the new line${r.inv.added.length === 1 ? '' : 's'}. Nothing is saved until you tap Confirm.`
           : `Here's the invoice. It gets its number${r.inv.preview ? ' (#' + r.inv.preview + ' if nothing else is sold first)' : ''} when you tap Confirm.`)).trim();
       } else answer = ((answer ? answer + '\n\n' : '') + r.error).trim();

@@ -41,9 +41,9 @@ export function proposalText(p) {
   const L = [];
   if (p.type === 'invoice' && p.invoice) {
     const v = p.invoice;
-    L.push(`**${v.mode === 'add' ? 'Invoice #' + String(v.invNum).replace(/^#/, '') : 'New invoice'} to ${cell(v.client || '')}** (${cell(v.company || '')})`, '', '| Item | Qty | Each | Amount |', '|---|---:|---:|---:|');
+    L.push(`**${v.mode === 'add' || v.mode === 'change' ? 'Invoice #' + String(v.invNum).replace(/^#/, '') : 'New invoice'} to ${cell(v.client || '')}** (${cell(v.company || '')})`, '', '| Item | Qty | Each | Amount |', '|---|---:|---:|---:|');
     for (const l of v.lines || []) L.push(`| ${cell(String(l.desc).slice(0, 70))} | ${l.qty} | ${money(l.rate)} | ${money(l.qty * l.rate)} |`);
-    L.push('', `Subtotal ${money(v.sub)}${v.hst ? ', HST ' + money(v.hstAmt) : ', no HST'}, **total ${money(v.total)}**${v.mode === 'add' && v.before != null ? ' (was ' + money(v.before) + ')' : ''}`);
+    L.push('', `Subtotal ${money(v.sub)}${v.hst ? ', HST ' + money(v.hstAmt) : ', no HST'}, **total ${money(v.total)}**${(v.mode === 'add' || v.mode === 'change') && v.before != null ? ' (was ' + money(v.before) + ')' : ''}`);
   } else if (p.type === 'sale') {
     for (const i of p.items || []) L.push(i.kind === 'payment'
       ? `- **Payment on ${cell(i.label)}**: ${money(i.amount)} by ${cell(String(i.method).toLowerCase())} on ${i.date}. Owing goes from ${money(i.owingBefore)} to ${money(i.owingAfter)}.`

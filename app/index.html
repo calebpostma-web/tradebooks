@@ -1547,8 +1547,13 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <input class="t2-input auto" id="t2_9936" type="text" placeholder="0.00" oninput="craCalcT2()">
         </div>
         <div class="t2-line">
+          <span class="t2-code">8670</span>
+          <span class="t2-desc">Depreciation (capital cost allowance) on the tire machine, balancer and other equipment on the asset list</span>
+          <input class="t2-input auto" id="t2_8670" type="text" placeholder="0.00" oninput="craCalcT2()">
+        </div>
+        <div class="t2-line">
           <span class="t2-code">8200</span>
-          <span class="t2-desc">Equipment &amp; capital purchases (see CCA Schedule 8 note)</span>
+          <span class="t2-desc">Equipment bought this year that is not on the asset list yet (should be depreciated: tell Claude what it was)</span>
           <input class="t2-input auto" id="t2_8200" type="text" placeholder="0.00" oninput="craCalcT2()">
         </div>
         <div class="t2-line">
@@ -8544,11 +8549,11 @@ async function craAutoFillT2(){
   try {
     const r = await fetch(`${API_BASE}/reports/t2`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
     const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
-    const ids = ['8000','8090','8230','8518','9060','8810','8960','9281','8520','9270','8690','9220','9040','8760','9180','8710','9936','8200','other'];
+    const ids = ['8000','8090','8230','8518','9060','8810','8960','9281','8520','9270','8690','9220','9040','8760','9180','8710','9936','8670','8200','other'];
     for (const k of ids) setBoxVal('t2_' + k, (d.lines[k] || 0).toFixed(2), true);
     craCalcT2();
     const last = [d.lastStatement.BMO && 'BMO to ' + fmtDate(d.lastStatement.BMO), d.lastStatement.AMEX && 'Amex to ' + fmtDate(d.lastStatement.AMEX)].filter(Boolean).join(', ');
-    if (st) st.innerHTML = `Filled in from the books: ${fmtDate(d.start)} to ${fmtDate(d.until)} (${esc(last)})${d.picks ? `, <strong>${d.picks} line(s) still to sort</strong>` : ''}. Cash basis, before year-end adjustments, CCA and the home office share. MNP files the T2; this is the estimate.`;
+    if (st) st.innerHTML = `Filled in from the books: ${fmtDate(d.start)} to ${fmtDate(d.until)} (${esc(last)})${d.picks ? `, <strong>${d.picks} line(s) still to sort</strong>` : ''}. Cash basis, before year-end adjustments and the home office share; depreciation included${d.cca && d.cca.cca ? ` ($${fmtMoney(d.cca.cca)} on ${d.cca.classes.reduce((n, c) => n + c.assets.length, 0)} piece(s) of equipment)` : ''}. MNP files the T2; this is the estimate.`;
   } catch (e) { if (st) st.innerHTML = '<span style="color:var(--red)">Could not load: ' + esc(String(e.message || e)) + '</span>'; }
 }
 
@@ -8619,7 +8624,7 @@ function craCalcT2(){
   const t2_8960_ded=document.getElementById('t2_8960_ded');
   if(t2_8960_ded)t2_8960_ded.value=mealsDed.toFixed(2);
 
-  const expIds=['t2_8518','t2_8960','t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8200','t2_other'];
+  const expIds=['t2_8518','t2_8960','t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8670','t2_8200','t2_other'];
   let totalExp=expIds.map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
   // Replace meals full amount with 50% deductible
   totalExp=totalExp-meals+mealsDed;

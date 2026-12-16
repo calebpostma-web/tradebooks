@@ -6,6 +6,7 @@ import { loadBooksData } from '../../_jobs.js';
 import { localDate } from '../../_stripe.js';
 import { buildStatementTabs } from '../../_statements.js';
 import { BANK_HEADER, AMEX_HEADER } from '../../_bank.js';
+import { ccaForYear } from '../../_cca.js';
 
 export const onRequestOptions = () => options();
 const r2 = n => Math.round(n * 100) / 100;
@@ -48,12 +49,19 @@ export async function onRequestGet({ request, env }) {
         }
       }
     };
-    add(t.bank, BANK, BANK_HEADER, 'bank');
-    add(t.amex, AMEX, AMEX_HEADER, 'amex');
+    // Fixed assets (migration 0028): their purchase lines come out of the expenses; CCA goes in (line 8670)
+    let assets = [];
+    try { assets = (await env.DB.prepare('SELECT * FROM fixed_assets').all()).results || []; } catch (e) { /* not migrated */ }
+    const assetLines = new Set(assets.map(a => a.line_id).filter(Boolean));
+    const isAsset = r => assetLines.has(r.lineId);
+    add(t.bank.filter(r => !isAsset(r)), BANK, BANK_HEADER, 'bank');
+    add(t.amex.filter(r => !isAsset(r)), AMEX, AMEX_HEADER, 'amex');
+    const cca = ccaForYear(assets, +start.slice(0, 4));
+    if (cca.cca) { lines['8670'] = cca.cca; detail['8670|Capital cost allowance (Fixed assets)'] = cca.cca; }
     const revenue = r2([...REVENUE].reduce((s, k) => s + (lines[k] || 0), 0));
     const expenses = r2(Object.entries(lines).filter(([k]) => !REVENUE.has(k)).reduce((s, [k, v]) => s + (k === '8960' ? v / 2 : v), 0));
     const months = (data.statements || []).reduce((a, s) => { (a[s.account] = a[s.account] || []).push(s.period_end); return a; }, {});
-    return json({ start, end, until, lines, revenue, expenses, net: r2(revenue - expenses), picks: [...t.bank, ...t.amex].filter(r => r.pick && r.date >= start && r.date <= end).length,
+    return json({ start, end, until, lines, cca, revenue, expenses, net: r2(revenue - expenses), picks: [...t.bank, ...t.amex].filter(r => r.pick && r.date >= start && r.date <= end).length,
       lastStatement: { BMO: (months.BMO || []).sort().slice(-1)[0] || null, AMEX: (months.AMEX || []).sort().slice(-1)[0] || null },
       detail: Object.entries(detail).map(([k, v]) => ({ line: k.split('|')[0], column: k.split('|')[1], amount: v })).sort((a, b) => a.line.localeCompare(b.line)) });
   } catch (e) { return json({ error: 'Could not build the T2 numbers: ' + e.message }, 500); }

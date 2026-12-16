@@ -43,7 +43,10 @@ export function unbankedAt(jobs, D) {
     else for (const p of pays) if (p.date && p.date <= D) { dueH += p.hst || 0; dueS += (p.amount || 0) - (p.hst || 0); }
     let bankH = 0, bankS = 0;
     // Cash / e-transfers recorded on the website or by hand are in the bank only once a deposit or an Interac email ties them
-    const banked = p => p.bankDate && p.bankDate <= D && (!(p.source === 'website' || p.source === 'manual') || p.depositLine || p.etRef);
+    // Money that came before INVOICE_BASIS_FROM is in a return already filed (those were done when the money came),
+    // even where the books never tied it to its deposit (Andrea's old 3422xx invoices).
+    const banked = p => (p.date && p.date < INVOICE_BASIS_FROM && p.date <= D) ||
+      (p.bankDate && p.bankDate <= D && (!(p.source === 'website' || p.source === 'manual') || p.depositLine || p.etRef));
     for (const p of pays) if (banked(p)) { bankH += p.hst || 0; bankS += (p.amount || 0) - (p.hst || 0); }
     // Paid more than the sale (keep the change, tips): the extra was never this sale's HST
     if (invoiced && bankH > dueH) { bankS -= bankH - dueH; bankH = dueH; }

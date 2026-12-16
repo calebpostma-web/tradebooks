@@ -64,6 +64,12 @@ export function booksContext(data, from, to) {
       m2(r.paid), r.balance ? m2(r.balance) : '', r.status, r.tdgCost ? m2(r.tdgCost) : '', r.stripeFee ? m2(r.stripeFee) : '', m2(r.profit),
       [...(r.notes || []).map(n => `${n.date}: ${n.note}`), r.info || ''].filter(Boolean).join(' / ')])));
 
+  // 1a. Things Caleb has explained that are not a sale or a statement line (yet)
+  if ((data.bookFacts || []).length) {
+    out.push(`\nTHINGS CALEB HAS EXPLAINED (not in the statements; when she asks about one of these amounts, answer from here)`);
+    out.push(tsv(['when', 'amount', 'what it is and how to book it'], data.bookFacts.map(f => [String(f.created_at || '').slice(0, 10), f.amount != null ? m2(f.amount) : '', f.fact])));
+  }
+
   // 1b. Corrections made by hand (Caleb / Andrea): merges, price changes, cancellations, payments the website missed
   const invOf = k => { const i = (data.invoices || []).find(v => v.order_number === k || ('#' + v.seq) === k); return i ? `#${i.seq} ${i.order_number || ''} ${i.customer || ''} (${String(i.description || '').slice(0, 60)}, $${m2(i.total)})`.replace(/\s+/g, ' ') : k; };
   const adjs = data.adjustments || [];

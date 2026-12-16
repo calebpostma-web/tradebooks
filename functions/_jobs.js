@@ -99,8 +99,10 @@ export async function loadBooksData(env, from, to) {
     const [n1, n2] = await env.DB.batch([env.DB.prepare('SELECT * FROM job_notes ORDER BY created_at, id'), env.DB.prepare('SELECT * FROM money_links')]);
     jobNotes = n1.results || []; moneyLinks = n2.results || [];
   } catch (e) { /* job_notes / money_links not migrated yet */ }
+  let bookFacts = [];
+  try { bookFacts = (await env.DB.prepare('SELECT * FROM book_facts ORDER BY created_at, id').all()).results || []; } catch (e) { /* migration 0025 */ }
   return {
-    jobNotes, moneyLinks,
+    jobNotes, moneyLinks, bookFacts,
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
     tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
   };

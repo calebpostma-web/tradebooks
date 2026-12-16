@@ -1169,3 +1169,17 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
 - Next builds Caleb was offered (not yet approved): amount actually handed over on "They paid"; split one bank
   deposit across several invoices (her Dec 15 deposit of $3,220 = #5052 $1,850 + #5037 $20 + #5019 $900 + #5053 $450);
   count scanned receipts before the statement arrives; run January's Q3 HST from the app beside hers.
+
+## Things Caleb has explained (2026-12-15 evening)
+
+- Andrea's Ask box questions at 5:45 pm were all "do you see an expense for …" (APC $294.23, Dover Duds $220,
+  Canadian Tire $225.40). Two had no record anywhere because only Caleb knew. New table `book_facts` (migration
+  0025, run): free-text facts with an amount, loaded by `loadBooksData` (`bookFacts`) and shown to the Ask box as
+  THINGS CALEB HAS EXPLAINED. Rows: APC INV1012604 calipers $294.23 (off the Postma bill, Vehicle Repairs, HST
+  $33.85); Dover Duds $220 work clothes, Caleb's own cash → Uniforms, HST from the receipt, owed to Caleb.
+  Both also emailed to her. When Caleb answers a "what is this?" that is not a sale or a statement line, add a row.
+- No way yet to record a cash purchase in the app (it only knows statement lines). Andrea was asked by email
+  (Dec 15) whether she wants (a) one deposit split across several invoices and (b) scanned receipts counted right
+  away (which would cover cash purchases). Build what she picks.
+- Reader: when a customer's money moved from another order (Bezaire #5059), "Paid another way → Cash" is fine;
+  the merge rule drops it, and a note on the sale says so. Caleb: adding the note is easy; no new button wanted.

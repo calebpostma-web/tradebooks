@@ -8551,6 +8551,7 @@ async function craAutoFillT2(){
     const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
     const ids = ['8000','8090','8230','8518','9060','8810','8960','9281','8520','9270','8690','9220','9040','8760','9180','8710','9936','8670','8200','other'];
     for (const k of ids) setBoxVal('t2_' + k, (d.lines[k] || 0).toFixed(2), true);
+    window.craT2Start = d.start;
     craCalcT2();
     const last = [d.lastStatement.BMO && 'BMO to ' + fmtDate(d.lastStatement.BMO), d.lastStatement.AMEX && 'Amex to ' + fmtDate(d.lastStatement.AMEX)].filter(Boolean).join(', ');
     if (st) st.innerHTML = `Filled in from the books: ${fmtDate(d.start)} to ${fmtDate(d.until)} (${esc(last)})${d.picks ? `, <strong>${d.picks} line(s) still to sort</strong>` : ''}. Cash basis, before year-end adjustments and the home office share; depreciation included${d.cca && d.cca.cca ? ` ($${fmtMoney(d.cca.cca)} on ${d.cca.classes.reduce((n, c) => n + c.assets.length, 0)} piece(s) of equipment)` : ''}. MNP files the T2; this is the estimate.`;
@@ -8639,7 +8640,13 @@ function craCalcT2(){
   const activeIncome=Math.max(0,netIncome);
   const sbdLimit=Math.min(activeIncome,500000);
   const fedTax=sbdLimit*0.09+(Math.max(0,activeIncome-500000)*0.15);
-  const onTax=sbdLimit*0.032+(Math.max(0,activeIncome-500000)*0.115);
+  // Ontario small business rate: 3.2% before July 1 2026, 2.2% after, prorated by days for a year that straddles it
+  // (Ontario Budget 2026). Fiscal year Apr 1 – Mar 31.
+  const fyS = (window.craT2Start || (()=>{const d=new Date();const y=d.getMonth()>=3?d.getFullYear():d.getFullYear()-1;return y+'-04-01';})());
+  const s0 = Date.parse(fyS+'T12:00:00Z'), e0 = s0 + 365*864e5, cut = Date.parse('2026-07-01T12:00:00Z');
+  const before = Math.max(0, Math.min(e0, cut) - s0) / (e0 - s0);
+  const onRate = 0.032*before + 0.022*(1-before);
+  const onTax=sbdLimit*onRate+(Math.max(0,activeIncome-500000)*0.115);
   const totalTax=fedTax+onTax;
 
   setBoxVal('t2_fedtax',fedTax.toFixed(2));

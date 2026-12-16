@@ -8,6 +8,7 @@ import { rebuildTabs } from '../_statements.js';
 import { refreshHousehold } from '../_household_sheet.js';
 import { saveInvoice } from '../_invoice_save.js';
 import { loadBuilt, checkPayment, paymentStmt, noteStmt } from '../_sale_changes.js';
+import { mirrorPayments } from '../_site_sync.js';
 
 export const onRequestOptions = () => options();
 
@@ -70,6 +71,7 @@ export async function applyProposal(env, userId, proposalId, cancel, waitUntil) 
         }
       }
       await env.DB.batch(items.map(i => i.kind === 'payment' ? paymentStmt(env, i, 'Ask box') : noteStmt(env, i, 'Ask box')));
+      if (items.some(i => i.kind === 'payment')) { const m = mirrorPayments(env).catch(() => null); if (waitUntil) waitUntil(m); else await m; }
     } catch (e) { await undo(); return { status: 500, body: { error: 'Could not save: ' + String(e.message || e).slice(0, 200) } }; }
     rebuildTabs({ waitUntil });
     return { status: 200, body: { ok: true, sale: true, payments: items.filter(i => i.kind === 'payment').length, notes: items.filter(i => i.kind === 'note').length } };

@@ -251,7 +251,7 @@ export function buildJobs(data) {
   }
   for (const m of data.manualPayments || []) {
     const j = findJob(m.job_key);
-    if (j) j.payments.push({ date: m.pay_date, bankDate: null, method: m.method, amount: c(m.amount), fee: 0, source: 'manual', note: m.note || 'recorded in AI Bookkeeper' });
+    if (j) j.payments.push({ mid: m.id, date: m.pay_date, bankDate: null, method: m.method, amount: c(m.amount), fee: 0, source: 'manual', note: m.note || 'recorded in AI Bookkeeper' });
   }
   const adj = new Map((data.adjustments || []).filter(a => a.action !== 'merge').map(a => [normKey(a.job_key), a]));
   if (adj.size) for (const j of jobs.values()) {
@@ -298,6 +298,19 @@ export function buildJobs(data) {
   return { jobs: all, hstByLine, tdg, etransfers: et.rows, deposits };
 }
 
+// The website invoice was changed at the counter after the books' price change: the counter's total is the latest
+// (Caleb, Dec 16: a change on either side shows on the other). Books changes are note segments starting "[books]".
+function counterChangedLater(i, adj) {
+  if (!i || i.total == null || !i.note) return false;
+  const segs = String(i.note).split(' | ');
+  const lastBooks = segs.map(x => /^\[books\]/.test(x)).lastIndexOf(true);
+  const lastCounter = segs.map(x => /^Changed at the counter/.test(x)).lastIndexOf(true);
+  if (lastCounter < 0 || lastCounter < lastBooks) return false;
+  if (lastBooks >= 0) return true;
+  const d = (/^Changed at the counter (\d{4}-\d{2}-\d{2})/.exec(segs[lastCounter]) || [])[1] || '';
+  return !!d && d >= String(adj.created_at || '').slice(0, 10);
+}
+
 function finishJob(j, hstByLine) {
   {
     const o = j.order, i = j.invoice;
@@ -332,7 +345,7 @@ function finishJob(j, hstByLine) {
     j.profit = j.subtotal - (j.tdgTotal != null ? j.tdgTotal - j.tdgHst : 0) - j.stripeFee;
     // Price changed at the counter (Caleb, Dec 7: Marcie Tuach): the sale is the agreed price,
     // HST 13/113 of it; the tires still went out, so the TDG cost stays.
-    if (j.adjust && j.adjust.action === 'price' && j.adjust.kept != null) {
+    if (j.adjust && j.adjust.action === 'price' && j.adjust.kept != null && !counterChangedLater(i, j.adjust)) {
       j.orderTotal = j.total;
       j.total = c(j.adjust.kept); j.hst = Math.round(j.total * 13 / 113); j.taxBasis = 'sale'; j.subtotal = j.total - j.hst;
       j.balance = j.total - paid;

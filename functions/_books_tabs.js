@@ -11,6 +11,7 @@
 // One data load, one Google token and one metadata read per run.
 // ════════════════════════════════════════════════════════════════════
 
+import { mirrorPayments, mirrorPrices } from './_site_sync.js';
 import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
 import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
@@ -37,6 +38,11 @@ export async function writeBooksTabs(env, userId, dates) {
   const to = [today, ...quarters.map(q => q.end)].sort().slice(-1)[0];
   const data = await loadBooksData(env, from, to);
   const { jobs, hstByLine, tdg, etransfers, deposits } = buildJobs(data);
+  // The pctires.ca reader shows what the books know was paid / changed (functions/_site_sync.js)
+  try {
+    const on = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'site_sync'").first();
+    if (on && on.value === 'on') { await mirrorPayments(env, jobs); await mirrorPrices(env); }
+  } catch (e) { console.warn('site sync', e.message); }
 
   let sheets;
   try { sheets = await openSheets(env, userId); }

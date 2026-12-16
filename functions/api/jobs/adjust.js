@@ -4,6 +4,7 @@
 // Corrections to a sale the website and Stripe can't know about (functions/_jobs.js applies them).
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { normJobKey } from '../../_jobs.js';
+import { syncToSite } from '../../_site_sync.js';
 
 // PCT-XXXXXX, #5070, and the old numbers: #342287B, #342282 (2026-11-23), #PCI-OCT2026
 const KEY_RE = /^(PCT-[A-Z0-9]{4,}|#[A-Z0-9][A-Z0-9 ()\-]{2,40})$/;
@@ -36,8 +37,10 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const method = ['Cash', 'Cheque', 'E-transfer', 'Debit', 'Card', 'Direct deposit'].includes(b.method) ? b.method : 'Cash';
     await env.DB.prepare('INSERT INTO manual_payments (job_key, pay_date, method, amount, note) VALUES (?1,?2,?3,?4,?5)').bind(key, b.date, method, amount, b.note ? String(b.note).slice(0, 300) : null).run();
   } else return json({ error: 'Unknown action' }, 400);
+  // The pctires.ca reader shows the same payment / price (functions/_site_sync.js)
+  const site = b.action === 'payment' || b.action === 'price' || b.action === 'cancel' ? await syncToSite(env, key) : null;
   // Rebuild the books tabs (the Worker throttles itself to once a minute)
   const p = fetch('https://aibookkeeper-order-intake.postmacontracting-20c.workers.dev/stripe-sync').catch(() => null);
   if (waitUntil) waitUntil(p);
-  return json({ ok: true, key });
+  return json({ ok: true, key, site });
 }

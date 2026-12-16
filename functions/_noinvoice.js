@@ -46,17 +46,18 @@ export function moneyNoInvoice(data, built, from, to) {
         .sort((a, b) => Math.abs(daysApart(a.e.et_date, r.date)) - Math.abs(daysApart(b.e.et_date, r.date)))[0];
       if (row) { used.add(row.e); e = row.e; if (row.kind === 'sale' && row.job) continue; }
     }
-    const source = e ? 'et:' + e.id : 'line:' + r.lineId;
-    if (!e && String(r.lineId).startsWith('PENDING|')) continue;      // not on a statement yet and no email: nothing stable to tie to
+    const typed = String(r.lineId).match(/^PENDING\|DEP\|(\d+)$/);
+    const source = e ? 'et:' + e.id : typed ? 'dep:' + typed[1] : (src.typedDep != null ? 'dep:' + src.typedDep : 'line:' + r.lineId);
+    if (!e && !typed && String(r.lineId).startsWith('PENDING|')) continue;      // not on a statement yet and no email: nothing stable to tie to
     const lk = links.get(source) || links.get('line:' + r.lineId);
     const who = e ? title(e.name) : /POSTMA/.test(D) ? 'Postma Heating & Cooling' : '';
     const date = e ? e.et_date : r.date;
     const item = {
       source, date, bankDate: r.date, amount: r2(amt), who, memo: (e && e.memo) || '',
-      how: e ? 'E-transfer' : /E-?TRANSFER/.test(D) ? 'E-transfer' : /ABM|ATM/.test(D) ? 'Cash or cheque at the bank machine' : /POSTMA|DIRECT DEPOSIT|BILL PAYMENT/.test(D) ? 'Direct deposit' : 'Deposit',
+      how: e ? 'E-transfer' : typed ? 'Deposit typed in from the BMO app' : /E-?TRANSFER/.test(D) ? 'E-transfer' : /ABM|ATM/.test(D) ? 'Cash or cheque at the bank machine' : /POSTMA|DIRECT DEPOSIT|BILL PAYMENT/.test(D) ? 'Direct deposit' : 'Deposit',
       label: String(r.cells[1] || src.description || ''), kind: r.revCat || 'tireSales',
       bookedAs: r.revCat === 'consulting' ? 'Consulting' : r.revCat === 'lawn' ? 'Lawn care' : 'Tire sale',
-      pending: !!r.pending,
+      pending: !!r.pending, typed: !!typed || src.typedDep != null, canSplit: !e && !/E-?TRANSFER|POSTMA/.test(D),
     };
     if (lk && !lk.job_key) { hidden.push({ ...item, reason: lk.reason || '' }); continue; }
     // Sales this money could belong to: same name, or the same total, in the three months around it
@@ -70,5 +71,15 @@ export function moneyNoInvoice(data, built, from, to) {
     items.push(item);
   }
   items.sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
-  return { items, hidden, total: r2(items.reduce((t, i) => t + i.amount, 0)) };
+  // Deposits already split across sales by hand: listed so a split can be looked at or taken back
+  const splits = [];
+  for (const r of built.bank) {
+    if (!r.split || !r.date || r.date < from || r.date > to) continue;
+    const src = byId.get(r.lineId) || {};
+    const t = String(r.lineId).match(/^PENDING\|DEP\|(\d+)$/);
+    splits.push({ source: t ? 'dep:' + t[1] : src.typedDep != null ? 'dep:' + src.typedDep : 'line:' + r.lineId, date: r.date, amount: r2(r.cells[2]),
+      pending: !!r.pending, parts: r.split.map(p => ({ amount: p.amount, label: p.job ? jobLabel(p.job) : p.kind === 'sale' ? (p.missing || '?') + ' (not found)' : p.kind === 'keep' ? 'Keep the Change' : (p.note || 'tip') })) });
+  }
+  splits.sort((a, b) => b.date.localeCompare(a.date));
+  return { items, hidden, splits, total: r2(items.reduce((t, i) => t + i.amount, 0)) };
 }

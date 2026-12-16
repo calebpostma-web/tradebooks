@@ -47,7 +47,7 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
     if (!r.lineId || !r.cells[0] || !inR(r.date)) return;
     if (r.cat && HEADING[r.cat] === null) return;                     // card payments, CRA, owner money: not purchases
     if (r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(r.cat)) return;
-    const total = layout === 'bank' ? -r.cells[2] : r.cells[2];      // purchase = positive, refund = negative
+    const total = r.cash ? r.cashTotal : layout === 'bank' ? -r.cells[2] : r.cells[2];      // purchase = positive, refund = negative (cash: $0 through the bank)
     if (layout === 'bank' && r.cells[2] > 0 && !r.cat) return;       // money in with no category: not a purchase
     const hst = +(r.cells[layout === 'bank' ? CATS.hstPaid[1] : CATS.hstPaid[2]] || 0);
     const name = String(r.cells[1] || '');
@@ -56,7 +56,7 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
       date: r.date, supplier: name.replace(/\s*\b(INV\d+|CM\d+)\b.*$/, '').trim() || name, invoice: inv,
       column: r.cat && CATS[r.cat] ? CATS[r.cat][0] : '', heading: r.cat ? (HEADING[r.cat] === null ? NOT_EXPENSE[r.cat] || 'Not an expense' : HEADING[r.cat] || '') : '',
       expense: !!(r.cat && HEADING[r.cat]), before: r2(total - hst), hst: r2(hst), total: r2(total),
-      paid: layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
+      paid: r.cash ? 'Cash (owed back to whoever paid)' : r.pending ? (layout === 'bank' ? 'BMO (scanned receipt, statement to come)' : 'Amex (scanned receipt, statement to come)') : layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
       note: (r.pick ? '❓ category not picked yet. ' : '') + (r.note || ''), pick: !!r.pick,
     });
   };

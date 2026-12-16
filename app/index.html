@@ -4224,8 +4224,8 @@ async function goNoInv(force){
   try { x = await goNiLoad(force); } catch (e) { box.innerHTML = `<div class="gnote" style="color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goNoInv(true)">Try again</button>`; return; }
   const rows = x.items.map((it, i) => `<div class="grow"><div class="r1"><span>${esc(it.who || it.label || it.how)}</span><span>${goMoneyFmt(it.amount)}</span></div>
       <div class="r2">${goDay(it.date)} · ${esc(it.how)}${it.memo ? ' · “' + esc(it.memo) + '”' : ''}</div>
-      <div id="goNi${i}"><button class="gwide go" onclick="goNiMake(${i})">Make the invoice</button>
-        <div class="gact"><button onclick="goNiTie(${i})">It's on an invoice</button><button onclick="goNiHideAsk(${i})">No invoice needed</button></div></div></div>`).join('')
+      <div id="goNi${i}">${it.typed ? '<div class="r2">Typed in from the BMO app. Say which invoices it paid under Reports on the computer (“It paid these invoices…”).</div>' : `<button class="gwide go" onclick="goNiMake(${i})">Make the invoice</button>
+        <div class="gact"><button onclick="goNiTie(${i})">It's on an invoice</button><button onclick="goNiHideAsk(${i})">No invoice needed</button></div>`}</div></div>`).join('')
     || '<div class="grow"><div class="r1"><span>Every deposit this quarter has an invoice</span><span>✓</span></div></div>';
   box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">In the bank since ${goDay(x.from)}, counted as a sale, no invoice</div><div class="gtot">${x.items.length ? goMoneyFmt(x.total) : '$0'}</div>${rows}
     <button class="gwide" onclick="goNoInv(true)">↻ Refresh</button>`;
@@ -4713,16 +4713,17 @@ function arapNoteForm(key){
 
 // Money that reached the bank, is counted as a sale, and has no invoice
 function niCardHtml(ni){
-  if (!ni || (!ni.items.length && !(ni.hidden || []).length)) return '';
+  ni = ni || { items: [], hidden: [] }; ni.items = ni.items || [];
   const row = (it, i) => `<div style="padding:.6rem 0;border-top:1px solid var(--paper3)">
       <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
         <div><strong>${fmtDate(it.date)}</strong> · ${esc(it.how)}${it.who ? ' from <strong>' + esc(it.who) + '</strong>' : ''}${it.memo ? ' · “' + esc(it.memo) + '”' : ''}
           <div style="font-size:.74rem;color:var(--ink3)">On the Bank tab as “${esc(it.label)}” (${esc(it.bookedAs)})${it.pending ? ' · not on a statement yet' : ''}</div></div>
         <div style="font-family:var(--mono);font-weight:600;white-space:nowrap">$${fmtMoney(it.amount)}</div></div>
       <div class="rp-noprint" id="niAct${i}" style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.4rem">
-        <button class="btn btn-green btn-sm" onclick="niMake(${i})">Make the invoice</button>
-        <button class="btn btn-outline btn-sm" onclick="niTie(${i})">It's already on an invoice…</button>
-        <button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button></div></div>`;
+        ${it.typed ? '' : `<button class="btn btn-green btn-sm" onclick="niMake(${i})">Make the invoice</button>
+        <button class="btn btn-outline btn-sm" onclick="niTie(${i})">It's already on an invoice…</button>`}
+        ${it.canSplit ? `<button class="btn ${it.typed ? 'btn-green' : 'btn-outline'} btn-sm" onclick="niSplit(${i})">It paid ${it.typed ? 'these invoices' : 'several invoices'}…</button>` : ''}
+        ${it.typed ? `<button class="btn btn-outline btn-sm" onclick="niDepRemove('${esc(it.source)}', this)">Remove this deposit</button>` : `<button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button>`}</div></div>`;
   const hid = (ni.hidden || []).length ? `<details class="rp-noprint" style="margin-top:.6rem;font-size:.8rem"><summary style="cursor:pointer;color:var(--ink3)">${ni.hidden.length} marked “no invoice needed”</summary>
       ${ni.hidden.map((it, i) => `<div style="padding:.3rem 0">${fmtDate(it.date)} · ${esc(it.who || it.label)} · $${fmtMoney(it.amount)} <a href="#" onclick="niUndo(${i});return false">put it back on the list</a></div>`).join('')}</details>` : '';
   // This quarter is the one still open; earlier quarters are filed, so theirs are tucked away
@@ -4731,10 +4732,16 @@ function niCardHtml(ni){
   ni.items.forEach((it, i) => (it.date >= q0 ? now : old).push(row(it, i)));
   const sum = f => ni.items.filter(f).reduce((t, it) => t + it.amount, 0);
   const older = old.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;font-size:.85rem;color:var(--ink3)">${old.length} from earlier quarters ($${fmtMoney(sum(it => it.date < q0))}): already filed, here if you want to give them a number</summary>${old.join('')}</details>` : '';
+  const splits = (ni.splits || []).length ? `<details class="rp-noprint" style="margin-top:.6rem;font-size:.8rem"><summary style="cursor:pointer;color:var(--ink3)">${ni.splits.length} deposit${ni.splits.length === 1 ? '' : 's'} split across invoices</summary>
+      ${ni.splits.map(x => `<div style="padding:.35rem 0;border-top:1px solid var(--paper3)">${fmtDate(x.date)} · $${fmtMoney(x.amount)}${x.pending ? ' (not on a statement yet)' : ''}: ${x.parts.map(p => esc(p.label) + ' $' + fmtMoney(p.amount)).join(', ')}
+        <a href="#" onclick="niDepRemove('${esc(x.source)}', this, true);return false">undo the split</a></div>`).join('')}</details>` : '';
   return `<div class="card" style="padding:1rem 1.25rem;border-left:4px solid var(--green)">
-      <div style="font-family:var(--serif);font-size:1.1rem">Money in with no invoice${now.length ? ` (${now.length} · $${fmtMoney(sum(it => it.date >= q0))})` : ''}</div>
-      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">${now.length ? 'These reached the bank this quarter and are counted as sales, but there is no invoice for them. “Make the invoice” fills in the name, the amount and the day the money came; you only say what it was for.' : 'Every deposit this quarter has an invoice.'}</div>
-      ${now.join('')}${older}${hid}</div>`;
+      <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;align-items:baseline">
+        <div style="font-family:var(--serif);font-size:1.1rem">Money in with no invoice${now.length ? ` (${now.length} · $${fmtMoney(sum(it => it.date >= q0))})` : ''}</div>
+        <button class="btn btn-outline btn-sm rp-noprint" onclick="niNewDep()">＋ A deposit from the BMO app</button></div>
+      <div id="niNewDep"></div>
+      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">${now.length ? 'These reached the bank this quarter and are counted as sales, but there is no invoice for them. “Make the invoice” fills in the name, the amount and the day the money came; you only say what it was for. One deposit that paid several invoices: “It paid several invoices…”.' : 'Every deposit this quarter has an invoice.'}</div>
+      ${now.join('')}${older}${splits}${hid}</div>`;
 }
 function niMake(i){
   const it = niData.items[i], box = document.getElementById('niAct' + i); if (!it || !box) return;
@@ -4785,6 +4792,110 @@ async function niHide(i){
 async function niUndo(i){
   const it = (niData.hidden || [])[i]; if (!it) return;
   try { await saleApi('/money/link', { source: it.source, undo: true }); toast('Back on the list'); await reportsReloadKeep(); } catch (e) { toast(e.message); }
+}
+
+// One deposit that paid several invoices, and deposits typed in from the BMO app (POST /api/money/deposit)
+let dpState = null;
+function niNewDep(){
+  const box = document.getElementById('niNewDep'); if (!box) return;
+  if (box.innerHTML) { box.innerHTML = ''; dpState = null; return; }
+  dpForm(box, { source: null, amount: null, date: rpYmd(new Date()) });
+}
+function niSplit(i){
+  const it = niData.items[i], box = document.getElementById('niAct' + i); if (!it || !box) return;
+  dpForm(box, { source: it.source, amount: it.amount, date: it.bankDate || it.date });
+}
+async function niDepRemove(source, el, isSplit){
+  if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = isSplit ? 'undo it? tap again' : 'remove it? tap again'; el.style.color = 'var(--red)'; return; }
+  try { await saleApi('/money/deposit', { source, remove: true }); toast(isSplit ? 'Split taken off' : 'Deposit removed'); await reportsReloadKeep(); try { arapLoad(); } catch (e) {} }
+  catch (e) { toast(e.message, 6000); }
+}
+function dpForm(box, o){
+  dpState = { box, source: o.source, amount: o.amount, date: o.date, parts: [], cash: [], open: [] };
+  const fixed = o.source != null;
+  box.innerHTML = `<div style="width:100%;background:var(--paper2,#f7f5ef);border-radius:8px;padding:.75rem;margin:.4rem 0;font-size:.82rem">
+    ${fixed ? `<div style="margin-bottom:.4rem"><strong>$${fmtMoney(o.amount)}</strong> on ${fmtDate(o.date)}: which invoices did it pay?</div>` : `
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:.5rem">
+      <div class="field" style="margin:0"><label>Day it went into BMO</label><input type="date" id="dpDate" value="${esc(o.date)}" max="${esc(rpYmd(new Date()))}" onchange="dpReloadChoices()"></div>
+      <div class="field" style="margin:0"><label>Amount of the deposit</label><input type="number" step="0.01" id="dpAmt" style="width:120px" oninput="dpSum()"></div>
+      <div class="field" style="margin:0"><label>What went in</label><select id="dpHow"><option>cash</option><option>cheque</option><option>cash and cheques</option></select></div></div>`}
+    <div id="dpCash" style="margin:.3rem 0">Looking for cash and cheques waiting to go to the bank…</div>
+    <div id="dpParts"></div>
+    <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin:.35rem 0">
+      <span>Another invoice:</span><input type="text" id="dpKey" list="dpOpen" placeholder="invoice # e.g. 5052" style="width:150px;font-size:.8rem;padding:.2rem">
+      <datalist id="dpOpen"></datalist>
+      <input type="number" step="0.01" id="dpKeyAmt" placeholder="amount" style="width:100px;font-size:.8rem;padding:.2rem">
+      <button class="btn btn-outline btn-sm" onclick="dpAddKey()">Add</button></div>
+    <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin:.35rem 0">
+      <span>Tip in it (not the shop's money):</span><input type="number" step="0.01" id="dpTip" placeholder="0.00" style="width:90px;font-size:.8rem;padding:.2rem" oninput="dpSum()">
+      <input type="text" id="dpTipNote" placeholder="who it was for, e.g. tip to Caleb" style="width:200px;font-size:.8rem;padding:.2rem">
+      <span>Keep the change:</span><input type="number" step="0.01" id="dpKeep" placeholder="0.00" style="width:80px;font-size:.8rem;padding:.2rem" oninput="dpSum()"></div>
+    <div id="dpSum" style="font-weight:600;margin:.4rem 0"></div>
+    <div style="color:var(--ink3);font-size:.74rem;margin-bottom:.4rem">Each invoice is marked paid by this deposit. Cash or a cheque already recorded on an invoice is counted once: this deposit is where it went. ${fixed ? '' : 'When the month\'s BMO statement is uploaded, its line for this deposit takes over and keeps this split.'}</div>
+    <button class="btn btn-green btn-sm" id="dpSave" onclick="dpSave()">Save</button>
+    <button class="btn btn-outline btn-sm" onclick="${fixed ? "document.getElementById('rpBody').innerHTML = reportsRender(reportsData)" : 'niNewDep()'}">Cancel</button></div>`;
+  dpReloadChoices();
+}
+async function dpReloadChoices(){
+  const st = dpState; if (!st) return;
+  const date = st.source ? st.date : (document.getElementById('dpDate').value || st.date);
+  const el = document.getElementById('dpCash');
+  try {
+    const res = await fetch(`${API_BASE}/money/deposit?date=${encodeURIComponent(date)}`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const d = await res.json(); if (!res.ok) throw new Error(d.error || 'Could not load');
+    st.cash = d.cash || []; st.open = d.open || [];
+    document.getElementById('dpOpen').innerHTML = st.open.map(x => `<option value="${esc(x.key)}">${esc(x.label)} · owes $${fmtMoney(x.owing)}</option>`).join('');
+    el.innerHTML = st.cash.length ? `<div style="margin-bottom:.2rem">Cash and cheques recorded on invoices, not taken to the bank yet. Tick the ones in this deposit:</div>` +
+      st.cash.map((x, k) => `<label style="display:block;padding:.15rem 0;cursor:pointer"><input type="checkbox" onchange="dpTick(${k}, this.checked)"${st.parts.some(p => p.key === x.key) ? ' checked' : ''}> ${esc(x.label)} · ${esc(x.method)} <strong>$${fmtMoney(x.amount)}</strong> <span style="color:var(--ink3)">(${fmtDate(x.date)})</span></label>`).join('')
+      : '<div style="color:var(--ink3)">No cash or cheques recorded on invoices are waiting to go to the bank. Add the invoices below.</div>';
+  } catch (e) { el.textContent = e.message; }
+  dpSum();
+}
+function dpTick(k, on){
+  const st = dpState, x = st && st.cash[k]; if (!x) return;
+  st.parts = st.parts.filter(p => p.key !== x.key);
+  if (on) st.parts.push({ key: x.key, label: x.label, amount: x.amount });
+  dpRenderParts();
+}
+function dpAddKey(){
+  const st = dpState; if (!st) return;
+  const key = document.getElementById('dpKey').value.trim(), amt = parseFloat(document.getElementById('dpKeyAmt').value);
+  if (!key) { toast('Type the invoice number'); return; }
+  const o = st.open.find(x => x.key.toUpperCase() === key.toUpperCase() || x.key.replace('#', '') === key.replace('#', ''));
+  const a = amt > 0 ? amt : o ? o.owing : NaN;
+  if (!(a > 0)) { toast('How much of the deposit was for it?'); return; }
+  st.parts = st.parts.filter(p => p.key !== (o ? o.key : key));
+  st.parts.push({ key: o ? o.key : key, label: o ? o.label : key, amount: Math.round(a * 100) / 100 });
+  document.getElementById('dpKey').value = ''; document.getElementById('dpKeyAmt').value = '';
+  dpRenderParts();
+}
+function dpRenderParts(){
+  const st = dpState, el = document.getElementById('dpParts'); if (!st || !el) return;
+  el.innerHTML = st.parts.length ? `<div style="margin:.3rem 0 .1rem">In this deposit:</div>` + st.parts.map((p, k) => `<div style="display:flex;gap:.4rem;align-items:center;padding:.1rem 0">
+      <span style="flex:1">${esc(p.label)}</span><input type="number" step="0.01" value="${p.amount.toFixed(2)}" style="width:100px;font-size:.8rem;padding:.15rem" oninput="dpState.parts[${k}].amount=parseFloat(this.value)||0;dpSum()">
+      <a href="#" onclick="dpState.parts.splice(${k},1);dpRenderParts();dpReloadChoices();return false" title="Take it out">×</a></div>`).join('') : '';
+  dpSum();
+}
+function dpSum(){
+  const st = dpState, el = document.getElementById('dpSum'); if (!st || !el) return;
+  const amt = st.source ? st.amount : parseFloat((document.getElementById('dpAmt') || {}).value) || 0;
+  const v = id => parseFloat((document.getElementById(id) || {}).value) || 0;
+  const placed = Math.round((st.parts.reduce((t, p) => t + (p.amount || 0), 0) + v('dpTip') + v('dpKeep')) * 100) / 100;
+  const left = Math.round((amt - placed) * 100) / 100;
+  el.style.color = Math.abs(left) < 0.005 ? 'var(--green)' : 'var(--ink)';
+  el.textContent = !amt ? 'Type the amount of the deposit.' : Math.abs(left) < 0.005 ? `✓ All $${fmtMoney(amt)} placed.` : left > 0 ? `$${fmtMoney(placed)} placed · $${fmtMoney(left)} still to place` : `$${fmtMoney(-left)} more than the deposit`;
+}
+async function dpSave(){
+  const st = dpState; if (!st) return;
+  const v = id => (document.getElementById(id) || {}).value;
+  const body = { parts: st.parts.map(p => ({ key: p.key, amount: p.amount })), tip: v('dpTip') || 0, tipNote: v('dpTipNote') || '', keep: v('dpKeep') || 0 };
+  if (st.source) body.source = st.source; else { body.date = v('dpDate'); body.amount = v('dpAmt'); body.how = v('dpHow'); }
+  const btn = document.getElementById('dpSave'); btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const out = await saleApi('/money/deposit', body);
+    toast(`Saved: $${fmtMoney(out.amount)} deposit on ${fmtDate(out.date)}${out.parts.length ? ', ' + out.parts.filter(p => p.kind === 'sale').length + ' invoice(s) paid' : ''}`, 6000);
+    dpState = null; await reportsReloadKeep(); try { arapLoad(); } catch (e) {}
+  } catch (e) { toast(e.message, 7000); btn.disabled = false; btn.textContent = 'Save'; }
 }
 
 function rpYmd(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }

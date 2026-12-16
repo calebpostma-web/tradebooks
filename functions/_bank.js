@@ -162,6 +162,8 @@ export function bankRows(lines, ctx) {
     const amt = l.amount, date = l.line_date;
     const push = r => { r.lineId = l.id; r.date = date; out.push(r); };
     const choice = ctx.choices.get(l.id);
+    // 0. A scanned receipt not on a statement yet (debit), or paid in cash
+    if (l.rcpt) { push(receiptRow('bank', l, ctx)); continue; }
     // 1. Stripe payout → payout row + its sales
     if (/STRIPE/.test(D) && amt > 0) {
       const po = ctx.payouts.find(p => !usedPo.has(p.id) && Math.round(p.amount) === Math.round(amt * 100) && Math.abs(daysApart(p.arrival_date, date)) <= 4);
@@ -239,6 +241,7 @@ export function bankRows(lines, ctx) {
     }
     // 3. Deposits matched to a sale
     const dep = ctx.deposits.get(l.id);
+    if (dep && dep.split) { const dr = splitDepositRow(l, dep); push(dr); continue; }
     if (dep) {
       const j = dep.job;
       const rate = j.subtotal ? j.hst / j.subtotal : 0.13;
@@ -272,8 +275,9 @@ export function bankRows(lines, ctx) {
   attachMarks(out, ctx.marks);
   // Money after the last BMO statement (from Stripe and the e-transfer emails): counted now, marked, never asked about
   for (const r of out) if (String(r.lineId || '').startsWith('PENDING|')) {
-    r.pending = true; r.pick = false;
-    r.note = 'Not on a BMO statement yet (from ' + (/STRIPE/.test(r.lineId) ? 'Stripe' : 'the e-transfer email') + '). Replaced by the statement line when it is uploaded.' + (r.note ? ' ' + r.note : '');
+    r.pending = true; if (!r.fromReceipt) r.pick = false;
+    const from = /\|STRIPE\|/.test(r.lineId) ? 'Stripe' : /\|DEP\|/.test(r.lineId) ? 'typed in from the BMO app' : /\|RCPT\|/.test(r.lineId) ? 'a scanned receipt' : 'the e-transfer email';
+    r.note = 'Not on a BMO statement yet (' + from + '). Replaced by the statement line when it is uploaded.' + (r.note ? ' ' + r.note : '');
   }
   return out;
 }
@@ -288,6 +292,7 @@ export function amexRows(lines, ctx) {
     const D = l.description.toUpperCase();
     const amt = l.amount, date = l.line_date;
     const push = r => { r.lineId = l.id; r.date = date; r.card = l.card; out.push(r); };
+    if (l.rcpt) { push(receiptRow('amex', l, ctx)); continue; }
     if (l.card === 'Payments' || /PAYMENT RECEIVED/.test(D)) { push(rowFor('amex', date, 'Amex payment', amt, 'amexPay')); continue; }
     const choice = ctx.choices.get(l.id);
     if (choice) { push(applyChoice('amex', l, choice, vendorName(l.description))); continue; }
@@ -313,6 +318,10 @@ export function amexRows(lines, ctx) {
   }
   attachReceipts(out, 'amex', ctx.receipts);
   attachMarks(out, ctx.marks);
+  for (const r of out) if (String(r.lineId || '').startsWith('PENDING|')) {
+    r.pending = true;
+    r.note = 'Not on an Amex statement yet (a scanned receipt). Replaced by the statement line when it is uploaded.' + (r.note ? ' ' + r.note : '');
+  }
   return out;
 }
 
@@ -341,11 +350,40 @@ function title(s) { return String(s || '').toLowerCase().replace(/\b\w/g, c => c
 /** BMO credits that are deposits (not Stripe, not e-transfers): match each to one open sale balance (exact or rounded up ≤ $5). */
 export function matchDeposits(jobs, bmoLines, byHand) {
   const out = new Map();
+  // 0b. One deposit split by hand across several sales (deposit_parts): each part pays its sale. Cash or a cheque
+  //     already typed on the sale is linked to this deposit (counted once); otherwise the part is a new payment.
+  const parts = (byHand && byHand.parts) || new Map();
+  const findJob0 = (byHand && byHand.findJob) || (() => null);
+  for (const l of parts.size ? bmoLines : []) {
+    const ps = parts.get(l.id);
+    if (!ps || !(l.amount > 0)) continue;
+    const split = [];
+    for (const p of ps) {
+      const c = Math.round(p.amount * 100);
+      if (p.kind !== 'sale' || !p.job_key) { split.push({ kind: p.kind === 'keep' ? 'keep' : 'tip', amount: r2(p.amount), note: p.note || '' }); continue; }
+      const j = findJob0(p.job_key);
+      if (!j) { split.push({ kind: 'sale', amount: r2(p.amount), missing: p.job_key }); continue; }
+      const typed = j.payments.filter(x => !x.depositLine && !x.etRef && (x.source === 'website' || x.source === 'manual') && x.amount > 0
+        && !/card|stripe|visa|mastercard|amex|debit|e-?transfer/i.test(x.method || '') && Math.abs(x.amount - c) <= 500)
+        .sort((a, b) => Math.abs(a.amount - c) - Math.abs(b.amount - c))[0];
+      if (typed) {
+        typed.depositLine = l.id; typed.bankDate = l.line_date;
+        split.push({ kind: 'sale', job: j, amount: r2(p.amount), keep: r2(Math.max(0, c - typed.amount) / 100), recorded: true });
+        continue;
+      }
+      j.payments.push({ date: l.line_date, bankDate: l.line_date, method: /cheque/i.test(l.description) ? 'Cheque (deposited)' : 'Cash/cheque deposited', amount: c, fee: 0, source: 'deposit',
+        note: `Part of the $${l.amount.toFixed(2)} deposit on ${l.line_date}`, depositLine: l.id });
+      j.balance -= c;
+      split.push({ kind: 'sale', job: j, amount: r2(p.amount), keep: 0 });
+    }
+    out.set(l.id, { split, tied: true });
+  }
   // 0. Tied by hand to a sale ("make the invoice" / "it's this invoice" in the app): that line pays that sale.
   //    If the same money was already typed onto the sale, the line is linked to that payment, not added again.
   const links = (byHand && byHand.links) || new Map();
   const findJob = (byHand && byHand.findJob) || (() => null);
   for (const l of links.size ? bmoLines : []) {
+    if (out.has(l.id)) continue;
     const lk = links.get('line:' + l.id);
     const j = lk && lk.job_key && l.amount > 0 ? findJob(lk.job_key) : null;
     if (!j) continue;
@@ -483,8 +521,10 @@ export function attachMarks(rows, marks) {
 export function attachReceipts(rows, layout, receipts) {
   if (!receipts || !receipts.length) return rows;
   const used = new Set();
+  for (const r of rows) if (r.fromReceipt) used.add(r.fromReceipt.id);
   const colOf = k => CATS[k] && CATS[k][layout === 'bank' ? 1 : 2];
   for (const r of rows) {
+    if (r.fromReceipt) continue;
     if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
     const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
     if (!(mag > 0)) continue;
@@ -523,10 +563,11 @@ export function attachReceipts(rows, layout, receipts) {
  */
 const addDaysYmd = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export function withPendingBmo(sl, data, today) {
-  const bmo = sl.filter(l => l.account === 'BMO');
+  const bmo = withTypedDeposits(sl.filter(l => l.account === 'BMO'), data);
+  const rc = [...receiptLines(data, 'BMO', sl), ...receiptLines(data, 'CASH', sl)];
   const ends = (data.statements || []).filter(s => s.account === 'BMO').map(s => s.period_end).sort();
   const end = ends.length ? ends[ends.length - 1] : null;
-  if (!end) return bmo;
+  if (!end) return [...bmo, ...rc];
   const t = today || new Date().toISOString().slice(0, 10);
   const seen = {}, out = [];
   const add = (date, desc, amount, tag) => {
@@ -547,5 +588,122 @@ export function withPendingBmo(sl, data, today) {
     if (dup) { usedNear.add(dup); continue; }
     add(e.et_date, e.direction === 'out' ? 'INTERAC e-Transfer Sent' : 'INTERAC e-Transfer Received', e.direction === 'out' ? -e.amount : +e.amount, 'ET');
   }
-  return [...bmo, ...out.sort((a, b) => a.line_date.localeCompare(b.line_date))];
+  return [...bmo, ...[...out, ...rc].sort((a, b) => a.line_date.localeCompare(b.line_date))];
+}
+
+/** Amex statement lines, plus card receipts scanned after the last Amex statement. */
+export function withPendingAmex(sl, data) {
+  return [...sl.filter(l => l.account === 'AMEX'), ...receiptLines(data, 'AMEX', sl)];
+}
+
+// ── Receipts that count before the statement comes (Caleb, Dec 16) ──────────
+// A receipt scanned with the card or bank it was paid from, dated after that account's last statement,
+// is a line now; when the statement is uploaded the real line takes over and the receipt goes on it.
+// A receipt paid in cash never reaches a statement: it is a line on the Bank tab with $0 through the
+// bank, the expense and its HST in their columns, and the money owed back to whoever paid (Andrea Loan).
+const lastEnd = (data, acct) => (data.statements || []).filter(s => s.account === acct).map(s => s.period_end).sort().slice(-1)[0] || null;
+const accountOf = a => /cash/i.test(a || '') ? 'CASH' : /amex|american express/i.test(a || '') ? 'AMEX' : /bmo|debit|bank|chequ/i.test(a || '') ? 'BMO' : null;
+function receiptLines(data, account, sl) {
+  const recs = (data.receipts || []).filter(x => x.total > 0 && x.rcpt_date && accountOf(x.account) === account);
+  if (!recs.length) return [];
+  const end = account === 'CASH' ? null : lastEnd(data, account);
+  const out = [];
+  for (const x of recs) {
+    if (account !== 'CASH') {
+      if (end && x.rcpt_date <= addDaysYmd(end, -3)) continue;          // its statement is in: the receipt goes on its line there
+      if (sl.some(l => Math.abs(Math.abs(l.amount) - x.total) < 0.011 && dayDiff(x.rcpt_date, l.line_date) >= -2 && dayDiff(x.rcpt_date, l.line_date) <= 7)) continue;
+    }
+    out.push({ id: (account === 'CASH' ? 'CASH|RCPT|' : 'PENDING|RCPT|') + x.id, statement_id: null, account: account === 'AMEX' ? 'AMEX' : 'BMO',
+      line_date: x.rcpt_date, description: x.vendor || 'Receipt', amount: account === 'AMEX' ? x.total : account === 'CASH' ? 0 : -x.total,
+      balance: null, card: null, seq: 9500 + x.id, pending: account !== 'CASH', rcpt: x, cash: account === 'CASH' });
+  }
+  return out;
+}
+
+/** The row for a receipt line: the receipt's category (or the vendor's usual one), its own HST, its link. */
+function receiptRow(layout, l, ctx) {
+  const x = l.rcpt, choice = ctx.choices.get(l.id);
+  const colOf = k => CATS[k] && CATS[k][layout === 'bank' ? 1 : 2];
+  const rule = matchRule(x.vendor);
+  let cat = (choice && choice.category) || receiptCatKey(x.category) || (rule && !rule.pick ? rule.cat : null) || (rule && rule.cat) || null;
+  if (cat && colOf(cat) == null) cat = null;
+  let hst;
+  if (choice && choice.hst_mode === 'none') hst = 0;
+  else if (choice && choice.hst_mode && choice.hst_mode !== 'auto' && !isNaN(+choice.hst_mode)) hst = +choice.hst_mode;
+  else if (x.hst != null && x.hst >= 0 && x.hst < x.total) hst = x.hst;
+  const name = ((choice && choice.name) || x.vendor || 'Receipt') + (l.cash ? ' (paid in cash)' : '');
+  const amt = l.cash ? -x.total : l.amount;               // cash is built as money out, then moved off the bank below
+  const r = rowFor(layout, l.line_date, name, amt, cat, { hst, pick: !cat, note: cat ? '' : 'Pick a category for this receipt.' });
+  r.cells[3] = x.drive_url ? `=HYPERLINK("${String(x.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
+  r.fromReceipt = x; r.receipt = x;
+  if (choice) r.chosen = true;
+  if (l.cash) {
+    r.cells[2] = 0;
+    r.cells[CATS.andreaLoan[1]] = r2(-x.total);          // owed back to whoever paid it (same column as money lent to the company)
+    r.cash = true; r.cashTotal = r2(x.total);
+    r.note = `Paid in cash ($${x.total.toFixed(2)}): not through BMO, so it is $0 here. The expense and its HST count; the company owes it back to whoever paid (Andrea Loan).` + (r.note ? ' ' + r.note : '');
+  } else r.note = 'Scanned receipt.' + (r.note ? ' ' + r.note : '');
+  return r;
+}
+
+// ── Deposits typed from the BMO app, and one deposit split across sales (Andrea, Dec 15) ──
+
+/**
+ * BMO lines + deposits Andrea typed in from the BMO app (bank_deposits). A typed deposit that is on an uploaded
+ * statement (money in, same amount, within 4 days) IS that line: the line gets `typedDep`, so its split follows
+ * it. One that isn't yet is a PENDING line until the statement comes.
+ */
+export function withTypedDeposits(bmo, data) {
+  const typed = data.bankDeposits || [];
+  if (!typed.length) return bmo;
+  const used = new Set(), extra = [];
+  for (const d of typed) {
+    const hit = bmo.filter(l => !used.has(l.id) && !l.pending && l.amount > 0 && Math.abs(l.amount - d.amount) < 0.005
+      && Math.abs(daysApart(d.dep_date, l.line_date)) <= 4 && !/STRIPE|E-?TRANSFER|POSTMA/i.test(l.description))
+      .sort((a, b) => Math.abs(daysApart(d.dep_date, a.line_date)) - Math.abs(daysApart(d.dep_date, b.line_date)))[0];
+    if (hit) { used.add(hit.id); hit.typedDep = d.id; continue; }
+    extra.push({ id: 'PENDING|DEP|' + d.id, statement_id: null, account: 'BMO', line_date: d.dep_date,
+      description: 'DEPOSIT (typed in from the BMO app' + (d.how ? ', ' + d.how : '') + ')', amount: +d.amount, balance: null, card: null, seq: 8000 + d.id, pending: true, typedDep: d.id });
+  }
+  return extra.length ? [...bmo, ...extra] : bmo;
+}
+
+/** lineId → the parts it was split into (by its own line id, or by the typed deposit it is). */
+export function depositPartsByLine(lines, data) {
+  const out = new Map();
+  if (!(data.depositParts || []).length) return out;
+  const by = new Map();
+  for (const p of data.depositParts) { if (!by.has(p.deposit)) by.set(p.deposit, []); by.get(p.deposit).push(p); }
+  for (const l of lines) {
+    const ps = by.get('line:' + l.id) || (l.typedDep != null ? by.get('dep:' + l.typedDep) : null);
+    if (ps && ps.length) out.set(l.id, ps);
+  }
+  return out;
+}
+
+/** One Bank-tab row for a deposit split across sales: each sale's HST at its own rate, the rest in its column. */
+function splitDepositRow(l, dep) {
+  const amtC = Math.round(l.amount * 100);
+  let hstC = 0, consC = 0, keepC = 0, loanC = 0;
+  const names = [], notes = [];
+  for (const p of dep.split) {
+    const c = Math.round(p.amount * 100);
+    if (p.kind === 'sale') {
+      const j = p.job, rate = j && j.subtotal ? j.hst / j.subtotal : 0.13;
+      const k = Math.round((p.keep || 0) * 100), net = c - k;
+      const h = Math.round(net - net / (1 + rate));
+      hstC += h; keepC += k;
+      if (j && j.invoice && j.invoice.kind === 'consulting') consC += net - h;
+      names.push(j ? (j.invoiceNo ? '#' + j.invoiceNo : j.pct || j.name) + (j.name && j.invoiceNo ? ' ' + j.name : '') : p.missing + ' (not found)');
+      notes.push(`$${p.amount.toFixed(2)} ${j ? (j.invoiceNo ? '#' + j.invoiceNo : j.pct || '') + (p.recorded ? ' (the cash/cheque recorded on it)' : '') : p.missing + ': no sale with that number'}${k ? `, $${(k / 100).toFixed(2)} over = Keep the Change` : ''}`);
+    } else if (p.kind === 'keep') { keepC += c; notes.push(`$${p.amount.toFixed(2)} Keep the Change`); }
+    else { loanC += c; notes.push(`$${p.amount.toFixed(2)} ${p.note || 'tip'}: not the shop's money, owed back (Andrea Loan)`); }
+  }
+  const tireC = amtC - hstC - consC - keepC - loanC;
+  const cells = new Array(38).fill('');
+  cells[0] = l.line_date; cells[2] = l.amount;
+  cells[1] = `Deposit: ${names.join(', ')}${loanC ? ' + tip' : ''}`;
+  const put = (col, c) => { if (c) cells[col] = c / 100; };
+  put(CATS.hstSales[1], hstC); put(CATS.consulting[1], consC); put(CATS.tireSales[1], tireC); put(CATS.keepChange[1], keepC); put(CATS.andreaLoan[1], -loanC);
+  return { cells, note: 'Split by hand: ' + notes.join('; ') + '.', pick: false, cat: 'hstSalesSplit', revCat: 'tireSales', split: dep.split, job: (dep.split.find(p => p.job) || {}).job || null };
 }

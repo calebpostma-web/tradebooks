@@ -182,3 +182,104 @@ export async function linkMoney(env, input, ctx) {
   rebuildTabs(ctx, item.date);
   return { status: 200, body: { ok: true, key, label: jobLabel(j) } };
 }
+
+// ── One deposit across several sales, and deposits typed in from the BMO app (Andrea, Dec 15) ──
+// Her Dec 15 deposit: $3,220 cash = #5052 $1,850 (incl. a $46.21 tip) + #5037 $20 + #5019 $900 + #5053 $450.
+
+const isCash = p => !p.depositLine && !p.etRef && (p.source === 'website' || p.source === 'manual') && p.amount > 0 && /cash|che(que|ck)/i.test(p.method || '');
+
+/** For the deposit form: cash and cheques recorded on sales and not taken to the bank yet, and sales still owing. */
+export async function depositChoices(env, date) {
+  const b = await loadBuilt(env);
+  const d = YMD.test(date || '') ? date : b.today;
+  const cash = [], open = [];
+  for (const j of b.built.jobs) {
+    if (!usable(j) || !j.date) continue;
+    for (const p of j.payments) if (isCash(p) && p.date && p.date <= d && daysApart(p.date, d) <= 60)
+      cash.push({ key: jobKeyOf(j), label: jobLabel(j), date: p.date, amount: r2(p.amount / 100), method: p.method });
+    if (j.balance > 0 && daysApart(j.date, d) >= -1 && daysApart(j.date, d) <= 150) open.push({ key: jobKeyOf(j), label: jobLabel(j), date: j.date, owing: r2(j.balance / 100) });
+  }
+  cash.sort((a, x) => x.date.localeCompare(a.date));
+  open.sort((a, x) => x.date.localeCompare(a.date));
+  return { date: d, cash, open: open.slice(0, 80) };
+}
+
+/**
+ * Save a deposit and what it paid.
+ *  { date, amount, how, parts:[{key, amount}], tip, tipNote, keep }   a deposit typed in from the BMO app (new)
+ *  { source:'line:<id>'|'dep:<id>', parts, tip, tipNote, keep }       split a deposit that is already in the books
+ *  { source, remove: true }                                           take the split off (and a typed deposit away)
+ * parts + tip + keep must add up to the deposit, to the cent.
+ */
+export async function saveDeposit(env, input, ctx) {
+  const source = String(input.source || '');
+  if (input.remove) {
+    const m = /^(line|dep):(.{1,200})$/.exec(source);
+    if (!m) return { status: 400, body: { error: 'Which deposit?' } };
+    const ops = [env.DB.prepare('DELETE FROM deposit_parts WHERE deposit = ?1').bind(source)];
+    if (m[1] === 'dep') ops.push(env.DB.prepare('DELETE FROM bank_deposits WHERE id = ?1').bind(+m[2]));
+    await env.DB.batch(ops);
+    rebuildTabs(ctx);
+    return { status: 200, body: { ok: true, removed: true } };
+  }
+  const b = await loadBuilt(env);
+  let amount, date, depKey = source;
+  if (source) {
+    let m = /^line:(.+)$/.exec(source);
+    if (m) {
+      const l = (b.data.statementLines || []).find(x => x.id === m[1]);
+      if (!l || l.account !== 'BMO' || !(l.amount > 0)) return { status: 404, body: { error: 'That deposit isn\'t on a BMO statement. Refresh the list.' } };
+      amount = r2(l.amount); date = l.line_date;
+    } else if ((m = /^dep:(\d+)$/.exec(source))) {
+      const d = (b.data.bankDeposits || []).find(x => x.id === +m[1]);
+      if (!d) return { status: 404, body: { error: 'That deposit was removed. Refresh the list.' } };
+      amount = r2(d.amount); date = d.dep_date;
+    } else return { status: 400, body: { error: 'Which deposit?' } };
+  } else {
+    amount = r2(input.amount); date = YMD.test(input.date || '') ? input.date : '';
+    if (!date) return { status: 400, body: { error: 'What day did it go into the bank?' } };
+    if (date > b.today) return { status: 400, body: { error: 'That date is in the future.' } };
+    if (!(amount > 0) || amount > 200000) return { status: 400, body: { error: 'How much was the deposit?' } };
+    const twin = (b.data.bankDeposits || []).find(x => Math.abs(x.amount - amount) < 0.005 && Math.abs(daysApart(x.dep_date, date)) <= 2);
+    if (twin) return { status: 409, body: { error: `A ${money(amount)} deposit on ${longDate(twin.dep_date)} is already in. Split that one instead of adding it again.` } };
+  }
+  // What it paid
+  const parts = [];
+  const seen = new Set();
+  for (const p of Array.isArray(input.parts) ? input.parts.slice(0, 30) : []) {
+    const a = r2(p.amount);
+    if (!p.key && !(a > 0)) continue;
+    const j = findJobIn(b.built.jobs, p.key);
+    if (!j) return { status: 404, body: { error: `I can't find a sale numbered "${clean(p.key, 40)}".` } };
+    if (!usable(j)) return { status: 409, body: { error: `${jobLabel(j)} ${cantUse(j)}.` } };
+    const key = jobKeyOf(j);
+    if (seen.has(key)) return { status: 400, body: { error: `${jobLabel(j)} is in the list twice.` } };
+    seen.add(key);
+    if (!(a > 0)) return { status: 400, body: { error: `How much of it was for ${jobLabel(j)}?` } };
+    const c = cents(a);
+    const recorded = j.payments.some(x => isCash(x) && Math.abs(x.amount - c) <= 500);
+    // A part already tied to THIS deposit (editing a split) is fine; otherwise it needs cash typed on the sale or a balance owing
+    const mine = j.payments.some(x => x.depositLine && Math.abs(x.amount - c) <= 500);
+    if (!recorded && !mine && !(j.balance + 500 >= c)) return { status: 409, body: { error: j.balance > 0 ? `${jobLabel(j)} only owes ${money(j.balance / 100)}; ${money(a)} is more than that.` : `${jobLabel(j)} is already paid (${j.methods || 'paid'}), and no cash or cheque on it is waiting to be deposited.` } };
+    parts.push({ key, amount: a, kind: 'sale' });
+  }
+  const tip = r2(input.tip), keep = r2(input.keep);
+  if (tip < 0 || keep < 0) return { status: 400, body: { error: 'The tip and the change kept can\'t be negative.' } };
+  if (tip > 0) parts.push({ key: null, amount: tip, kind: 'tip', note: clean(input.tipNote, 120) || 'tip to whoever did the job' });
+  if (keep > 0) parts.push({ key: null, amount: keep, kind: 'keep', note: 'Keep the Change' });
+  const sum = r2(parts.reduce((t, p) => t + p.amount, 0));
+  if (source && !parts.length) return { status: 400, body: { error: 'Which invoices did it pay?' } };
+  if (parts.length && Math.abs(sum - amount) > 0.004)
+    return { status: 400, body: { error: `The parts add up to ${money(sum)}, but the deposit is ${money(amount)} (${sum < amount ? money(amount - sum) + ' not placed yet' : money(sum - amount) + ' too much'}).` } };
+  // Save
+  if (!source) {
+    const r = await env.DB.prepare('INSERT INTO bank_deposits (dep_date, amount, how, note) VALUES (?1,?2,?3,?4)')
+      .bind(date, amount, clean(input.how, 40) || null, clean(input.note, 200) || null).run();
+    depKey = 'dep:' + r.meta.last_row_id;
+  }
+  const ops = [env.DB.prepare('DELETE FROM deposit_parts WHERE deposit = ?1').bind(depKey)];
+  for (const p of parts) ops.push(env.DB.prepare('INSERT INTO deposit_parts (deposit, job_key, amount, kind, note) VALUES (?1,?2,?3,?4,?5)').bind(depKey, p.key, p.amount, p.kind, p.note || null));
+  await env.DB.batch(ops);
+  rebuildTabs(ctx, date);
+  return { status: 200, body: { ok: true, source: depKey, date, amount, parts: parts.map(p => ({ key: p.key, amount: p.amount, kind: p.kind })) } };
+}

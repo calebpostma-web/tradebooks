@@ -20,7 +20,7 @@
 import { localDate, shortDate } from './_stripe.js';
 import { matchTdg, tdgLive } from './_tdg.js';
 import { matchEtransfers } from './_etransfer.js';
-import { matchDeposits } from './_bank.js';
+import { matchDeposits, withTypedDeposits, depositPartsByLine } from './_bank.js';
 
 const c = n => Math.round(Number(n || 0) * 100);           // dollars → cents
 const d = n => Math.round(n) / 100;                          // cents → dollars
@@ -101,8 +101,14 @@ export async function loadBooksData(env, from, to) {
   } catch (e) { /* job_notes / money_links not migrated yet */ }
   let bookFacts = [];
   try { bookFacts = (await env.DB.prepare('SELECT * FROM book_facts ORDER BY created_at, id').all()).results || []; } catch (e) { /* migration 0025 */ }
+  // Deposits typed from the BMO app before the statement, and deposits split across several sales (migration 0026)
+  let bankDeposits = [], depositParts = [];
+  try {
+    const [d1, d2] = await env.DB.batch([env.DB.prepare('SELECT * FROM bank_deposits WHERE dep_date >= ?1 ORDER BY dep_date, id').bind(back.slice(0, 10)), env.DB.prepare('SELECT * FROM deposit_parts ORDER BY id')]);
+    bankDeposits = d1.results || []; depositParts = d2.results || [];
+  } catch (e) { /* migration 0026 */ }
   return {
-    jobNotes, moneyLinks, bookFacts,
+    jobNotes, moneyLinks, bookFacts, bankDeposits, depositParts,
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
     tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, cardBalance, receipts, lineReceipts,
   };
@@ -257,8 +263,11 @@ export function buildJobs(data) {
   const et = matchEtransfers(all, data.etransfers || [], byHand);
   for (const j of et.touched) finishJob(j, hstByLine);
   // 8. Cash / cheque deposits on the BMO statement (phase 4b)
-  const deposits = matchDeposits(all, (data.statementLines || []).filter(l => l.account === 'BMO'), byHand);
-  for (const { job: j } of deposits.values()) finishJob(j, hstByLine);
+  // (with the deposits typed from the BMO app before the statement came, and the splits of one deposit across sales)
+  const bmoLines = withTypedDeposits((data.statementLines || []).filter(l => l.account === 'BMO'), data);
+  byHand.parts = depositPartsByLine(bmoLines, data);
+  const deposits = matchDeposits(all, bmoLines, byHand);
+  for (const d of deposits.values()) for (const j of d.split ? d.split.filter(x => x.job).map(x => x.job) : [d.job]) finishJob(j, hstByLine);
   const tdg = matchTdg(all, (data.tdgDocs || []).filter(tdgLive).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
   for (const j of all) {
     if (j.tdgActual != null) {

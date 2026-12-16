@@ -1209,3 +1209,28 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   andreamariepostma@ (confirmation link from intake_events, kind gmail_verify) and two "Filter messages like this" filters.
   "Disable forwarding" stays selected there.
 
+
+## Receipts count right away; one deposit across several invoices (2026-12-16)
+
+Caleb: "One and two are good. Go ahead" (the first two of the four things standing between Andrea and dropping her sheet).
+- **Scanned receipts count before the statement** (`_bank.js` `receiptLines`, `receiptRow`, `withPendingAmex`): a receipt
+  scanned with an account (`receipts.account` AMEX / BMO / Cash, from the scanner's account buttons) dated after that
+  account's last statement (or in its last 3 days) and on no statement line yet is a `PENDING|RCPT|<id>` line on the Bank
+  or Amex tab: the receipt's category (else the vendor rule), its own HST, its Drive link. The statement line takes over
+  when it is uploaded (attachReceipts puts the receipt on it). Picks on the pending line (`line_choices` by its id) work.
+  Cash: `CASH|RCPT|<id>` on the Bank tab, Total $0 (no money through BMO), the expense + HST in their columns and
+  −total in Andrea Loan (owed back to whoever paid); Payables shows it as "Cash (owed back to whoever paid)".
+  Emailed receipts (no account) don't make lines. EVERY caller of amexRows must pass `withPendingAmex(sl, data)`.
+  First live effect: Caleb's two Dec 14 debit scans (Canadian Tire $227.40, Petro-Canada $158.91) → Q3 HST paid +$44.44.
+- **Deposits** (migration 0026: `bank_deposits`, `deposit_parts`; `withTypedDeposits`, `depositPartsByLine`,
+  `matchDeposits` step 0b, `splitDepositRow`): Andrea types a deposit from the BMO app (date, amount, cash/cheque) →
+  `PENDING|DEP|<id>` line until the statement has a money-in line of the same amount within 4 days (that line gets
+  `typedDep` and keeps the split). Parts: sales (`job_key`, amount), a tip (not the shop's money → Andrea Loan, −) and
+  Keep the Change. Each sale part links the cash/cheque already typed on the sale (within $5; counted once) or becomes a
+  new payment. One Bank row: "Deposit: #5052 …, #5019 … + tip", HST per sale at its own rate.
+  `GET/POST /api/money/deposit` (`depositChoices`, `saveDeposit` in `_sale_changes.js`; parts + tip + keep must equal the
+  deposit to the cent; `{source, remove}` undoes a split / removes a typed deposit). Reports → "Money in with no
+  invoice": "＋ A deposit from the BMO app", "It paid several invoices…" on a cash/cheque deposit, "N deposits split
+  across invoices" (undo). /go shows typed deposits but sends the split to Reports.
+  Tested on the live data with Andrea's Dec 15 deposit ($3,220 = #5052 $1,803.79 + #5037 $20 + #5019 $900 + #5053 $450
+  + $46.21 tip to Caleb): all four sales link their recorded cash, nothing counted twice, HST +$365.13. Not entered live.

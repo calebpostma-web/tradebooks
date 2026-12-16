@@ -101,7 +101,7 @@ export function hstTabValues(x, syncedAt) {
   if (x.salesHst != null) v.push(['', `HST on customer payments received this quarter, from the sales journal: $${x.salesHst.toFixed(2)}. HST collected above comes from what reached the bank, so the two differ by card sales not yet paid out, cash not yet deposited, and Postma Heating consulting (not in the sales journal).`]);
   if (x.profit != null) { v.push([]); v.push(['', 'Sales (from above)', x.sales.total]); v.push(['', 'Expenses before HST (Payables tab)', x.expensesBefore]); v.push(['', 'Quarter profit (rough: no home office, wages from BMO only)', x.profit]); }
   v.push([]);
-  v.push(['', 'Not in here: home office HST (your Home Office sheet needs the invoices to confirm HST), and anything paid in cash outside BMO or the Amex.']);
+  v.push(['', 'Not in here: home office HST (your Home Office sheet needs the invoices to confirm HST). Cash purchases count only when their receipt is scanned with "Cash".']);
   return v;
 }
 

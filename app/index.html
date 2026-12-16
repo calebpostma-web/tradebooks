@@ -1268,35 +1268,14 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <div class="cra-panel active" id="cra-panel-hst">
 
     <div class="autofill-bar">
-      <span class="autofill-text">🔗 If you've already run the Statement Importer, click Auto-Fill to pull your HST totals directly into this form.</span>
-      <button class="btn btn-outline btn-sm" onclick="craAutoFillHST()">⬇ Auto-Fill from Importer</button>
+      <span class="autofill-text" id="craHstStatus">Filled in from the books: the same numbers as Reports → HST.</span>
+      <button class="btn btn-outline btn-sm" onclick="craFillHST()">↻ Refresh from the books</button>
     </div>
 
     <!-- Period selector -->
     <div class="card">
       <div class="card-title">Select Filing Period</div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.75rem">
-        <div onclick="craSetPeriod('Q1',this)" style="border:1px solid var(--rule);border-radius:var(--radius);padding:.85rem;cursor:pointer;text-align:center;transition:all .15s" class="period-card">
-          <div style="font-family:var(--mono);font-size:.65rem;color:var(--ink3)">Q1</div>
-          <div style="font-weight:500;font-size:.82rem;margin:.2rem 0">Apr 1 – Jun 30</div>
-          <div style="font-size:.72rem;color:var(--red)">Due Jul 31</div>
-        </div>
-        <div onclick="craSetPeriod('Q2',this)" style="border:1px solid var(--rule);border-radius:var(--radius);padding:.85rem;cursor:pointer;text-align:center;transition:all .15s" class="period-card">
-          <div style="font-family:var(--mono);font-size:.65rem;color:var(--ink3)">Q2</div>
-          <div style="font-weight:500;font-size:.82rem;margin:.2rem 0">Jul 1 – Sep 30</div>
-          <div style="font-size:.72rem;color:var(--red)">Due Oct 31</div>
-        </div>
-        <div onclick="craSetPeriod('Q3',this)" style="border:2px solid var(--green);border-radius:var(--radius);padding:.85rem;cursor:pointer;text-align:center;transition:all .15s;background:var(--greenlt)" class="period-card active-period">
-          <div style="font-family:var(--mono);font-size:.65rem;color:var(--green)">Q3 ← CURRENT</div>
-          <div style="font-weight:500;font-size:.82rem;margin:.2rem 0">Oct 1 – Dec 31</div>
-          <div style="font-size:.72rem;color:var(--red)">Due Jan 31, 2026</div>
-        </div>
-        <div onclick="craSetPeriod('Q4',this)" style="border:1px solid var(--rule);border-radius:var(--radius);padding:.85rem;cursor:pointer;text-align:center;transition:all .15s" class="period-card">
-          <div style="font-family:var(--mono);font-size:.65rem;color:var(--ink3)">Q4</div>
-          <div style="font-weight:500;font-size:.82rem;margin:.2rem 0">Jan 1 – Mar 31</div>
-          <div style="font-size:.72rem;color:var(--red)">Due Apr 30</div>
-        </div>
-      </div>
+      <div id="craPeriodCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.75rem"></div>
     </div>
 
     <!-- GST34 Form -->
@@ -1316,13 +1295,13 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <div class="box-code">LINE 101</div>
           <div class="box-name">Total sales and other revenue (include HST-exempt and zero-rated)</div>
           <input class="box-input" id="hst_101" type="text" placeholder="0.00" oninput="craCalcHST()">
-          <div class="box-note">Your total revenue incl HST collected — from positive-amount rows in the Transactions tab (cash basis: deposits received, not invoices issued).</div>
+          <div class="box-note">Sales before HST for the quarter: tire sales and installs, consulting, other revenue (Bank tab columns F–I). Cash basis: money received, not invoices issued.</div>
         </div>
         <div class="cra-box">
           <div class="box-code">LINE 103</div>
           <div class="box-name">GST/HST collected or collectible (13% of taxable revenue)</div>
           <input class="box-input auto" id="hst_103" type="text" placeholder="0.00" oninput="craCalcHST()">
-          <div class="box-note">Auto-calculated: Line 101 ÷ 1.13 × 0.13. Override if needed.</div>
+          <div class="box-note">HST collected on those sales (Bank E + Amex E), from each sale's own HST.</div>
         </div>
         <div class="cra-box">
           <div class="box-code">LINE 104</div>
@@ -1351,7 +1330,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <div class="box-code">LINE 106</div>
           <div class="box-name">Input tax credits (ITCs) — HST paid on eligible business purchases</div>
           <input class="box-input auto" id="hst_106" type="text" placeholder="0.00" oninput="craCalcHST()">
-          <div class="box-note">From Transactions tab: sum of HST column on negative-amount (expense) rows, excluding Internal Transfer. Auto-filled if Importer was used.</div>
+          <div class="box-note">HST paid on business purchases (Bank K + Amex J), from receipts where the app has them, else 13/113.</div>
         </div>
         <div class="cra-box">
           <div class="box-code">LINE 107</div>
@@ -1441,8 +1420,8 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <div class="cra-panel" id="cra-panel-t2">
 
     <div class="autofill-bar">
-      <span class="autofill-text">📊 T2 Schedule 1 maps directly to your Transactions tab categories (negative-amount rows). Fill in totals from your Google Sheet Year-End tab.</span>
-      <button class="btn btn-outline btn-sm" onclick="craAutoFillT2()">⬇ Pull from Sheet totals</button>
+      <span class="autofill-text" id="craT2Status">Filled in from the books: this fiscal year so far (Apr 1 to today).</span>
+      <button class="btn btn-outline btn-sm" onclick="craAutoFillT2()">↻ Refresh from the books</button>
     </div>
 
     <!-- T2 General Info -->
@@ -1467,7 +1446,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
         </div>
         <div class="t2-line">
           <span class="t2-code">8000</span>
-          <span class="t2-desc">Consulting revenue (management/professional fees)</span>
+          <span class="t2-desc">Sales: tires, installs and consulting</span>
           <input class="t2-input auto" id="t2_8000" type="text" placeholder="0.00">
         </div>
         <div class="t2-line">
@@ -1491,6 +1470,11 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
           <span class="t2-code" style="color:var(--ink3)">EXPENSES</span>
           <span class="t2-desc" style="font-weight:500">Deductible Expense Lines (Schedule 1)</span>
           <span style="font-size:.7rem;color:var(--ink3);min-width:130px;text-align:right">Amount $</span>
+        </div>
+        <div class="t2-line">
+          <span class="t2-code">8518</span>
+          <span class="t2-desc">Cost of sales: tires and parts bought for customers (TDG, Prema parts)</span>
+          <input class="t2-input auto" id="t2_8518" type="text" placeholder="0.00" oninput="craCalcT2()">
         </div>
         <div class="t2-line">
           <span class="t2-code">9060</span>
@@ -3999,6 +3983,7 @@ function showTab(t){
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
   if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
   if (t === 'household') { try { hhInit(); } catch(e) { console.warn(e); } }
+  if (t === 'taxfiling') { try { craTaxInit(); } catch(e) { console.warn(e); } }
 }
 // ════════════════════════════════════════════════════════════
 // HOUSEHOLD BOOKS — personal accounts, 100% apart from the company
@@ -8411,15 +8396,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if(d && !d.value) d.value = new Date().toISOString().split('T')[0];
 });
 
-function craSetPeriod(q,el){
-  document.querySelectorAll('.period-card').forEach(c=>{
-    c.style.border='1px solid var(--rule)';c.style.background='';
-  });
-  el.style.border='2px solid var(--green)';el.style.background='var(--greenlt)';
-  const labels={Q1:'Q1 period',Q2:'Q2 period',Q3:'Q3 period',Q4:'Q4 period'};
-  document.getElementById('hstPeriodLabel').textContent=labels[q]||'';
-  const today=new Date().toISOString().split('T')[0];
-  document.getElementById('hst_filingdate').value=today;
+function craSetPeriod(q){
+  craQuarter = q; craRenderPeriods(); craFillHST();
+  const fd = document.getElementById('hst_filingdate'); if (fd) fd.value = new Date().toISOString().split('T')[0];
 }
 
 // HST auto-fill from importer
@@ -8526,7 +8505,77 @@ function craCopyHSTSummary(){
 }
 
 // T2 calculations
-function craAutoFillT2(){toast('Connect your Google Sheet to auto-fill — or enter year-end totals from the Sheet manually')}
+// T2: this fiscal year so far from the books (GET /api/reports/t2), same rows as the Bank / Amex tabs
+async function craAutoFillT2(){
+  const st = document.getElementById('craT2Status');
+  if (st) st.textContent = 'Loading from the books…';
+  try {
+    const r = await fetch(`${API_BASE}/reports/t2`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+    const ids = ['8000','8090','8230','8518','9060','8810','8960','9281','8520','9270','8690','9220','9040','8760','9180','8710','9936','8200','other'];
+    for (const k of ids) setBoxVal('t2_' + k, (d.lines[k] || 0).toFixed(2), true);
+    craCalcT2();
+    const last = [d.lastStatement.BMO && 'BMO to ' + fmtDate(d.lastStatement.BMO), d.lastStatement.AMEX && 'Amex to ' + fmtDate(d.lastStatement.AMEX)].filter(Boolean).join(', ');
+    if (st) st.innerHTML = `Filled in from the books: ${fmtDate(d.start)} to ${fmtDate(d.until)} (${esc(last)})${d.picks ? `, <strong>${d.picks} line(s) still to sort</strong>` : ''}. Cash basis, before year-end adjustments, CCA and the home office share. MNP files the T2; this is the estimate.`;
+  } catch (e) { if (st) st.innerHTML = '<span style="color:var(--red)">Could not load: ' + esc(String(e.message || e)) + '</span>'; }
+}
+
+// HST: the fiscal quarters (Apr–Jun, Jul–Sep, Oct–Dec, Jan–Mar) with their due dates, filled from GET /api/reports/hst
+let craQuarter = null;
+function craQuarters(){
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1;
+  const fy = m >= 4 ? y : y - 1;
+  const ymd = (yy, mm, dd) => `${yy}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
+  const qs = [[fy,4,6],[fy,7,9],[fy,10,12],[fy+1,1,3]].map(([yy,a,b], i) => {
+    const endDay = new Date(yy, b, 0).getDate();
+    const due = new Date(yy, b + 1, 0);   // one month after the quarter ends = last day of the next month
+    const dueAdj = new Date(due); while (dueAdj.getDay() === 0 || dueAdj.getDay() === 6) dueAdj.setDate(dueAdj.getDate() + 1);
+    return { q: 'Q' + (i + 1), start: ymd(yy, a, 1), end: ymd(yy, b, endDay), due, dueAdj };
+  });
+  return qs;
+}
+function craRenderPeriods(){
+  const box = document.getElementById('craPeriodCards'); if (!box) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const qs = craQuarters();
+  const cur = qs.find(q => today >= q.start && today <= q.end) || qs[0];
+  // the quarter to file: the last one that has ended and isn't past due by more than a month; else the current one
+  if (!craQuarter) { const ended = qs.filter(q => q.end < today).slice(-1)[0]; craQuarter = (ended && (new Date() - ended.dueAdj) < 0) ? ended.q : cur.q; }
+  const fmt = d => d.toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' });
+  box.innerHTML = qs.map(q => {
+    const on = q.q === craQuarter;
+    const moved = q.dueAdj.getTime() !== q.due.getTime();
+    return `<div onclick="craSetPeriod('${q.q}')" class="period-card" style="border:${on ? '2px solid var(--green)' : '1px solid var(--rule)'};${on ? 'background:var(--greenlt);' : ''}border-radius:var(--radius);padding:.85rem;cursor:pointer;text-align:center">
+      <div style="font-family:var(--mono);font-size:.65rem;color:${on ? 'var(--green)' : 'var(--ink3)'}">${q.q}${q.q === cur.q ? ' · NOW' : ''}</div>
+      <div style="font-weight:500;font-size:.82rem;margin:.2rem 0">${fmtDate(q.start)} – ${fmtDate(q.end)}</div>
+      <div style="font-size:.72rem;color:var(--red)">Due ${fmt(q.due)}${moved ? `<br><span style="color:var(--ink3)">(weekend: ${fmt(q.dueAdj)} is on time)</span>` : ''}</div></div>`;
+  }).join('');
+}
+async function craFillHST(){
+  const q = craQuarters().find(x => x.q === craQuarter) || craQuarters()[0];
+  const lbl = document.getElementById('hstPeriodLabel'); if (lbl) lbl.textContent = `${fmtDate(q.start)} – ${fmtDate(q.end)}`;
+  const st = document.getElementById('craHstStatus');
+  if (st) st.textContent = 'Loading from the books…';
+  try {
+    const r = await fetch(`${API_BASE}/reports/hst?date=${q.start}`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.status);
+    setBoxVal('hst_101', d.sales.total.toFixed(2), true);
+    setBoxVal('hst_103', d.collected.total.toFixed(2), true);
+    const l103 = document.getElementById('hst_103'); if (l103) l103.dataset.manual = '1';
+    setBoxVal('hst_104', '0.00'); setBoxVal('hst_106', d.paid.total.toFixed(2), true); setBoxVal('hst_107', '0.00');
+    craCalcHST();
+    const span = g => g[0] === g[1] ? fmtDate(g[0]) : `${fmtDate(g[0])} – ${fmtDate(g[1])}`;
+    const missing = [ ...(d.bmo.gaps || []).map(g => 'BMO ' + span(g)), ...(d.amex.gaps || []).map(g => 'Amex ' + span(g)) ];
+    const notes = [];
+    if (q.end > d.until) notes.push(`the quarter isn't over until ${fmtDate(q.end)}`);
+    if (missing.length) notes.push('no statement or CSV yet for ' + missing.join(', '));
+    if (d.picks) notes.push(`${d.picks} line(s) still to sort on the Statements page`);
+    if (st) st.innerHTML = notes.length
+      ? `<strong style="color:var(--red)">Not ready to file yet:</strong> ${esc(notes.join('; '))}. These are the numbers so far.`
+      : `<strong style="color:var(--green)">Ready to file.</strong> Every day of the quarter is in and every line is sorted. Type lines 101, 103, 106 into CRA My Business Account (line 109 is what's owed).`;
+  } catch (e) { if (st) st.innerHTML = '<span style="color:var(--red)">Could not load: ' + esc(String(e.message || e)) + '</span>'; }
+}
+function craTaxInit(){ craRenderPeriods(); craFillHST(); craAutoFillT2(); }
 
 function craCalcT2(){
   const rev=[t2_8000,t2_8090,t2_8230].map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
@@ -8538,7 +8587,7 @@ function craCalcT2(){
   const t2_8960_ded=document.getElementById('t2_8960_ded');
   if(t2_8960_ded)t2_8960_ded.value=mealsDed.toFixed(2);
 
-  const expIds=['t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8200','t2_other'];
+  const expIds=['t2_8518','t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8200','t2_other'];
   let totalExp=expIds.map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
   // Replace meals full amount with 50% deductible
   totalExp=totalExp-meals+mealsDed;

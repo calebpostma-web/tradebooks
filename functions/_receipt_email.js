@@ -63,13 +63,13 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
   const flat = body.slice(from).replace(/\r/g, '');
   let total = null;
   for (const label of TOTAL_LABELS) {
-    const re = new RegExp(label.source + '[^\\d$\\n-]{0,40}\\n?\\s*' + AMOUNT, 'gi');
+    const re = new RegExp(label.source + '[^\\d$-]{0,40}?\\s*' + AMOUNT, 'gi');   // the gap may wrap onto the next line (Gmail wraps forwards at ~78 chars)
     const hits = [...flat.matchAll(re)].map(m => money(m[1])).filter(n => n != null && n !== 0);
     if (hits.length) { total = hits[hits.length - 1]; break; }       // the last "total" on a receipt is the one that was charged
   }
   if (total == null) { const s = new RegExp(AMOUNT, 'i').exec(subject); if (s && /\$|CAD/.test(s[0])) total = money(s[1]); }
   let hst = null;
-  const h = new RegExp('(?:G\\.?S\\.?T\\.?\\s*/\\s*H\\.?S\\.?T\\.?|H\\.?S\\.?T\\.?|estimated\\s+tax|sales\\s+tax|\\btax(?:es)?\\b)(?:[^\\d$\\n]{0,30}\\(?\\d{1,2}(?:\\.\\d+)?\\s*%\\)?)?[^\\d$\\n]{0,40}\\n?\\s*' + AMOUNT, 'gi');
+  const h = new RegExp('(?:G\\.?S\\.?T\\.?\\s*/\\s*H\\.?S\\.?T\\.?|H\\.?S\\.?T\\.?|estimated\\s+tax|sales\\s+tax|\\btax(?:es)?\\b)(?:[^\\d$\\n]{0,30}\\(?\\d{1,2}(?:\\.\\d+)?\\s*%\\)?)?[^\\d$]{0,40}?\\s*' + AMOUNT, 'gi');
   const hh = [...flat.matchAll(h)].map(m => money(m[1])).filter(n => n != null && n > 0 && (total == null || n < Math.abs(total)));
   if (hh.length) hst = hh[hh.length - 1];
   return { vendor: vendorFrom(vName, vAddr), date: when, total, hst, forwarded };

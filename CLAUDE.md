@@ -1290,3 +1290,23 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   the Nov 24 charge) and the Nov 29 $1,007.42 McElroy duplicate deposit CD96410 (set by hand: no HST). Lug nut orders
   Nov 27 / Nov 30 $70.68 and the two −$14.13 import-fee refunds: shopSupply, no HST. Left for Andrea: Amazon Nov 28
   $28.23, Dec 14 $39.54 + $42.07, Canadian Tire Dec 5 $195.33 (her card).
+
+## Andrea's finished Q3 sheet vs the app; CRA form filled (2026-12-16 afternoon)
+
+- **CRA Tax Filing page** now fills itself: GST34 lines 101 / 103 / 106 from `GET /api/reports/hst` for the picked
+  fiscal quarter (cards built by `craQuarters`, due = last day of the next month, weekend → next business day shown),
+  "Ready to file" / "Not ready" line (`craFillHST`). T2 boxes from new `GET /api/reports/t2` (Apr 1 – today: sums her
+  Bank / Amex columns onto the form's lines; new line 8518 cost of sales; meals 50%). `craTaxInit` on opening the tab.
+- **Andrea said she is done with her spreadsheet** (Dec 16, file saved 3:03 pm). Compared line by line with the app's
+  Bank / Amex Q3 tabs (read in the browser via gviz CSV, books sheet open in Chrome as postmacontracting@): every row of
+  hers matched an app row; app-only = the Oct 1 $890 priorQuarter line. Adopted her picks (note "From Andrea's finished
+  Q3 workbook"): Suds Oct 26 / Nov 26 HST 5.85; Canadian Tire Oct 29 $70.03 split shop 39.99 + waiting 21.98; Nov 5
+  $80.21 split tools 49.99 + shop 20.99; Amazon Nov 22 $24.31 no HST; valve stems / lug nuts → parts; gloves → shop
+  supplies; Canadian Tire Oct 27 $225.40 HST 25.13 (kept vehicle per Caleb); Alex #5071 HST 5.85.
+- Result: sales 101,273.48 vs her 101,319.72 (tip $46.21 + 3¢), collected 13,164.65 vs 13,164.62, paid 8,826.04 vs
+  9,024.55 (her TDG deposit HST 218.01 minus her blank Dec 1 Shell 19.49), net 4,338.61 vs 4,140.07.
+- Her slips (emailed): Dec 1 Shell blank; Dec 15 Prema ×2 positive totals (closing balance +1,039.68); Amex Dec 15
+  Amazon −14.13 in two columns; TDG Nov 28 $871.73 tires 771.40 (should be 771.44).
+- Column-only disagreements left as Caleb said (asked him): Ray-Mac Nov 2 $206.01 (hers shop supplies, app tools);
+  Canadian Tire Oct 27 battery (hers shop supplies, app vehicle); Amazon Nov 2 −9.80, Nov 15 47.45, Nov 22 26.26,
+  Nov 24 32.10 (hers office / general, app shop supplies). No effect on HST or profit.

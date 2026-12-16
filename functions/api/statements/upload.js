@@ -95,11 +95,13 @@ async function provisional(env, body, waitUntil) {
   const last = await env.DB.prepare(`SELECT * FROM statements WHERE account = ?1 AND COALESCE(filename,'') NOT LIKE 'provisional:%' ORDER BY period_end DESC LIMIT 1`).bind(account).first();
   if (!last) return json({ error: `Upload at least one ${account === 'BMO' ? 'BMO' : 'Amex'} PDF statement first: the app needs its closing balance to start from.` }, 400);
   const minDate = lines.reduce((a, l) => l.date < a ? l.date : a, '9999');
-  const have = (await env.DB.prepare(`SELECT l.line_date, l.amount FROM statement_lines l JOIN statements s ON s.id = l.statement_id
+  const have = (await env.DB.prepare(`SELECT l.line_date, l.posted, l.amount FROM statement_lines l JOIN statements s ON s.id = l.statement_id
       WHERE l.account = ?1 AND COALESCE(s.filename,'') NOT LIKE 'provisional:%' AND l.line_date >= ?2`).bind(account, addDays(minDate, -4)).all()).results || [];
   const used = new Set();
   const keep = lines.filter(l => {
-    const i = have.findIndex((h, k) => !used.has(k) && Math.abs(h.amount - l.amount) < 0.005 && apart(h.line_date, l.posted || l.date) <= 3);
+    // closest of the transaction / posting dates on either side (an Amex credit can post days after its date)
+    const near = h => Math.min(...[h.line_date, h.posted].filter(Boolean).flatMap(a => [l.date, l.posted].filter(Boolean).map(b => apart(a, b))));
+    const i = have.findIndex((h, k) => !used.has(k) && Math.abs(h.amount - l.amount) < 0.005 && near(h) <= 3);
     if (i >= 0 && (l.posted || l.date) <= addDays(last.period_end, 3)) { used.add(i); return false; }
     return (l.posted || l.date) > last.period_end || i < 0;
   });

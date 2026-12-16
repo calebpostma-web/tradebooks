@@ -1201,3 +1201,11 @@ where do I write it down (Postma $3,817.50, Alex $55, Krystle Dillon's extra $12
   (Akribis $461.63 / $53.11) and 27 (Bell Nov 20 $204.54 / $23.54, was "Caleb Postma" $0) corrected by hand.
 - Don't forward a reply chain as a receipt (vendor = whoever is in the header block, date = today); forward the
   vendor's own email, or rely on the Gmail filters.
+- Bell never emails the bill PDF (MyBell only, "for security"). Its "Your e-bill is ready" notice (mobility.confirmation@bell.ca,
+  forwarded by the postmacontracting@ filter) carries "Account balance: $204.54" + withdrawal date = the Amex charge, so
+  the reader now takes "account balance" / "balance due" as the total: the notice links to the charge; HST stays 13/113
+  (a cent off). For the exact HST, download the PDF from MyBell and email it to the intake address.
+- Suds + TekSavvy (Andrea's personal Gmail): Dec 16 Caleb added the intake address as a verified forwarding address in
+  andreamariepostma@ (confirmation link from intake_events, kind gmail_verify) and two "Filter messages like this" filters.
+  "Disable forwarding" stays selected there.
+

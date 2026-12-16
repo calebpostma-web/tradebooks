@@ -39,6 +39,7 @@ function vendorFrom(name, address) {
 const TOTAL_LABELS = [
   /(?:grand|order|invoice)\s+total/i, /total\s+(?:charged|paid|due|amount|payment)/i, /amount\s+(?:paid|charged|due)/i, /payment\s+(?:amount|total)/i,
   /you\s+paid/i, /\bcharged\b/i, /\btotal\b/i, /\bamount\b/i,
+  /account\s+balance/i, /balance\s+(?:due|owing)/i,   // bill notices with no PDF (Bell "Your e-bill is ready": "Account balance: $204.54")
 ];
 const AMOUNT = '(?:CA|CAD|C)?\\s*\\$?\\s*(-?[\\d,]+\\.\\d{1,2})(?:\\s*(?:CAD|CA))?';
 

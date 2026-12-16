@@ -65,6 +65,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
     stmts.push(env.DB.prepare(`INSERT OR REPLACE INTO statement_lines (id, statement_id, account, line_date, posted, description, amount, balance, card, seq)
       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(lid, id, account, l.date, l.posted || null, String(l.desc).slice(0, 300), l.amount, l.balance ?? null, l.card || null, i));
   }
+  // A real statement replaces any temporary one it covers (BMO's transaction history, loaded before the month's
+  // statement came: filename 'provisional: …'). Lines with the same id were already moved over by INSERT OR REPLACE
+  // (so picks made on them carry over); whatever is left of the temporary one goes.
+  if (!/^provisional:/i.test(String(body.filename || ''))) {
+    const prov = `SELECT id FROM statements WHERE account = ?1 AND id <> ?2 AND filename LIKE 'provisional:%' AND period_start <= ?4 AND period_end >= ?3`;
+    stmts.push(env.DB.prepare(`DELETE FROM statement_lines WHERE statement_id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
+    stmts.push(env.DB.prepare(`DELETE FROM statements WHERE id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
+  }
   // D1 batches are transactions: all or nothing
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   rebuildTabs({ waitUntil }, st.periodEnd);

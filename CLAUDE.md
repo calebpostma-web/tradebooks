@@ -1310,3 +1310,32 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Column-only disagreements left as Caleb said (asked him): Ray-Mac Nov 2 $206.01 (hers shop supplies, app tools);
   Canadian Tire Oct 27 battery (hers shop supplies, app vehicle); Amazon Nov 2 −9.80, Nov 15 47.45, Nov 22 26.26,
   Nov 24 32.10 (hers office / general, app shop supplies). No effect on HST or profit.
+
+## HST on invoice date; books ↔ reader sync; fixed assets (2026-12-16, late afternoon)
+
+- **HST on sales = earlier of invoice date and payment** (Andrea, from the CRA site; ETA s.168(1)). `_hst.js`
+  `unbankedAt(jobs, D)` = per sale: whole sale if dated ≤ D (else payments made by D) − payments in the bank by D
+  (Stripe payout day; cash / e-transfer recorded by hand only once tied: `depositLine` / `etRef`; money received before
+  `INVOICE_BASIS_FROM` = in a filed return). `hstReport(..., { jobs })` adds atEnd − atStart to sales and HST collected
+  (`invoiceBasis`). `INVOICE_BASIS_FROM = '2026-10-01'`: Q3 subtracts nothing (Q1/Q2 were filed cash basis, so their
+  late money is reported once, in Q3). ITCs stay cash basis (claiming later is allowed). Q3 as of Dec 16: 101
+  $111,713.99, 103 $14,521.92 (cash $13,164.65 + $1,357.27), 106 $8,826.04, 109 $5,695.88. HST tab rows list the sales.
+  Line numbers fixed: collected = 103, ITCs = 106. ASK_GUIDE no longer says unpaid invoices are left out.
+- **Books → pctires.ca reader** (`functions/_site_sync.js`; Caleb: "anything on one should happen on the other"):
+  manual payments → website D1 `payments` id `books:<id>`; with jobs (tabs rebuild) also matched e-transfers
+  `books:et:<ref>` and deposits `books:dep:<line>`; price / cancel adjustments → website invoice amounts with a note
+  segment `[books] Changed in AI Bookkeeper …`. Website `terminal.js` `fromBooks` (pctires fd41fd1) counts `books:`
+  payments on the order and takes a `[books]` total as a price adjustment, saved to KV once. Books skip `books:` rows
+  when reading website payments. Counter change after the books' change wins in the books (`counterChangedLater`).
+  Runs: `/api/jobs/adjust` (payment / price / cancel, sync awaited, result in `site`), Ask box payments, every tabs
+  rebuild; `GET /api/site-sync[?dry=1]`. Switch: `app_settings.site_sync = 'on'` (on since Dec 16). First run: 6
+  payments (Noah #5005, Friesen #5019, Hailey #5025, Mike #5042, Sedlacek #5052, Postma #5058) and 5 prices (#5001
+  cancelled $50, #5005, #5058, #5019, #5061) copied. Only website orders (invoices.kind 'order').
+- **/go "They paid…"** asks the amount handed over: less = part payment; more = change given back / tip for whoever
+  did the job (note on the sale, not the shop's money) / shop keeps it (Keep the Change note). Payment = what was owed.
+- **Fixed assets** (migration 0028 `fixed_assets`, run; `_cca.js` `ccaForYear`): tire machine + balancer (BMO Apr 2
+  Capital Automotive $2,499 + Amex Apr 16 2388546 Alberta $2,725 before HST), class 8, first year 'rii' (Reaccelerated
+  Investment Incentive: 1.5 × 20% = 30%, no half-year rule; Bill C-15). T2 estimate (`/api/reports/t2`) leaves their
+  lines out of expenses and adds line 8670 CCA $1,567.20 (FY 2026-27; $731.36 next year). The proposed "productivity
+  mega deduction" (100%, acquired on/after Sep 15 2026) is not assumed. Line 8200 now = equipment not on the asset list.
+- Caleb: hold off on locking filed quarters ("give us a few days of leeway").

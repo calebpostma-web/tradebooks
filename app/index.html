@@ -8578,7 +8578,7 @@ async function craFillHST(){
 function craTaxInit(){ craRenderPeriods(); craFillHST(); craAutoFillT2(); }
 
 function craCalcT2(){
-  const rev=[t2_8000,t2_8090,t2_8230].map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
+  const rev=['t2_8000','t2_8090','t2_8230'].map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
   setBoxVal('t2_totalrev',rev.toFixed(2));
   document.getElementById('t2_totalrev').classList.add('calc');
 
@@ -8587,7 +8587,7 @@ function craCalcT2(){
   const t2_8960_ded=document.getElementById('t2_8960_ded');
   if(t2_8960_ded)t2_8960_ded.value=mealsDed.toFixed(2);
 
-  const expIds=['t2_8518','t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8200','t2_other'];
+  const expIds=['t2_8518','t2_8960','t2_9060','t2_8810','t2_9281','t2_8520','t2_9270','t2_8690','t2_9220','t2_9040','t2_8760','t2_9180','t2_8710','t2_9936','t2_8200','t2_other'];
   let totalExp=expIds.map(id=>getBoxNum(id)).reduce((a,b)=>a+b,0);
   // Replace meals full amount with 50% deductible
   totalExp=totalExp-meals+mealsDed;

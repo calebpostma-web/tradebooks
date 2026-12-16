@@ -4,6 +4,7 @@
 // ════════════════════════════════════════════════════════════════════
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { findInvoice } from '../../_invoices.js';
+import { websiteNumbersForOrders } from '../../_invnum.js';
 
 export const onRequestOptions = () => options();
 
@@ -17,5 +18,8 @@ export async function onRequestGet({ request, env }) {
   const res = await findInvoice(env, auth.userId, { invNum, sheetRow });
   if (!res.ok) return json({ ok: false, error: res.error });
   if (!res.invoice) return json({ ok: false, error: `Invoice ${invNum || '#' + sheetRow} not found` }, 404);
-  return json({ ok: true, invoice: res.invoice });
+  // A website order's row is shown under its website invoice number (#5061), not the order number
+  const inv = res.invoice, seq = (await websiteNumbersForOrders(env, [inv.invNum]))[String(inv.invNum || '').toUpperCase()];
+  if (seq) return json({ ok: true, invoice: { ...inv, orderNo: inv.invNum, invNum: String(seq) } });
+  return json({ ok: true, invoice: inv });
 }

@@ -6447,7 +6447,7 @@ function invLoadIntoForm(inv){
   const banner = document.getElementById('invEditingBanner');
   const st = inv.status === 'Unpaid' ? 'Open' : inv.status;
   banner.style.display = '';
-  banner.innerHTML = `✏️ Editing <strong>${esc(inv.invNum)}</strong> (row ${inv.sheetRow}) · ${esc(st)} · Changes save back to this row — no new invoice is created.`;
+  banner.innerHTML = `✏️ Editing <strong>${esc(inv.invNum)}</strong>${inv.orderNo ? ' (website order ' + esc(inv.orderNo) + ')' : ''} (row ${inv.sheetRow}) · ${esc(st)} · Changes save back to this row — no new invoice is created.`;
   const btn = document.getElementById('invSheetsBtn'); if(btn){ btn.disabled = false; btn.textContent = '💾 Save changes to Google Sheets'; btn.style.background = ''; }
   renderLines();
   invUpdate();
@@ -6969,7 +6969,7 @@ async function invSendToSheets(){
     if(d.ok){
       // The invoice gets its number from the shared series when it is saved; the form only showed a preview
       if(d.invNum && String(d.invNum) !== String(invNum)){ const c0 = document.getElementById('invNumCustom'); if(c0) c0.value = ''; invSetNumber(String(d.invNum)); toast('Saved as invoice #' + d.invNum); }
-      if(d.websiteSale) invSyncWebsiteSale(invNum, total);
+      if(d.websiteSale) invSyncWebsiteSale(d.invNum || invNum, total);
       btn.textContent = '✓ Sent!';
       btn.style.background = 'var(--green)';
       const sheetLink = USER_CONFIG?.sheetUrl ? `<a href="${USER_CONFIG.sheetUrl}" target="_blank" style="color:var(--green)">Open Sheet ↗</a>` : '';

@@ -34,6 +34,21 @@ export async function websiteInvoice(env, seq) {
   try { return await env.WEBSITE_DB.prepare('SELECT * FROM invoices WHERE seq = ?1').bind(n).first(); } catch (e) { return null; }
 }
 
+/** The website invoice numbers of website orders: { 'PCT-…': seq }. Void invoices left out. */
+export async function websiteNumbersForOrders(env, orderNos) {
+  const list = [...new Set((orderNos || []).filter(o => /^PCT-[A-Z0-9]{4,}$/i.test(String(o || ''))).map(o => String(o).toUpperCase()))];
+  const out = {};
+  if (!env || !env.WEBSITE_DB || !list.length) return out;
+  try {
+    for (let i = 0; i < list.length; i += 50) {
+      const part = list.slice(i, i + 50);
+      const r = await env.WEBSITE_DB.prepare(`SELECT seq, order_number FROM invoices WHERE kind = 'order' AND COALESCE(status,'') <> 'void' AND UPPER(order_number) IN (${part.map((_, k) => '?' + (k + 1)).join(',')})`).bind(...part).all();
+      for (const x of r.results || []) out[String(x.order_number).toUpperCase()] = x.seq;
+    }
+  } catch (e) { /* website DB not reachable: numbers stay as they are */ }
+  return out;
+}
+
 /** created_at for an invoice dated `date` (yyyy-mm-dd): noon Toronto-ish, so the journal shows that day. */
 const stamp = date => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? date + 'T17:00:00.000Z' : new Date().toISOString();
 

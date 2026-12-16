@@ -3,7 +3,7 @@
 // (POST /api/ask-apply) so both do exactly the same thing.
 import { findInvoice, writeInvoiceRow, appendInvoiceRow, deriveStatus } from './_invoices.js';
 import { round2 } from './_payroll_sheet.js';
-import { websiteInvoice, issueBooksInvoice, updateBooksInvoice, isBooksRef, booksKind } from './_invnum.js';
+import { websiteInvoice, websiteNumbersForOrders, issueBooksInvoice, updateBooksInvoice, isBooksRef, booksKind } from './_invnum.js';
 
 const PCT = /^PCT-[A-Z0-9]{4,}$/i;
 
@@ -52,6 +52,12 @@ export async function saveInvoice(env, userId, inv) {
     if (!existing) return { ok: false, error: `No invoice at row ${inv.sheetRow}`, http: 404 };
     // A saved invoice never changes its number
     if (existing.invNum && String(existing.invNum).replace(/^#/, '') !== invNum.replace(/^#/, '')) { invNum = String(existing.invNum); site = await websiteInvoice(env, invNum); }
+    // A website order's row (written under its PCT number when the order email came) takes the order's own
+    // invoice number from the website (#5061) when it is saved: one sale, one number, in the journal and here.
+    if (PCT.test(invNum)) {
+      const seq = (await websiteNumbersForOrders(env, [invNum]))[invNum.toUpperCase()];
+      if (seq) { invNum = String(seq); site = await websiteInvoice(env, invNum); }
+    }
 
     // Payments already recorded stay as they are. If the legacy deposit date
     // is being set for the first time and there's no payment yet, treat it as

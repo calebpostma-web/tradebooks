@@ -1281,3 +1281,12 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Uniroyal Laredo A/T, $1,068.80), linked by hand; Chris works at Postma, done at cost, $135.99 loss accepted.
 - Kerr PCT-34SGYM: Caleb's old friend, rest in a few weeks, don't chase (note). Books say $575.85 owing; Caleb said
   "the last 500": asked whether to write off $75.85, no answer yet.
+- **Amex CSV, first real file** (Dec 16, Andrea's "activity.csv" Nov 16 – Dec 15): header `Date,Date Processed,
+  Description,Card Member,Account #,Amount,Flexible`, dates "15 Dec 2026", charges +, credits −, payment "PAYMENT
+  RECEIVED - THANK YOU". Reader worked as built. Dedupe fix: compare the closest of transaction / posting dates on
+  both sides (a TDG credit dated Nov 23 posted Nov 27 was kept as new). Result: 30 lines already on the Nov 28
+  statement dropped, 50 new, balance $22,561.54 (Dec 14 Amex app $20,638.09 = the same less the Dec 15 lines, before the
+  Dec 14 $14.13 credit). Every TDG charge matched an invoice except the Nov 27 −$1,501.27 Broadbent refund (pairs with
+  the Nov 24 charge) and the Nov 29 $1,007.42 McElroy duplicate deposit CD96410 (set by hand: no HST). Lug nut orders
+  Nov 27 / Nov 30 $70.68 and the two −$14.13 import-fee refunds: shopSupply, no HST. Left for Andrea: Amazon Nov 28
+  $28.23, Dec 14 $39.54 + $42.07, Canadian Tire Dec 5 $195.33 (her card).

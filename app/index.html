@@ -5199,8 +5199,8 @@ async function stmCsv(f, card){
     if (!res.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(out.error || 'Save failed')}</div>`; return; }
     if (!out.lines) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--green);margin-top:.3rem">${esc(out.note || 'Nothing new.')}</div>`; return; }
     card.innerHTML = `<div><strong>${st.account === 'BMO' ? 'BMO' : 'Amex'} · ${fmtDate(out.periodStart)} to ${fmtDate(out.periodEnd)} (so far)</strong>
-      <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${out.lines} new transactions${out.dropped ? ` · ${out.dropped} already on the last statement, left out` : ''}${st.account === 'BMO' && out.closing != null ? ' · balance now $' + fmtMoney(out.closing) : ''}</div>
-      <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">Saved ✓ The real statement replaces this when you upload it. Check the balance against the BMO app.</div></div>`;
+      <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">${esc(f.name)} · ${out.lines} new transactions${out.dropped ? ` · ${out.dropped} already on the last statement, left out` : ''}${out.closing != null ? ' · balance now $' + fmtMoney(out.closing) : ''}</div>
+      <div style="font-size:.82rem;color:var(--green);margin-top:.2rem">Saved ✓ The real statement replaces this when you upload it. Check the balance against the ${st.account === 'BMO' ? 'BMO' : 'Amex'} app.</div></div>`;
   } catch (e) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this file: ${esc(String(e.message || e))}</div>`; }
 }
 let stmRows = [];

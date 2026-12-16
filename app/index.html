@@ -5174,7 +5174,9 @@ function stmRender(){
       <td style="padding:.45rem .4rem">${esc(l.name || l.description)}<div style="font-size:.72rem;color:var(--ink3)">${esc(l.description)}${l.note ? ' · ' + esc(l.note) : ''}</div></td>
       <td style="padding:.45rem .4rem;text-align:right;white-space:nowrap">${fmtMoney(l.total)}</td>
       <td style="padding:.45rem .4rem">${l.pick || all ? `<select data-i="${i}" class="stm-cat" style="max-width:230px;font-size:.78rem;padding:.25rem">${l.category ? '' : '<option value="">— pick —</option>'}${stmCatOptions(l.account, l.category)}</select>
-          <label style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;color:var(--ink3);margin-top:.25rem"><input type="checkbox" class="stm-rem" data-i="${i}"${l.vendorKey ? '' : ' disabled'}> Always for ${esc(l.vendorKey || 'this vendor')}</label>` : esc(catLabel(l.category))}</td>
+          <label style="display:flex;gap:.3rem;align-items:center;font-size:.72rem;color:var(--ink3);margin-top:.25rem"><input type="checkbox" class="stm-rem" data-i="${i}"${l.vendorKey ? '' : ' disabled'}> Always for ${esc(l.vendorKey || 'this vendor')}</label>` : (l.parts ? '' : esc(catLabel(l.category)))}
+          ${l.parts ? `<div style="font-size:.74rem;margin-top:.25rem"><strong>Split:</strong> ${l.parts.map(p => esc(catLabel(p.category)) + ' $' + fmtMoney(p.amount)).join(' + ')} + HST $${fmtMoney(l.hst)}</div>` : ''}
+          ${stmCanSplit(l) ? `<button class="btn btn-outline btn-sm" style="margin-top:.3rem;font-size:.72rem" onclick="stmSplitOpen(${i})">${l.parts ? 'Change the split' : 'Split it…'}</button><div id="stmSplit${i}"></div>` : ''}</td>
       <td style="padding:.45rem .4rem"><select class="stm-hst" data-i="${i}" style="font-size:.78rem;padding:.25rem"><option value="auto">13% included</option><option value="none">No HST</option></select></td>
       <td style="padding:.45rem .4rem;white-space:nowrap"><button class="btn btn-green btn-sm" onclick="stmSave(${i})">${l.chosen ? 'Update' : 'Save'}</button>
         ${l.chosen ? `<button class="btn btn-outline btn-sm" style="margin-left:.25rem" onclick="stmClear(${i})">Undo</button>` : ''}<div class="stm-msg" style="font-size:.72rem;margin-top:.2rem"></div>
@@ -5217,6 +5219,63 @@ async function stmSave(i){
   const out = await res.json().catch(() => ({}));
   msg.innerHTML = res.ok ? '<span style="color:var(--green)">Saved ✓</span>' : `<span style="color:var(--red)">${esc(out.error || 'Failed')}</span>`;
   if (res.ok) { l.pick = false; l.chosen = true; l.category = cat; setTimeout(stmLoad, 1200); }
+}
+
+// One purchase across several columns (Costco: tire shop supplies + uniforms), one HST, like her own sheet.
+function stmCanSplit(l){ return /^(BMO|AMEX)\|\d{4}-/.test(l.lineId || '') && (l.account === 'AMEX' ? l.total > 0 : l.total < 0); }
+function stmSplitOpen(i){
+  const l = stmRows[i], box = document.getElementById('stmSplit' + i); if (!l || !box) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  const mag = Math.abs(l.total), h13 = Math.round(mag * 13 / 113 * 100) / 100;
+  const parts = l.parts && l.parts.length ? l.parts : [{ category: l.category || '', amount: Math.round((mag - h13) * 100) / 100 }, { category: '', amount: '' }];
+  const hst = l.parts ? l.hst : h13;
+  box.innerHTML = `<div style="border:1px solid var(--rule);border-radius:6px;padding:.5rem;margin-top:.35rem;background:var(--paper2);min-width:260px">
+    <div style="font-size:.72rem;color:var(--ink3);margin-bottom:.3rem">Amounts before HST. They plus the HST must come to $${fmtMoney(mag)}.</div>
+    <div class="stm-parts">${parts.map(p => stmSplitRow(l, p)).join('')}</div>
+    <button class="btn btn-outline btn-sm" style="font-size:.72rem" onclick="stmSplitAdd(${i})">+ another part</button>
+    <div style="display:flex;gap:.4rem;align-items:center;margin-top:.4rem;font-size:.78rem">HST <input class="stm-sp-hst" type="number" step="0.01" min="0" value="${hst}" style="width:6rem;padding:.2rem" oninput="stmSplitLeft(${i})"></div>
+    <div class="stm-sp-left" style="font-size:.76rem;margin-top:.3rem"></div>
+    <div style="margin-top:.4rem"><button class="btn btn-green btn-sm" onclick="stmSplitSave(${i})">Save the split</button> <button class="btn btn-outline btn-sm" onclick="stmSplitOpen(${i})">Cancel</button>
+      <span class="stm-sp-msg" style="font-size:.72rem;margin-left:.3rem"></span></div></div>`;
+  stmSplitLeft(i);
+}
+function stmSplitRow(l, p){
+  return `<div class="stm-sp-row" style="display:flex;gap:.3rem;margin-bottom:.3rem;align-items:center">
+    <select class="stm-sp-cat" style="max-width:190px;font-size:.76rem;padding:.2rem">${p.category ? '' : '<option value="">— pick —</option>'}${stmCatOptions(l.account, p.category)}</select>
+    <input class="stm-sp-amt" type="number" step="0.01" min="0" value="${p.amount}" placeholder="0.00" style="width:6rem;padding:.2rem" oninput="stmSplitLeft(${stmRows.indexOf(l)})">
+    <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:.1rem .4rem" title="Remove this part" onclick="this.parentNode.remove();stmSplitLeft(${stmRows.indexOf(l)})">✕</button></div>`;
+}
+function stmSplitAdd(i){
+  const box = document.getElementById('stmSplit' + i); const l = stmRows[i];
+  box.querySelector('.stm-parts').insertAdjacentHTML('beforeend', stmSplitRow(l, { category: '', amount: '' }));
+  stmSplitLeft(i);
+}
+function stmSplitRead(i){
+  const box = document.getElementById('stmSplit' + i);
+  const parts = [...box.querySelectorAll('.stm-sp-row')].map(r => ({ category: r.querySelector('.stm-sp-cat').value, amount: Math.round((parseFloat(r.querySelector('.stm-sp-amt').value) || 0) * 100) / 100 }));
+  const hst = Math.round((parseFloat(box.querySelector('.stm-sp-hst').value) || 0) * 100) / 100;
+  return { box, parts, hst };
+}
+function stmSplitLeft(i){
+  const l = stmRows[i]; const { box, parts, hst } = stmSplitRead(i);
+  const left = Math.round((Math.abs(l.total) - hst - parts.reduce((a, p) => a + p.amount, 0)) * 100) / 100;
+  box.querySelector('.stm-sp-left').innerHTML = Math.abs(left) < 0.005 ? '<span style="color:var(--green)">Adds up ✓</span>'
+    : `<span style="color:var(--red)">${left > 0 ? 'Still to place' : 'Too much by'}: $${fmtMoney(Math.abs(left))}</span>`;
+}
+async function stmSplitSave(i){
+  const l = stmRows[i]; const { box, parts, hst } = stmSplitRead(i);
+  const msg = box.querySelector('.stm-sp-msg');
+  const use = parts.filter(p => p.category || p.amount);
+  if (use.some(p => !p.category)) { msg.innerHTML = '<span style="color:var(--red)">Pick a category for each part</span>'; return; }
+  if (use.length < 2) { msg.innerHTML = '<span style="color:var(--red)">A split needs two parts (for one, just pick the category)</span>'; return; }
+  msg.textContent = 'Saving…';
+  const res = await fetch(`${API_BASE}/statements/choose`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+    body: JSON.stringify({ lineId: l.lineId, parts: use, hstMode: String(hst) }) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) { msg.innerHTML = `<span style="color:var(--red)">${esc(out.error || 'Failed')}</span>`; return; }
+  msg.innerHTML = '<span style="color:var(--green)">Saved ✓</span>';
+  l.pick = false; l.chosen = true; l.parts = use; l.hst = hst; l.category = use[0].category;
+  setTimeout(stmLoad, 1200);
 }
 
 async function stmClear(i){

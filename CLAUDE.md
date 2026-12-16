@@ -1256,3 +1256,9 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   saving that row renumbers it to the 5000 number so the `price` adjustment reaches the journal (before this, an
   edit saved under PCT-… never reached the journal). Found via George Bultje #5061 PCT-KYRWYH (Andrea's dad, to be
   invoiced at TDG cost $1,158.76 + HST = $1,309.40; row 46 still $1,493.95 until she saves it).
+- **Split purchases** (migration 0027, run: `line_choices.parts` JSON [{category, amount before HST}]): one statement
+  line across several of her columns with one HST, as her sheet does (Costco = supplies + uniforms). `checkParts`
+  (_bank.js) validates (purchase only, 2–8 parts, each category has a column on that tab, parts + HST = the line to the
+  cent); `rowFor` opts.parts fills each column, the last part takes a cent of rounding. Payables: one line per business
+  part, HST shared among them (a personal andreaLoan/shareholder part is left out and carries no HST). Statements
+  page: "Split it…" under the category. Ask box: `parts` on propose_changes. Any single-category pick clears parts.

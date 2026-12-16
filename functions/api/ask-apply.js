@@ -84,9 +84,9 @@ export async function applyProposal(env, userId, proposalId, cancel, waitUntil) 
         .bind(c.lineId, c.category, c.person || null, note));
       hh++;
     } else if (c.book === 'business' && CATS[c.category]) {
-      ops.push(env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note) VALUES (?1,?2,?3,?4,?5)
-        ON CONFLICT(line_id) DO UPDATE SET category = excluded.category, hst_mode = excluded.hst_mode, name = COALESCE(excluded.name, line_choices.name), note = excluded.note, chosen_at = datetime('now')`)
-        .bind(c.lineId, c.category, c.hst || 'auto', c.name || null, note));
+      ops.push(env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note, parts) VALUES (?1,?2,?3,?4,?5,?6)
+        ON CONFLICT(line_id) DO UPDATE SET category = excluded.category, hst_mode = excluded.hst_mode, name = COALESCE(excluded.name, line_choices.name), note = excluded.note, parts = excluded.parts, chosen_at = datetime('now')`)
+        .bind(c.lineId, c.category, c.hst || 'auto', c.name || null, note, Array.isArray(c.parts) && c.parts.length > 1 ? JSON.stringify(c.parts) : null));
       biz++;
     }
   }

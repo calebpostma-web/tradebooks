@@ -12,7 +12,7 @@
 // uploaded statement yet.
 // ════════════════════════════════════════════════════════════════════
 
-import { CATS } from './_bank.js';
+import { CATS, partsLabel } from './_bank.js';
 
 const r2 = n => Math.round(n * 100) / 100;
 const daysTo = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
@@ -45,13 +45,27 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
   const out = [];
   const add = (layout, r) => {
     if (!r.lineId || !r.cells[0] || !inR(r.date)) return;
-    if (r.cat && HEADING[r.cat] === null) return;                     // card payments, CRA, owner money: not purchases
+    if (r.cat && HEADING[r.cat] === null && !(r.parts && r.parts.length > 1)) return;   // card payments, CRA, owner money: not purchases
     if (r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(r.cat)) return;
     const total = r.cash ? r.cashTotal : layout === 'bank' ? -r.cells[2] : r.cells[2];      // purchase = positive, refund = negative (cash: $0 through the bank)
     if (layout === 'bank' && r.cells[2] > 0 && !r.cat) return;       // money in with no category: not a purchase
     const hst = +(r.cells[layout === 'bank' ? CATS.hstPaid[1] : CATS.hstPaid[2]] || 0);
     const name = String(r.cells[1] || '');
     const inv = (name.match(/\b(INV\d+|CM\d+|AC0\d+)\b/) || (r.note || '').match(/\b(AC0\d+|INV\d+)\b/) || [])[1] || '';
+    if (r.parts && r.parts.length > 1) {   // a split purchase: one journal line per business part; the HST goes with those parts
+      const biz = r.parts.filter(p => HEADING[p.category]);
+      const sum = biz.reduce((x, p) => x + p.amount, 0) || 1;
+      let hLeft = hst;
+      biz.forEach((p, i) => {
+        const h = i === biz.length - 1 ? hLeft : r2(hst * p.amount / sum);
+        hLeft = r2(hLeft - h);
+        out.push({ date: r.date, supplier: name, invoice: inv, column: CATS[p.category] ? CATS[p.category][0] : '', heading: HEADING[p.category] || '',
+          expense: true, before: r2(p.amount), hst: h, total: r2(p.amount + h),
+          paid: r.cash ? 'Cash (owed back to whoever paid)' : layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
+          note: `Part of one purchase of $${r2(total).toFixed(2)}: ${partsLabel(r.parts)}. ` + (r.note || ''), pick: false });
+      });
+      return;
+    }
     out.push({
       date: r.date, supplier: name.replace(/\s*\b(INV\d+|CM\d+)\b.*$/, '').trim() || name, invoice: inv,
       column: r.cat && CATS[r.cat] ? CATS[r.cat][0] : '', heading: r.cat ? (HEADING[r.cat] === null ? NOT_EXPENSE[r.cat] || 'Not an expense' : HEADING[r.cat] || '') : '',

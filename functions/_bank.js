@@ -122,13 +122,48 @@ function rowFor(layout, date, name, total, cat, opts = {}) {
     cells[col('hstSales')] = hst;
     cells[col(opts.revCat || 'tireSales')] = r2(total - hst - (opts.keepChange || 0));
     if (opts.keepChange) cells[col('keepChange')] = opts.keepChange;
+  } else if (opts.parts && opts.parts.length > 1) {   // one purchase across several columns, one HST
+    const hst = opts.hst != null ? opts.hst : hst13(mag);
+    const sign = mag < 0 ? -1 : 1;
+    if (hst) cells[col('hstPaid')] = r2(sign * Math.abs(hst));
+    let left = r2(mag - (hst ? sign * Math.abs(hst) : 0));
+    opts.parts.forEach((p, i) => {
+      const c = col(p.category); if (c == null) return;
+      const v = i === opts.parts.length - 1 ? left : r2(sign * p.amount);   // the last part takes any cent of rounding
+      cells[c] = r2((+cells[c] || 0) + v); left = r2(left - v);
+    });
   } else if (cat && col(cat) != null) {
     const hst = opts.hst != null ? opts.hst : (NO_HST.has(cat) ? 0 : hst13(mag));
     if (hst) cells[col('hstPaid')] = hst;
     cells[col(cat)] = r2(mag - hst);
   }
-  return { cells, note: opts.note || '', pick: !!opts.pick, cat, revCat: cat === 'hstSalesSplit' ? (opts.revCat || 'tireSales') : null };
+  return { cells, note: opts.note || '', pick: !!opts.pick, cat, revCat: cat === 'hstSalesSplit' ? (opts.revCat || 'tireSales') : null, parts: opts.parts && opts.parts.length > 1 ? opts.parts : undefined };
 }
+
+/**
+ * A split pick (one purchase across several columns). line: { account, amount }. parts: [{category, amount}]
+ * (before HST, positive). hstMode: 'auto' | 'none' | dollars. Returns { ok, parts, hst } or { ok:false, error }.
+ */
+export function checkParts(line, parts, hstMode) {
+  if (!Array.isArray(parts) || parts.length < 2 || parts.length > 8) return { ok: false, error: 'A split needs 2 to 8 parts.' };
+  const bank = line.account !== 'AMEX';
+  const mag = Math.abs(line.amount);
+  const purchase = bank ? line.amount < 0 : line.amount > 0;
+  if (!purchase) return { ok: false, error: 'Only a purchase (money out, or a card charge) can be split.' };
+  const out = [];
+  for (const p of parts) {
+    const c = CATS[p && p.category], amt = r2(+((p && p.amount) || 0));
+    if (!c || ['hstSales', 'hstPaid', 'tireSales', 'consulting', 'lawn', 'keepChange', 'priorQuarter'].includes(p.category)) return { ok: false, error: `"${p && p.category}" can't be part of a split.` };
+    if (c[bank ? 1 : 2] == null) return { ok: false, error: `"${c[0]}" has no column on the ${bank ? 'Bank' : 'Amex'} tab.` };
+    if (!(amt > 0)) return { ok: false, error: 'Each part needs an amount.' };
+    out.push({ category: p.category, amount: amt });
+  }
+  const hst = hstMode === 'none' ? 0 : hstMode && hstMode !== 'auto' && isFinite(+hstMode) ? r2(+hstMode) : hst13(mag);
+  const sum = r2(out.reduce((a, p) => a + p.amount, 0));
+  if (Math.abs(r2(sum + hst) - mag) > 0.011) return { ok: false, error: `The parts ($${sum.toFixed(2)}) plus HST ($${hst.toFixed(2)}) come to $${r2(sum + hst).toFixed(2)}, not $${mag.toFixed(2)}.` };
+  return { ok: true, parts: out, hst };
+}
+export function partsLabel(parts) { return (parts || []).map(p => `${CATS[p.category] ? CATS[p.category][0] : p.category} $${(+p.amount).toFixed(2)}`).join(' + '); }
 
 const daysApart = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
 
@@ -139,6 +174,14 @@ function applyChoice(layout, line, choice, fallbackName) {
   else if (choice.hst_mode && choice.hst_mode !== 'auto' && !isNaN(+choice.hst_mode)) hst = +choice.hst_mode;
   const total = line.amount;
   const cat = choice.category;
+  let parts = null;
+  try { parts = choice.parts ? JSON.parse(choice.parts) : null; } catch (e) { parts = null; }
+  if (Array.isArray(parts) && parts.length > 1) {
+    const r = rowFor(layout, line.line_date, choice.name || fallbackName, total, parts[0].category, { hst, parts });
+    r.note = 'Andrea split it: ' + partsLabel(parts) + (choice.note ? '. ' + choice.note : '');
+    r.chosen = true;
+    return r;
+  }
   const isSale = ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(cat) && ((layout === 'bank' && total > 0) || (layout === 'amex' && total < 0));
   const r = isSale
     ? rowFor(layout, line.line_date, choice.name || fallbackName, total, 'hstSalesSplit', { revCat: cat, hst })

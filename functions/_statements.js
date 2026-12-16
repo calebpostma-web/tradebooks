@@ -56,6 +56,7 @@ export function statementRowsFrom(data, from, to, built) {
       lineId: r.lineId, account, date: r.date, name: r.cells[1], total: r.cells[2], card: r.card || null,
       description: src.description || '', vendorKey: keyFor(src.description || '', r.cells[1] || ''),
       category: r.cat && r.cat !== 'hstSalesSplit' ? r.cat : (r.cat === 'hstSalesSplit' ? (r.revCat || 'tireSales') : null),
+      parts: r.parts || null, hst: r.cells[account === 'BMO' ? CATS.hstPaid[1] : CATS.hstPaid[2]] || 0,
       pick: !!r.pick, chosen: !!r.chosen, note: r.note || '', receipt: !!r.cells[3], receiptMark: r.marked || null,
     };
   };

@@ -12,7 +12,7 @@ import { loadBooksData, buildJobs } from '../_jobs.js';
 import { checkPayment, checkNote, PAY_METHODS } from '../_sale_changes.js';
 import { localDate } from '../_stripe.js';
 import { ASK_GUIDE, booksContext } from '../_ask.js';
-import { CATS } from '../_bank.js';
+import { CATS, checkParts, partsLabel } from '../_bank.js';
 import { HH_CATS } from '../_household.js';
 import { findInvoice } from '../_invoices.js';
 import { draftFromOrder } from '../_invoice_draft.js';
@@ -35,6 +35,8 @@ const TOOLS = [{
             line_id: { type: 'string', description: 'Exact "line id" from STATEMENT LINES (business) or HOUSEHOLD LINES.' },
             category: { type: 'string', description: 'A key from BUSINESS CATEGORY KEYS or HOUSEHOLD CATEGORY KEYS.' },
             hst: { type: 'string', description: 'Business only. "auto" (13/113), "none", or the HST in dollars from a receipt, e.g. "47.32". Leave out for auto.' },
+            parts: { type: 'array', description: 'Business purchases only: split ONE line across several categories (e.g. Costco: tire shop supplies + uniforms). Each part = its amount BEFORE HST; parts + hst must equal the line total exactly. category is then the first part. A personal share goes in as andreaLoan (BMO) or shareholder (Amex), with no HST on it.',
+              items: { type: 'object', properties: { category: { type: 'string' }, amount: { type: 'number' } }, required: ['category', 'amount'] } },
             name: { type: 'string', description: 'Business only, optional: a clearer name for the line as it shows on the tab.' },
             person: { type: 'string', description: 'Household only, optional: whose tax return (Caleb, Andrea, Joint, or a child).' },
             note: { type: 'string', description: 'Optional short note: what she said it was.' },
@@ -148,12 +150,20 @@ async function checkChanges(env, changes) {
       ok.push({ book: 'household', lineId: l.id, date: l.line_date, desc: String(l.description).slice(0, 60), amount: l.amount, category: c.category, to: HH_CATS[c.category][0],
         person: c.person ? String(c.person).slice(0, 40) : null, note: c.note ? String(c.note).slice(0, 200) : null });
     } else {
+      if (Array.isArray(c.parts) && c.parts.length && c.parts[0] && !CATS[c.category]) c.category = c.parts[0].category;
       const cat = CATS[c.category];
       if (!cat || ['hstSales', 'hstPaid'].includes(c.category)) { bad.push(`${id}: no business category "${c.category}"`); continue; }
       const l = await env.DB.prepare('SELECT id, account, line_date, description, amount FROM statement_lines WHERE id = ?1').bind(id).first();
       if (!l) { bad.push(`${id}: no such statement line`); continue; }
       if ((l.account === 'AMEX' ? cat[2] : cat[1]) == null) { bad.push(`${id}: "${cat[0]}" has no column on the ${l.account === 'AMEX' ? 'Amex' : 'Bank'} tab`); continue; }
-      const h = c.hst == null || c.hst === '' || c.hst === 'auto' ? 'auto' : c.hst === 'none' ? 'none' : (isFinite(+c.hst) && +c.hst >= 0 && +c.hst <= Math.abs(l.amount) ? String(+c.hst) : 'auto');
+      let h = c.hst == null || c.hst === '' || c.hst === 'auto' ? 'auto' : c.hst === 'none' ? 'none' : (isFinite(+c.hst) && +c.hst >= 0 && +c.hst <= Math.abs(l.amount) ? String(+c.hst) : 'auto');
+      if (Array.isArray(c.parts) && c.parts.length) {
+        const pc = checkParts(l, c.parts, h);
+        if (!pc.ok) { bad.push(`${id}: ${pc.error}`); continue; }
+        ok.push({ book: 'business', lineId: l.id, account: l.account, date: l.line_date, desc: String(l.description).slice(0, 60), amount: l.amount, category: pc.parts[0].category,
+          to: 'Split: ' + partsLabel(pc.parts), hst: String(pc.hst), parts: pc.parts, name: c.name ? String(c.name).slice(0, 120) : null, note: c.note ? String(c.note).slice(0, 200) : null });
+        continue;
+      }
       ok.push({ book: 'business', lineId: l.id, account: l.account, date: l.line_date, desc: String(l.description).slice(0, 60), amount: l.amount, category: c.category, to: cat[0], hst: h,
         name: c.name ? String(c.name).slice(0, 120) : null, note: c.note ? String(c.note).slice(0, 200) : null });
     }

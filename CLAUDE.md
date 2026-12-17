@@ -1339,3 +1339,23 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   lines out of expenses and adds line 8670 CCA $1,567.20 (FY 2026-27; $731.36 next year). The proposed "productivity
   mega deduction" (100%, acquired on/after Sep 15 2026) is not assumed. Line 8200 now = equipment not on the asset list.
 - Caleb: hold off on locking filed quarters ("give us a few days of leeway").
+
+## Dec 16 night – Dec 17 morning: sheet rebuild fixes, Louis #5073
+
+- **Rebuilds one at a time** (Dec 16, 3:17 pm: eight rebuilds in one second hit Google's writes-per-minute limit and left
+  the Q3 Stripe tab empty for 4 hours). Worker `stripeJob` takes a D1 lock (`app_settings.sync_lock`, stale after 3 min);
+  a rebuild asked for meanwhile sets `sync_again` and runs on the 15-minute cron. `openSheets` api retries twice on quota.
+  `writeTab` writes the rows first (padded to full width), then clears only below / right of them.
+- GOTCHA (my bug, Dec 16 9:20 pm → Dec 17 8:40 am): a clear whose range STARTS at the grid's edge is refused ("exceeds
+  grid limits"), which failed every rebuild overnight on tabs exactly as wide as their rows (AR & AP, Home Office).
+  `openSheets` now reads gridProperties and `writeTab` clears only inside the grid. After changing writeTab, check
+  `stripe_sync_runs` for a clean run before calling it done.
+- **#5073 Louis "PCT-Louis"** (Andrea made it Dec 17 from the Oct 29 $785 deposit, total $945: 4 Firestone Transforce HT3
+  LT235/85R16): the Oct 29 $160 deposit tied by hand (money_links); her mistyped $100 cash payment re-keyed
+  `REPLACED:#5073`. Paid in full. Louis Magee's $60 e-transfer (Oct 31, needed claiming, never on a BMO statement) had been
+  guessed onto it as a part payment: `matchEtransfers` pass 2 now takes hand-tied bank deposits off the balance first
+  (`handDep`). What the $60 was: asked Caleb.
+- Gap: Andrea cannot change or remove a payment she typed (she asked to "edit" it). Offered to build.
+- Caleb's goal (Dec 16): no accountant. Company T2 self-filed for FY ending Mar 31 2027 (balance sheet, GIFI, schedules,
+  T4s to build), then the family trust's T3. Sale of Postma Heating is finished. Andrea was asked for last year's T2,
+  statements, T3 and trust deed: they only have paper; MNP can send PDFs (contact not given yet).

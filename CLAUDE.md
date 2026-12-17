@@ -1354,7 +1354,12 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   LT235/85R16): the Oct 29 $160 deposit tied by hand (money_links); her mistyped $100 cash payment re-keyed
   `REPLACED:#5073`. Paid in full. Louis Magee's $60 e-transfer (Oct 31, needed claiming, never on a BMO statement) had been
   guessed onto it as a part payment: `matchEtransfers` pass 2 now takes hand-tied bank deposits off the balance first
-  (`handDep`). What the $60 was: asked Caleb.
+  (`handDep`). Caleb (Dec 17): the $60 was a tip to him, not shop money; #5073 stays $945. It never reached the business
+  BMO (statements + CSV to Dec 16), so `etransfers` row `ref:CAqpHfGX` is set `done = 0` (notice only: not money in, never
+  matched to a sale). He asked for it to be wiped; the row was kept, not deleted (see "Cash tips", Dec 15).
+- Louis's tires = TDG INV636483 (Oct 23, PO "louis", 4 Firestone Transforce HT3, $940.57, Amex Oct 23). NOT tied to #5073:
+  `tdg_links` / `matchTdg` only take web orders (PCT-…), so a sale with no web order shows no tire cost and its profit
+  is overstated (#5073 by $832.36; same for the old 3422xx invoices). Offered to fix; not approved yet.
 - Gap: Andrea cannot change or remove a payment she typed (she asked to "edit" it). Offered to build.
 - Caleb's goal (Dec 16): no accountant. Company T2 self-filed for FY ending Mar 31 2027 (balance sheet, GIFI, schedules,
   T4s to build), then the family trust's T3. Sale of Postma Heating is finished. Andrea was asked for last year's T2,

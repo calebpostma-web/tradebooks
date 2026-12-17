@@ -3,7 +3,7 @@
 // The sheet keeps every tab the app writes, but only a few are for reading:
 //   📖 Start here  first tab: what to look at, links, what's still to do
 //   visible        this quarter's and last quarter's Sales / Bank / Amex /
-//                  Payables / HST / Home Office
+//                  Payables / Receipts / HST / Home Office
 //   hidden         the app's workings (TDG, E-transfers, AR & AP,
 //                  Questions, older quarters) and the original setup tabs.
 //                  Hidden, never deleted: ☰ All sheets (bottom left) shows them.
@@ -19,6 +19,7 @@ const MAIN = [
   ['🟦 Amex ', 'Your Amex tab, filled from the Amex statements.'],
   ['🧾 Sales ', 'Sales journal: every sale, what was paid and what is still owing.'],
   ['📕 Payables ', 'Everything bought, with totals under the accountant\'s headings.'],
+  ['📎 Receipts ', 'Every purchase against the receipts on file, and the list of the ones with no receipt yet.'],
   ['🧮 HST ', 'The HST return numbers (your HST Report).'],
   ['🏠 Home Office ', 'Home bills paid from the personal account and the 20% the company claims.'],
 ];

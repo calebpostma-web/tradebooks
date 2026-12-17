@@ -20,6 +20,7 @@ import { payablesRows, payablesTabValues, PAYABLES_TAB_OPTS } from './_payables.
 import { arapFrom, arapTabValues, ARAP_TAB_OPTS } from './_arap.js';
 import { hstReport, hstTabValues, salesJournalHst, HST_TAB_OPTS } from './_hst.js';
 import { homeSummary, homeTabValues, HOME_TAB_OPTS } from './_home.js';
+import { receiptReport, receiptsTabValues, RECEIPTS_TAB_OPTS } from './_receipts_report.js';
 import { tidyBooksSheet } from './_tidy.js';
 
 const TDG_TAB_OPTS = { cols: 40, money: [[2, 3], [9, 10], [19, 20]], widths: [[1, 260], [3, 130], [39, 360]] };
@@ -57,8 +58,9 @@ export async function writeBooksTabs(env, userId, dates) {
   const choices = new Map((data.lineChoices || []).map(c => [c.line_id, c]));
   const sl = data.statementLines || [];
   const vendorChoice = vendorChoiceLookup(choices);
-  const bRows = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [] });
-  const aRows = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice, receipts: data.receipts || [] });
+  const marks = new Map((data.lineReceipts || []).map(m => [m.line_id, m]));   // "I have the receipt" ticks show in the Receipt column
+  const bRows = bankRows(withPendingBmo(sl, data), { payouts: data.payouts, linesByPayout, hstByLine, etransferRows: etransfers || [], deposits: deposits || new Map(), choices, vendorChoice, receipts: data.receipts || [], marks });
+  const aRows = amexRows(withPendingAmex(sl, data), { tdgDocs: data.tdgDocs || [], tdgDeposits: data.tdgDeposits || [], choices, vendorChoice, receipts: data.receipts || [], marks });
   const out = [];
   try {
     data.today = today;
@@ -105,6 +107,12 @@ export async function writeBooksTabs(env, userId, dates) {
       if (qa.length) await writeTab(sheets, '🟦 Amex ' + q.label, statementTabValues('amex', q, aRows, data.statements || [], syncedAt), STATEMENT_TAB_OPTS);
       const pay = payablesRows(bRows, aRows, data.tdgDocs || [], data.statements || [], q.start, q.end);
       if (pay.length) await writeTab(sheets, '📕 Payables ' + q.label, payablesTabValues(q, pay, syncedAt), PAYABLES_TAB_OPTS);
+      // 📎 Receipts: every purchase of the quarter against the receipts on file, and the ones with none (Caleb, Dec 17)
+      let rcpt = null;
+      if (qb.length || qa.length) {
+        rcpt = receiptReport(bRows, aRows, q.start, q.end);
+        if (rcpt.total.purchases) await writeTab(sheets, '📎 Receipts ' + q.label, receiptsTabValues(q, rcpt, syncedAt), RECEIPTS_TAB_OPTS);
+      }
       let hst = null;
       if (qb.length || qa.length) {
         hst = hstReport(q, bRows, aRows, data.statements || [], today, {
@@ -115,7 +123,7 @@ export async function writeBooksTabs(env, userId, dates) {
       out.push({ ok: true, quarter: q.label, payouts: payouts.length, waiting, sales: qJobs.length, tdgDocs: tdg.docs.filter(x => x.doc_date >= q.start && x.doc_date <= q.end).length,
         etransfers: qEt.length, etMatched: qEt.filter(r => r.kind === 'sale').length,
         bankLines: qb.filter(r => r.lineId && r.cells[0]).length, bankToPick: qb.filter(r => r.pick).length,
-        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length, payables: pay.length, hst: hst ? { net: hst.net, complete: hst.complete } : null });
+        amexLines: qa.length, amexToPick: qa.filter(r => r.pick).length, payables: pay.length, receipts: rcpt ? { purchases: rcpt.total.purchases, missing: rcpt.total.missing } : null, hst: hst ? { net: hst.net, complete: hst.complete } : null });
     } catch (e) {
       out.push({ ok: false, quarter: q.label, error: e.message });
     }

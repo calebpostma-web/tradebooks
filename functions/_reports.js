@@ -39,6 +39,7 @@ export function jobType(j) {
     if (kind === 'walkin') return 'Other service';
   }
   if (kind === 'books') return 'Other invoice';      // made in the app's Invoice Wizard
+  if ((j.tdgDocs || []).some(d => d.kind === 'invoice' && /\d{2,3}\/\d{2}Z?R\d{2}|\dx[\d.]+R\d{2}|ST\d{3}/i.test(d.items || ''))) return 'Tire sale';   // TDG tires tied to it by hand
   return 'Unsorted';
 }
 
@@ -62,7 +63,7 @@ export function salesLog(jobs, from, to) {
         order: j.pct || '',
         customer: j.stripeOnly ? '' : (j.name || ''),   // card-reader walk-ins have a job label, not a name
         type: jobType(j),
-        description: String((j.order && j.order.items) || (j.invoice && j.invoice.description) || j.label || '').slice(0, 120),
+        description: String((j.order && j.order.items) || (j.invoice && j.invoice.description) || j.label || (j.tdgDocs || []).filter(x => x.kind === 'invoice' && x.items).map(x => x.items).join('; ') || '').slice(0, 120),
         tires: j.order ? (j.order.tires || 0) : 0,
         tdgInvoices: j.tdgInvoiceNos || '',
         tdgSo: j.tdgSo || '',

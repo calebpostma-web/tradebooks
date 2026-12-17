@@ -61,7 +61,7 @@ const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.pa
  *  5. An order with a TDG cost but no invoice 7+ days later: probably
  *     cancelled. TDG charged the card at order time, so a refund is owed.
  */
-export function matchTdg(jobs, docs, today, links) {
+export function matchTdg(jobs, docs, today, links, findJob) {
   const bySo = new Map();
   const open = jobs.filter(j => j.order && j.order.tdg_total > 0);
   for (const j of open) { j.tdgDocs = []; if (j.order.tdg_so) bySo.set(j.order.tdg_so, j); }
@@ -70,12 +70,23 @@ export function matchTdg(jobs, docs, today, links) {
   const docJob = new Map();
   const attach = (d, j) => { j.tdgDocs.push(d); docJob.set(d.number, j); };
 
-  // 0. Links made by hand in the app (tires swapped, order changed): they win
+  // 0. Links made by hand (tires swapped, order changed, or a sale with no website order: an invoice made in the
+  //    app, a card sale whose order email was never loaded): they win. The key is a PCT number or any sale key
+  //    (#5073, #342282 (2026-11-23)). `parts` = one TDG invoice whose tires went to several sales (amounts incl. HST).
   if (links && links.length) {
     const byPct = new Map(jobs.filter(j => j.order).map(j => [String(j.order.order_no).toUpperCase(), j]));
+    const find = k => byPct.get(String(k || '').toUpperCase()) || (findJob ? findJob(k) : null);
+    const tie = (d, j) => { if (!j.tdgDocs) j.tdgDocs = []; if (!open.includes(j)) open.push(j); attach(d, j); };
     for (const l of links) {
-      const d = docs.find(x => x.number === l.doc_number), j = byPct.get(String(l.job_key).toUpperCase());
-      if (d && j) { if (!j.tdgDocs) j.tdgDocs = []; if (!open.includes(j)) open.push(j); d.linked = true; attach(d, j); }
+      const d = docs.find(x => x.number === l.doc_number);
+      if (!d) continue;
+      let parts = null;
+      try { parts = l.parts ? JSON.parse(l.parts) : null; } catch (e) { parts = null; }
+      if (Array.isArray(parts) && parts.length) {
+        const tied = [];
+        for (const p of parts) { const j = find(p.key); if (j && p.amount > 0) { tie({ ...d, amount: p.amount, partOf: d.number }, j); tied.push(j); } }
+        if (tied.length) { d.linked = true; d.jobs = tied; }
+      } else { const j = find(l.job_key); if (j) { d.linked = true; tie(d, j); } }
     }
   }
 

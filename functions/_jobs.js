@@ -34,7 +34,7 @@ export async function loadBooksData(env, from, to) {
     env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT * FROM web_orders WHERE order_date >= ?1').bind(back),
-    env.DB.prepare('SELECT number, kind, doc_date, so, rma, amount, po, source, drive_url FROM tdg_docs WHERE doc_date >= ?1').bind(back),
+    env.DB.prepare('SELECT * FROM tdg_docs WHERE doc_date >= ?1').bind(back),
   ]).catch(async () => [...await env.DB.batch([
     env.DB.prepare("SELECT id, arrival_date, amount, status, lines_synced FROM stripe_payouts WHERE arrival_date BETWEEN ?1 AND ?2 AND status NOT IN ('failed','canceled') ORDER BY arrival_date, id").bind(back, addDays(to, 30)),
     env.DB.prepare('SELECT l.*, p.arrival_date payout_date, p.status payout_status FROM stripe_lines l JOIN stripe_payouts p ON p.id = l.payout_id WHERE p.arrival_date BETWEEN ?1 AND ?2').bind(back, addDays(to, 30)),
@@ -280,7 +280,11 @@ export function buildJobs(data) {
   byHand.parts = depositPartsByLine(bmoLines, data);
   const deposits = matchDeposits(all, bmoLines, byHand);
   for (const d of deposits.values()) for (const j of d.split ? d.split.filter(x => x.job).map(x => x.job) : [d.job]) finishJob(j, hstByLine);
-  const tdg = matchTdg(all, (data.tdgDocs || []).filter(tdgLive).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || []);
+  // TDG invoices from before the books began (archive) stay out of the matching, except the ones tied to a sale by hand
+  const tiedDocs = new Set((data.tdgLinks || []).map(l => l.doc_number));
+  let keyIdx = null;   // every sale by each of its keys, built once (dozens of links, hundreds of sales)
+  const findTied = k => { if (!keyIdx) { keyIdx = new Map(); for (const j of all) for (const x of jobKeys(j)) if (!keyIdx.has(x)) keyIdx.set(x, j); } return keyIdx.get(normJobKey(k)) || null; };
+  const tdg = matchTdg(all, (data.tdgDocs || []).filter(x => tdgLive(x) || tiedDocs.has(x.number)).map(x => ({ ...x })), data.today || localDate(new Date().toISOString()), data.tdgLinks || [], findTied);
   for (const j of all) {
     if (j.tdgActual != null) {
       j.tdgExpected = j.tdgTotal;
@@ -510,7 +514,7 @@ export function tdgTabValues(q, tdg, jobs) {
     cells[1] = 'Tire Discounter Group' + (dct.kind === 'credit' ? ' (credit, return)' : '');
     cells[2] = total / 100; cells[3] = dct.number; cells[9] = h / 100; cells[19] = (total - h) / 100;
     const j = dct.job;
-    const note = j ? `${j.pct || ''} ${j.name || ''}`.trim() + (dct.against ? ` · return of ${dct.against}` : '')
+    const note = j ? (dct.jobs || [j]).map(x => `${x.invoiceNo ? '#' + x.invoiceNo + ' ' : ''}${x.pct || ''} ${x.name || ''}`.replace(/\s+/g, ' ').trim()).join(' + ') + (dct.against ? ` · return of ${dct.against}` : '')
       : dct.kind === 'credit' ? (dct.against ? `Return of ${dct.against}` : 'Credit with no matching invoice') : 'No website order: stock, phone or parts order';
     row(cells, note);
     tot += total; hst += h;

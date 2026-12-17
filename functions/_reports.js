@@ -69,7 +69,8 @@ export function salesLog(jobs, from, to) {
         deposit: d(j.deposit || 0),
         // Each payment on its own: date, how, amount (refunds negative)
         payments: (j.payments || []).filter(p => p.amount).sort((a, b) => String(a.date).localeCompare(String(b.date)))
-          .map(p => ({ date: p.date || '', method: p.method || (p.source === 'etransfer' ? 'E-transfer' : 'Stripe'), amount: d(p.amount) })),
+          .map(p => ({ date: p.date || '', method: p.method || (p.source === 'etransfer' ? 'E-transfer' : 'Stripe'), amount: d(p.amount),
+            ...(p.source === 'manual' && p.mid ? { mid: p.mid } : {}) })),   // mid: typed in the app, can be fixed there
         subtotal: d(j.subtotal),
         hst: d(j.hst),
         total: d(j.total),

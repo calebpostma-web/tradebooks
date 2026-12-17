@@ -4685,6 +4685,44 @@ async function reportsReloadKeep(){
   await reportsLoad();
   const w2 = document.querySelector('.rp-log-wrap'); if (w2) w2.scrollTop = st; window.scrollTo(0, y);
 }
+// "Fix…" beside a payment that was typed in the app (Andrea, Dec 17: typed $100, meant $160, could not change it).
+// Change the amount / day / how, or take it off. Nothing is deleted on the server; the reader follows.
+function salePayForm(i, k){
+  const r = reportsData && reportsData.sales[i], p = r && r.payments[k], box = document.getElementById(`rpPay${i}_${k}`);
+  if (!p || !p.mid || !box) return;
+  const methods = ['Cash', 'Cheque', 'E-transfer', 'Debit', 'Card', 'Direct deposit'];
+  const cur = methods.find(m => m.toLowerCase() === String(p.method || '').toLowerCase()) || '';
+  box.style.whiteSpace = 'normal';
+  box.innerHTML = `<div class="rp-noprint" style="border:1px solid var(--paper3);border-radius:8px;padding:.4rem;margin:.2rem 0;min-width:210px">
+      <div style="font-size:.72rem;color:var(--ink3);margin-bottom:.25rem">Fix this payment on ${esc(r.invoice || r.order || 'the sale')}</div>
+      <div style="display:flex;gap:.25rem;flex-wrap:wrap;align-items:center">
+        $<input type="number" step="0.01" inputmode="decimal" value="${(+p.amount).toFixed(2)}" style="width:90px;font-size:.8rem;padding:.2rem" data-f="amount">
+        <select style="font-size:.8rem;padding:.2rem" data-f="method">${methods.map(m => `<option${m === cur ? ' selected' : ''}>${m}</option>`).join('')}</select>
+        <input type="date" value="${esc(p.date)}" style="font-size:.8rem;padding:.2rem" data-f="date">
+      </div>
+      <div style="display:flex;gap:.3rem;margin-top:.35rem;flex-wrap:wrap">
+        <button class="btn btn-green btn-sm" style="font-size:.72rem;padding:.2rem .6rem" data-a="save">Save</button>
+        <button class="btn btn-outline btn-sm" style="font-size:.72rem;padding:.2rem .6rem" data-a="remove">Take it off this sale</button>
+        <button class="btn btn-outline btn-sm" style="font-size:.72rem;padding:.2rem .6rem" data-a="cancel">Cancel</button>
+      </div><div data-f="msg" style="font-size:.72rem;color:var(--red);margin-top:.2rem"></div></div>`;
+  const q = sel => box.querySelector(sel), msg = q('[data-f="msg"]');
+  const send = async (body, done) => {
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await saleApi('/jobs/payment', { id: p.mid, ...body }); toast(done); await reportsReloadKeep(); if (typeof arapLoad === 'function') arapLoad(); }
+    catch (e) { msg.textContent = e.message; box.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  q('[data-a="cancel"]').onclick = () => reportsReloadKeep();
+  q('[data-a="save"]').onclick = () => {
+    const amount = Math.round(parseFloat(q('[data-f="amount"]').value) * 100) / 100;
+    if (!(amount > 0)) { msg.textContent = 'Type the amount that was paid'; return; }
+    send({ amount, method: q('[data-f="method"]').value, date: q('[data-f="date"]').value }, 'Payment fixed');
+  };
+  let sure = false;
+  q('[data-a="remove"]').onclick = e => {
+    if (!sure) { sure = true; e.target.textContent = `Yes, take off ${fmtMoney(p.amount)}`; msg.style.color = 'var(--ink3)'; msg.textContent = 'It stays on record as taken off. Tap again to confirm.'; return; }
+    send({ remove: true }, 'Payment taken off');
+  };
+}
 function saleNotesHtml(r, i){
   const day = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
   return `<div id="rpNote${i}" style="max-width:300px;margin-top:.15rem">${(r.notes || []).map(n => `<div style="margin-bottom:.15rem">📝 ${esc(n.note)} <span style="color:var(--ink3);white-space:nowrap">(${day(n.date)})</span> <a href="#" class="rp-noprint" title="Remove this note" style="color:var(--ink3);text-decoration:none" onclick="saleNoteAskRemove(this, ${+n.id});return false">×</a></div>`).join('')}
@@ -5041,7 +5079,7 @@ function reportsRender(d){
       ${td(fmtMoney(r.hst) + (r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''), R)}
       ${td(fmtMoney(r.total), R)}
       ${td(r.deposit ? fmtMoney(r.deposit) : '', R)}
-      ${td(r.payments.map(p => `<div style="white-space:nowrap">${shortD(p.date)} · ${esc(p.method)} · ${fmtMoney(p.amount)}</div>`).join(''))}
+      ${td(r.payments.map((p, k) => `<div style="white-space:nowrap" id="rpPay${i}_${k}">${shortD(p.date)} · ${esc(p.method)} · ${fmtMoney(p.amount)}${p.mid ? ` <a href="#" class="rp-noprint" style="font-size:.72rem" title="Typed in the app: change it or take it off" onclick="salePayForm(${i}, ${k});return false">Fix…</a>` : ''}</div>`).join(''))}
       ${td(r.balance > 0 ? '<span style="color:var(--red)">Owing ' + fmtMoney(r.balance) + '</span>' : (r.paidDate ? 'Paid ' + shortD(r.paidDate) : ''), 'white-space:nowrap')}
       ${td(r.stripeFee ? fmtMoney(r.stripeFee) : '', R)}
       ${td(fmtMoney(r.profit), R)}</tr>`).join('');

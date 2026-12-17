@@ -1362,12 +1362,14 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 
 ## Direction (Caleb, 2026-12-17): "We aren't making QuickBooks. We are making a kickass spreadsheet."
 
-- Said right after approving a "Fix…" link for typed payments. Read it as: stop growing the app into accounting
-  software (more screens, forms, buttons). The product is the spreadsheet: filled in for her, right, and hers to work in.
-  Before adding an app feature, ask whether the sheet could carry it instead.
-- The open design question this raises (asked Caleb, no answer yet): today every tab is rebuilt and anything typed in the
-  sheet is wiped, so every correction has to go through the app. A "kickass spreadsheet" would let Andrea fix a cell in
-  the sheet and have it stick (the rebuild reads her edits back first). Do not build until he says which he means.
+- Said right after approving a "Fix…" link for typed payments. I first read it as "no more app screens, make the
+  Google Sheet editable". WRONG. Caleb, same morning: "No no. That's not what I meant. I meant, we are allowed to edit
+  and fix because we aren't accountants. We aren't building something that has to have journal edits and is locked in."
+- What it means: a wrong number gets fixed directly, in place, by Andrea or Caleb. No adjusting-entry ceremony, no
+  reversing entries, no locked periods, no "you can't change that". Fix… buttons like the payment one are exactly right.
+  Do NOT build two-way editing of the Google Sheet on the strength of this (he never asked for it).
+- Unchanged by this: the sales journal never drops a number (his own rule), and nothing she saves is lost.
+  Locking filed quarters stays off.
 - **Fix… on a typed payment** (shipped just before, 31fbd14): Reports sales journal, beside any payment typed in the app
   (`payments[].mid`): amount / method / day, or "Take it off this sale". `POST /api/jobs/payment { id, amount?, date?,
   method? } | { id, remove }`; a removal re-keys `REPLACED:<sale>`, a change keeps the old values in the note; then

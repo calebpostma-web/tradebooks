@@ -291,7 +291,7 @@ export async function openSheets(env, userId) {
       return d;
     }
   };
-  const meta = await api('?fields=' + encodeURIComponent('sheets(properties(sheetId,title))'));
+  const meta = await api('?fields=' + encodeURIComponent('sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))'));
   return { api, tabs: (meta.sheets || []).map(s => s.properties) };
 }
 
@@ -313,9 +313,14 @@ export async function writeTab(sheets, title, values, opts) {
   const width = Math.max(cols, ...values.map(r => r.length));
   const padded = values.map(r => r.length < width ? r.concat(Array(width - r.length).fill('')) : r);
   await sheets.api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values: padded });
+  // Clear only what exists: a range that starts at the grid's edge is refused ("exceeds grid limits", Dec 17:
+  // every rebuild failed on tabs exactly as wide as their rows). Unknown grid size = a tab just made or grown: nothing old to clear.
+  const grid = tab.gridProperties || {};
+  const clears = [];
+  if (grid.rowCount > padded.length) clears.push({ updateCells: { range: { sheetId: id, startRowIndex: padded.length }, fields: 'userEnteredValue' } });
+  if (grid.columnCount > width) clears.push({ updateCells: { range: { sheetId: id, startRowIndex: 0, endRowIndex: Math.min(padded.length, grid.rowCount || padded.length), startColumnIndex: width }, fields: 'userEnteredValue' } });
   await sheets.api(':batchUpdate', 'POST', { requests: [
-    { updateCells: { range: { sheetId: id, startRowIndex: padded.length }, fields: 'userEnteredValue' } },
-    { updateCells: { range: { sheetId: id, startRowIndex: 0, endRowIndex: padded.length, startColumnIndex: width }, fields: 'userEnteredValue' } },
+    ...clears,
     { repeatCell: { range: { sheetId: id, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
         cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
     ...(opts.money || []).map(([a, b]) => ({ repeatCell: { range: { sheetId: id, startRowIndex: 3, startColumnIndex: a, endColumnIndex: b },

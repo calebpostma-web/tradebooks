@@ -133,6 +133,12 @@ export function nameScore(a, b) {
 export function matchEtransfers(jobs, etransfers, byHand) {
   const links = (byHand && byHand.links) || new Map();
   const findJob = (byHand && byHand.findJob) || (() => null);
+  const handDep = new Map();   // sale → cents of bank deposits tied to it by hand (source 'line:ACCT|date|amount|n')
+  for (const [src, lk] of links) {
+    if (!lk || !lk.job_key || !String(src).startsWith('line:')) continue;
+    const j = findJob(lk.job_key), amt = Math.round(parseFloat(String(src).split('|')[2]) * 100);
+    if (j && amt > 0) handDep.set(j, (handDep.get(j) || 0) + amt);
+  }
   const rows = [];
   const byPct = new Map(jobs.map(j => [String(j.pct || '').toUpperCase(), j]));
   const bySeq = new Map();
@@ -255,7 +261,10 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     const e = row.e;
     const site = sameMoney(e)[0];
     if (site) { linkSite(row, site, e); continue; }
-    const cands = open().filter(j => inWindow(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance);
+    // Bank deposits tied to a sale by hand are applied after e-transfers (matchDeposits), so take them off the
+    // balance here: Louis Magee's $60 was guessed onto #5073 as a part payment while its two cash deposits
+    // ($785 + $160, tied by hand) were still to come, and the sale showed overpaid (Dec 17).
+    const cands = open().filter(j => inWindow(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance - (handDep.get(j) || 0));
     if (cands.length === 1) { attach(row, cands[0], e, 'name, part payment'); continue; }
     row.kind = 'unmatched-in';
     row.note = (cands.length > 1 ? 'Could be ' + cands.map(j => j.pct || j.key).join(' or ') : 'Not matched to a sale')

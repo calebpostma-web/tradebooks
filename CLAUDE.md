@@ -1357,13 +1357,55 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   (`handDep`). Caleb (Dec 17): the $60 was a tip to him, not shop money; #5073 stays $945. It never reached the business
   BMO (statements + CSV to Dec 16), so `etransfers` row `ref:CAqpHfGX` is set `done = 0` (notice only: not money in, never
   matched to a sale). He asked for it to be wiped; the row was kept, not deleted (see "Cash tips", Dec 15).
-- Louis's tires = TDG INV636483 (Oct 23, PO "louis", 4 Firestone Transforce HT3, $940.57, Amex Oct 23). NOT tied to #5073:
-  `tdg_links` / `matchTdg` only take web orders (PCT-…), so a sale with no web order shows no tire cost and its profit
-  is overstated (#5073 by $832.36; same for the old 3422xx invoices). Offered to fix; not approved yet.
+- Louis's tires = TDG INV636483 (Oct 23, PO "louis", 4 Firestone Transforce HT3, $940.57, Amex Oct 23): tied to #5073, see "Tire cost on every sale" below.
 - Gap: Andrea cannot change or remove a payment she typed (she asked to "edit" it). Offered to build.
 - Caleb's goal (Dec 16): no accountant. Company T2 self-filed for FY ending Mar 31 2027 (balance sheet, GIFI, schedules,
   T4s to build), then the family trust's T3. Sale of Postma Heating is finished. Andrea was asked for last year's T2,
   statements, T3 and trust deed: they only have paper; MNP can send PDFs (contact not given yet).
+
+## Tire cost on every sale (2026-12-17; Caleb: "Yes. The costs should be accurate")
+
+- Before: only sales with a website order (`web_orders.tdg_total`) had a tire cost. Invoices made in the app (#5073),
+  the old 3422xx invoices and card sales from before the order emails were loaded ("Unsorted", Apr-Sep) showed none,
+  so the journal's profit was too high.
+- `tdg_links.job_key` may now be ANY sale key (`#5073`, `#342282 (2026-11-23)`, `PCT-...`); `matchTdg(..., links, findJob)`
+  step 0 resolves it. `tdg_links.parts` (JSON `[{key, amount incl. HST}]`) = one TDG invoice whose tires went to several
+  sales (INV534099 -> #342300 + #342301). Archive invoices (before Sep 23) join the matching only when tied by hand.
+  A sale with no web order takes its cost from the tied invoices (`tdgActual`). Migration 0029 (run).
+  GOTCHA: a hand link REPLACES the order's own SO / amount match (by design: tires swapped). To ADD an accessory invoice
+  to an order, tie the order's own invoices too (Kerr, Duquette, Edmondstone were done that way).
+- `tdg_docs.po` and new `tdg_docs.items` filled for the 115 invoices / credits that no sale claimed, read from the PDFs
+  in Drive (`mcp read_file_content` by file id; list in /home/claude/work/tdgcost/po.tsv). TDG's PO field = the PCT
+  number for website orders, a name typed by Caleb for his own orders ("louis", "All Postma", "PHC", "Carmen").
+  NOT automatic for new invoices: the Worker still saves no PO / items (PDF reading there is untested for this layout).
+- 66 links made: 44 "Unsorted" card sales by PCT PO; #5073 Louis; #342282 Nov 23 Postma (INV693214); Kerr + nut kit;
+  Duquette + a 7th tire INV668100 (PO PCT-YV0KOX, $343.29: asked Caleb what it was); Edmondstone + nut kit / hub rings;
+  #342309, #342280, #342277, #342285, #342289, #342291, #342288, #342299, #342300/#342301, #342307, #342313, #342311.
+  Postma Heating pricing seen in the numbers: TDG cost + 10% until summer, + 30% in November.
+- Live check (Apr 1 - Dec 17): tire cost in the journal $54,203.93 -> $93,202.19; sales, HST, paid, owing unchanged
+  to the cent. Oct-Dec: $52,499.29 -> $56,327.47. 134 tire sales now carry a cost (77 before).
+- Still without a cost / to ask Caleb: TDG invoices with a name and no sale in the journal: INV715964 "All Postma"
+  Nov 27 $978.85 (4 trailer tires + 2 Kumho HT51: no invoice to Postma Heating found = maybe never billed),
+  INV533542 "Todd" Jul 21 $1,508.78, INV558359 "Mike" Aug 20 $720.08, INV595160 "Chance Huff" Sep 29 $611.87,
+  INV510759 "Wayne" Jun 22 $554.83, INV634028 "Noah" Oct 22 $100.02. 11 website orders (PO = PCT number, Apr-Sep,
+  $8,347 of tires) have no sale in the journal at all (paid by cash / e-transfer, order email never loaded):
+  PCT-0CYOXQ, KJK7RE, EJJMFM, R2BNHR, I6206M, VOSJ4C, 6BB5IM, AS71TR, 8VNCVF, U3AWLL, 3FXJRP. Three more show only
+  their $50 card deposit as the sale (PCT-KSY7GV, U93WES, AY9CKV). Fix = load the Apr-Sep order emails into
+  `web_orders` (adds sales to filed quarters' journal and to AR until their payments are matched: ask first).
+  #342276 / #342278 (Apr 21 Postma) and 4 of #342311's 20 tires: no TDG invoice found. ~25 invoices have no PO (stock).
+- PCT-BN676Y (Apr 14) and PCT-T0KRSD (May 4) are the company's own purchases through its own website (work-vehicle
+  tires on the business Amex): "sale" and cost cancel.
+
+## Receipts tab (2026-12-17)
+
+- Caleb: at quarter end, BMO and Amex purchases against the receipts on file, and the list of the missing ones.
+  `functions/_receipts_report.js` (`receiptReport`, `receiptsTabValues`) -> tab `📎 Receipts Q...` on every rebuild,
+  linked from Start here: counts per account at the top right, purchases with no receipt (biggest first), then the ones
+  that have one (link or "✓ on file"). A purchase has a receipt when its Receipt column is filled. Left out: card
+  payments, payroll, CRA, owner money, sales, bank fees, insurance, property tax. ❓ lines count as purchases.
+- `_books_tabs.js` now passes the "I have the receipt" ticks (`marks`) to bankRows / amexRows, so the sheet's Bank and
+  Amex tabs show "✓ on file" too (before, only the app did).
+- Oct-Dec on Dec 17: BMO 27 purchases / 14 missing ($2,822.40); Amex 186 / 40 missing ($7,283.21).
 
 ## Direction (Caleb, 2026-12-17): "We aren't making QuickBooks. We are making a kickass spreadsheet."
 

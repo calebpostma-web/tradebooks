@@ -1359,3 +1359,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Caleb's goal (Dec 16): no accountant. Company T2 self-filed for FY ending Mar 31 2027 (balance sheet, GIFI, schedules,
   T4s to build), then the family trust's T3. Sale of Postma Heating is finished. Andrea was asked for last year's T2,
   statements, T3 and trust deed: they only have paper; MNP can send PDFs (contact not given yet).
+
+## Direction (Caleb, 2026-12-17): "We aren't making QuickBooks. We are making a kickass spreadsheet."
+
+- Said right after approving a "Fix…" link for typed payments. Read it as: stop growing the app into accounting
+  software (more screens, forms, buttons). The product is the spreadsheet: filled in for her, right, and hers to work in.
+  Before adding an app feature, ask whether the sheet could carry it instead.
+- The open design question this raises (asked Caleb, no answer yet): today every tab is rebuilt and anything typed in the
+  sheet is wiped, so every correction has to go through the app. A "kickass spreadsheet" would let Andrea fix a cell in
+  the sheet and have it stick (the rebuild reads her edits back first). Do not build until he says which he means.
+- **Fix… on a typed payment** (shipped just before, 31fbd14): Reports sales journal, beside any payment typed in the app
+  (`payments[].mid`): amount / method / day, or "Take it off this sale". `POST /api/jobs/payment { id, amount?, date?,
+  method? } | { id, remove }`; a removal re-keys `REPLACED:<sale>`, a change keeps the old values in the note; then
+  `mirrorPayments` and a tabs rebuild. Checked live: refusals, a no-change save, the form opening on #5052. A real
+  change has not been run live (there was nothing to change).

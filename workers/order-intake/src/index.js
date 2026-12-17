@@ -427,7 +427,11 @@ export default {
     if (url.pathname === '/stripe-sync') {
       // Counts only, no amounts. Throttled to one run a minute.
       const recent = await env.DB.prepare("SELECT 1 FROM stripe_sync_runs WHERE ran_at >= datetime('now','-1 minutes') LIMIT 1").first().catch(() => null);
-      if (recent) return Response.json({ ok: true, skipped: 'ran in the last minute' });
+      if (recent) {
+        // A change was made right after the last rebuild: remember it, the 15-minute check picks it up
+        await env.DB.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sync_again', '1')").run().catch(() => null);
+        return Response.json({ ok: true, skipped: 'ran in the last minute; queued' });
+      }
       const also = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('quarter') || '') ? url.searchParams.get('quarter') : null;
       try { return Response.json(await stripeJob(env, also)); }
       catch (e) { return Response.json({ ok: false, error: String(e && e.message || e).slice(0, 300) }, { status: 500 }); }
@@ -454,6 +458,11 @@ export default {
   async scheduled(event, env, ctx) {
     // Separate cron times keep each run inside the Workers Free limits
     if (event.cron === MISSED_CRON) {
+      // A rebuild asked for while another ran (or within the same minute) runs here, at most 15 minutes later
+      try {
+        const again = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'sync_again'").first();
+        if (again && again.value === '1') { console.log('stripe (queued)', JSON.stringify(await stripeJob(env))); return; }
+      } catch (e) { console.error('queued rebuild failed', e.message); }
       try {
         const r = await findMissedOrders(env);
         console.log('missed-orders', JSON.stringify({ ok: r.ok, checked: r.checked, missed: (r.missed || []).length, reason: r.reason }));
@@ -483,6 +492,26 @@ export default {
 // Pull new Stripe payouts, then rewrite this quarter's Stripe tab (and last
 // quarter's for the first two weeks of a new one, so late payouts land).
 async function stripeJob(env, alsoDate) {
+  // One rebuild at a time: on Dec 16 eight started in the same second (picks + cron), went over Google's
+  // writes-per-minute limit and left the Q3 tabs half written for four hours. The claim is atomic in D1;
+  // a claim older than 3 minutes is stale (a run that died).
+  const now = Date.now();
+  try {
+    await env.DB.prepare("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('sync_lock', '0')").run();
+    const got = await env.DB.prepare("UPDATE app_settings SET value = ?1 WHERE key = 'sync_lock' AND CAST(value AS INTEGER) < ?2").bind(String(now), now - 180000).run();
+    if (!got.meta || !got.meta.changes) {
+      await env.DB.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sync_again', '1')").run().catch(() => null);
+      return { ok: true, skipped: 'another rebuild is running; it will run again after' };
+    }
+  } catch (e) { /* no lock table: run anyway */ }
+  try { return await stripeJobLocked(env, alsoDate); }
+  finally {
+    await env.DB.prepare("UPDATE app_settings SET value = '0' WHERE key = 'sync_lock' AND value = ?1").bind(String(now)).run().catch(() => null);
+  }
+}
+
+async function stripeJobLocked(env, alsoDate) {
+  await env.DB.prepare("DELETE FROM app_settings WHERE key = 'sync_again'").run().catch(() => null);
   const sync = await syncStripe(env);
   const out = { sync };
   if (sync.ok) {

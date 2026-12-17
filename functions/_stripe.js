@@ -273,15 +273,23 @@ export async function openSheets(env, userId) {
   if (!sheetId) throw new Error('No sheet connected');
   const tok = await getGoogleAccessToken(env, userId);
   if (!tok.ok) throw new Error(tok.error);
+  // Google allows ~60 writes a minute per user: on "quota exceeded" (429) wait and try again,
+  // twice, instead of leaving a tab half written (Dec 16: 8 rebuilds at once blanked the Stripe tab).
   const api = async (path, method, body) => {
-    const r = await fetch(SHEETS_API + sheetId + path, {
-      method: method || 'GET',
-      headers: { Authorization: 'Bearer ' + tok.accessToken, 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const d = await r.json().catch(() => ({}));
-    if (d.error) throw new Error('Sheets: ' + d.error.message);
-    return d;
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch(SHEETS_API + sheetId + path, {
+        method: method || 'GET',
+        headers: { Authorization: 'Bearer ' + tok.accessToken, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const d = await r.json().catch(() => ({}));
+      if (d.error && (r.status === 429 || /quota/i.test(d.error.message || '')) && attempt < 2) {
+        await new Promise(res => setTimeout(res, attempt ? 20000 : 8000));
+        continue;
+      }
+      if (d.error) throw new Error('Sheets: ' + d.error.message);
+      return d;
+    }
   };
   const meta = await api('?fields=' + encodeURIComponent('sheets(properties(sheetId,title))'));
   return { api, tabs: (meta.sheets || []).map(s => s.properties) };
@@ -299,8 +307,15 @@ export async function writeTab(sheets, title, values, opts) {
     sheets.tabs.push(tab);
   }
   const id = tab.sheetId;
+  // Write the new rows OVER the old ones first (each row padded to the full width), then clear only what is
+  // left below / to the right. If Google refuses a write, the tab keeps its last good contents instead of
+  // being left empty (before Dec 16 it was cleared first and then written).
+  const width = Math.max(cols, ...values.map(r => r.length));
+  const padded = values.map(r => r.length < width ? r.concat(Array(width - r.length).fill('')) : r);
+  await sheets.api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values: padded });
   await sheets.api(':batchUpdate', 'POST', { requests: [
-    { updateCells: { range: { sheetId: id }, fields: 'userEnteredValue' } },
+    { updateCells: { range: { sheetId: id, startRowIndex: padded.length }, fields: 'userEnteredValue' } },
+    { updateCells: { range: { sheetId: id, startRowIndex: 0, endRowIndex: padded.length, startColumnIndex: width }, fields: 'userEnteredValue' } },
     { repeatCell: { range: { sheetId: id, startRowIndex: 4, startColumnIndex: 0, endColumnIndex: 1 },
         cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'mmm d, yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } },
     ...(opts.money || []).map(([a, b]) => ({ repeatCell: { range: { sheetId: id, startRowIndex: 3, startColumnIndex: a, endColumnIndex: b },
@@ -309,7 +324,6 @@ export async function writeTab(sheets, title, values, opts) {
     { repeatCell: { range: { sheetId: id, startRowIndex: 2, endRowIndex: 3 },
         cell: { userEnteredFormat: { textFormat: { bold: true }, wrapStrategy: 'WRAP' } }, fields: 'userEnteredFormat(textFormat,wrapStrategy)' } },
   ] });
-  await sheets.api('/values/' + encodeURIComponent(`'${title}'!A1`) + '?valueInputOption=USER_ENTERED', 'PUT', { values });
   return { ok: true, tab: title };
 }
 

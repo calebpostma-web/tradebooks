@@ -64,7 +64,7 @@ export function parseTdgPdfLines(lines) {
 
   // What a person wants to read: the goods, not the tire-recycling fee lines
   const goods = out.items.filter(x => x.code !== 'SOTS1' && !/environmental|disposal fee|tire stewardship/i.test(x.desc));
-  out.itemsText = goods.map(x => `${Math.abs(x.qty)} ${x.desc}`).join(' + ').slice(0, 300);
+  out.itemsText = goods.map(x => `${Math.abs(x.qty)} ${x.desc.replace(/\s*This item is (?:fi|\uFB01)nal sale and cannot be returned\.?/i, ' (final sale)')}`).join(' + ').slice(0, 300);
   out.ok = !!out.number && out.total != null && out.items.length > 0;
   if (!out.ok) out.error = 'The PDF was read but the number, total or items are missing.';
   return out;

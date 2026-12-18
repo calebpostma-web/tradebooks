@@ -1523,3 +1523,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   cleaning by the two youngest is the weaker part. Student minimum wage (under 18, 28 h a week or less): $16.60 to
   Sep 30 2026, $16.90 from Oct 1 → $3,000 ≈ 181 h, $5,000 ≈ 301 h at the May rate. Asked Caleb for photos of the
   timesheets so the kids' pay can be entered in 💼 Payroll with hours and checked against what was paid.
+- Caleb's decision (2:44 pm): "I don't care if they do match. The CRA can come fight me about it. So let's just leave
+  it where it is." The kids' 2026 pay stays as wages at the amounts paid; no hours check, no reclassifying. Do not
+  raise it again. T4s = amounts paid, box 14. Still open: the four payments are not rows in 💼 Payroll yet (asked
+  whether to enter them as paid, from the bank lines).

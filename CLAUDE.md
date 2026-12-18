@@ -1600,3 +1600,40 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   cooling. Postma contracting has nothing to do with that." So: family trust → a holding company → Postma Heating and
   Cooling. Postma Contracting Inc (and PC Tires under it) is separate from all of it. Nothing about PCI's payroll,
   dividends or T2 involves the trust. The trust's T3 belongs to the other side.
+
+## Expenses page and customer file (2026-12-18, late afternoon; Caleb: "continually make it better and better")
+
+- Caleb asked what would make the two sites run smoother as their own ServiceTitan + QuickBooks, then which parts could
+  be built without him. Built and live the same hour: the Expenses page and the customer file. NOT done, his call:
+  the Workers Paid plan ($5 USD a month; the Free plan's 10 ms CPU limit is what took the app down on Dec 15).
+- **💸 Expenses** (app tab `panel-expenses`, `xpInit/xpLoad/xpDraw/xpLines/xpHave/xpCsv/xpPrint`; `GET /api/reports/expenses?from&to`;
+  `functions/_expenses.js` `expensesReport`). Andrea's Ask box question Dec 16: "Where do i look at all the expenses?".
+  Every purchase in a period under the accountant's headings (`HEADING_ORDER`), her own columns under each, click a
+  heading for its lines, search (name, amount, invoice), receipt on each line (Drive link / ✓ on file / "none yet" +
+  "I have it" → `/api/statements/receipt`), CSV, print. Built from `payablesRows` (which now carries `lineId`, `receipt`,
+  `account`, `cat`) + one "Stripe card fees" line per payout (Bank tab column 12; payables never had these).
+  - Ties, checked live Dec 18 for Oct 1 – Dec 18: before HST $88,748.50 = the HST report's `expensesBefore` $87,698.85 +
+    Stripe fees $1,049.65. HST $9,341.04 = HST report line 106 $8,859.44 + $481.60 on 5 TDG invoices not on a card
+    statement yet (`hstCheck`; the page says so in the HST box, so the two numbers are never a mystery).
+  - Fixed on the way: a `priorQuarter` line (money in, already reported) was listed by `payablesRows` as a negative
+    purchase (Oct 1 −$890) → skipped. Pending lines said "scanned receipt" when they came from an e-transfer email.
+    `VENDOR_RULES` has Prema → `shopSupply`, so a scanned Prema bill needs no pick (receipt 31, $290.35, sorted itself).
+- **Menu tabs wrap** on a computer (`@media (min-width:760px){.tabs{flex-wrap:wrap}}`). Before this the bar scrolled
+  sideways with the scrollbar hidden, so Reports and Household were off the right edge of a normal laptop screen.
+- **👤 Customers** (app tab `panel-customers`, `cuInit/cuLoad/cuDraw/cuHistory/cuBooked`; phone app button `goCustomers` /
+  `goCuDraw`; `GET /api/customers`; `functions/_customers.js` `customersFrom`). A view over the sale records, never
+  stored. Sales are one customer when they share an email, a phone or the same name (union-find); an email / phone
+  under 3+ different names, and the shop's own addresses, never join people. "Walk-in — …" and "(order email not
+  loaded)" are labels, not customers (counted as "no customer name"). Per customer: tire sizes (`tireSizes` parses the
+  item text), sales, spent, owing, first / last visit, history with notes; top of the page: installs booked from today
+  on (`installBooking` reads `web_orders.install`). `loadBooksData` now also selects `email` from the website invoices.
+  History window: two years back, never before Apr 1 2026 (`BOOKS_FROM`).
+  - Live Dec 18: 110 customers, 7 came back more than once, 45 with an email or phone, owing $5,009.95 (= the AR list),
+    spent + no-name sales = the sales journal total to the cent ($282,729.24, Apr 1 – Dec 18). 83 sales ($43,462) have
+    no customer name: walk-ins and the Apr–Sep card sales whose order emails were never loaded.
+  - What I told Caleb that was too rosy: "every sale already carries a name, phone, vehicle and tire size". Only 20 of
+    85 `web_orders` rows have phone / email (the Sept 23 – Dec 4 backfill had none) and ONE has a vehicle. The website
+    order form is where vehicle and phone have to be asked for (pctires repo).
+  - No reminders, review requests or any message to a customer: Caleb has to say yes first. Offered, not built.
+- Still open from the list given to Caleb: year-end pieces (need MNP's PDFs, SINs, the Jul 14 remittance answer);
+  TDG PO / items read automatically when the invoice email arrives.

@@ -1502,5 +1502,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   periodEnd 2026-12-31, `adjustment: 10000`; nothing saved): gross 10,000, CPP 386.75, tax 0, net 9,613.25,
   remittance 773.50, 12 periods, exemption 3,500. The response has a `needsBonusConfirm` flag: read run.js before the
   real run. Gross on these routes = work-log hours × rate + `adjustment`, so a salary with no hours goes in as adjustment.
-- Caleb (Dec 18): every one of the kids should be on the roster even if not paid. Still to add: the five under 18
-  (Akiya, Avienda, Ada, Eve and one more); their dates of birth were asked for, not known here.
+- Caleb (Dec 18): every one of the kids should be on the roster even if not paid. The six are Jonah, Ezra, Avienda,
+  Akiya, Ada and Eve (Ezra was the name missing from the bank lines; he has not been paid). Added 2:37 pm: **Ezra
+  Postma** and **Avienda Postma** (child, monthly, EI exempt; Avienda's birth year was worked out from "13 months
+  younger than Ezra" and told to Caleb to confirm). Still to add: Akiya, Ada, Eve (dates of birth asked for).

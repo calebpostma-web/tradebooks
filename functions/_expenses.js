@@ -49,7 +49,7 @@ export function expensesReport(built, data, from, to) {
     if (!fee) continue;
     lines.push({ date: r.date, supplier: 'Stripe card fees', invoice: '', column: CATS.stripeFee[0], heading: 'Interest and bank charges',
       before: fee, hst: 0, total: fee, paid: 'Kept by Stripe from the payout', note: 'The fee on the card sales in this payout. Each sale is on the Stripe tab.',
-      pick: false, lineId: '', account: 'BMO', receipt: false, receiptUrl: '', receiptLabel: '', needsReceipt: false, canMark: false });
+      pick: false, lineId: '', account: 'BMO', receipt: false, receiptUrl: '', receiptLabel: '', needsReceipt: false, canMark: false, fee: true });
   }
   lines.sort((a, b) => a.date.localeCompare(b.date) || a.supplier.localeCompare(b.supplier));
 
@@ -65,12 +65,16 @@ export function expensesReport(built, data, from, to) {
   const loose = lines.filter(l => l.heading === UNSORTED);
   if (loose.length) headings.push(group(UNSORTED, loose));
 
+  const later = lines.filter(l => !l.lineId && !l.fee);
   const rep = receiptReport(built.bank, built.amex, from, to);
   const ends = a => (data.statements || []).filter(s => s.account === a).map(s => s.period_end).sort().slice(-1)[0] || null;
   return {
     from, to, lines, headings,
     totals: { count: lines.length, before: sum(lines, 'before'), hst: sum(lines, 'hst'), total: sum(lines, 'total') },
     unsorted: { count: loose.length, total: sum(loose, 'total') },
+    // The HST report counts HST only on statement lines (and scanned receipts). A TDG invoice whose card charge is
+    // on the next statement is listed here already, so say how much of the HST the report has not counted yet.
+    hstCheck: { counted: sum(lines.filter(l => l.lineId), 'hst'), later: sum(later, 'hst'), laterCount: later.length },
     noReceipt: { count: rep.total.missing, total: rep.total.missingTotal, purchases: rep.total.purchases },
     lastStatement: { BMO: ends('BMO'), AMEX: ends('AMEX') },
   };

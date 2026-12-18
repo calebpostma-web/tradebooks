@@ -5266,7 +5266,9 @@ function xpDraw(){
   }).join('');
   body.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:.8rem;margin-bottom:1rem">
       ${box('Spent, before HST', rpMoney(d.totals.before), 'What the business paid for, without the tax')}
-      ${box('HST paid', rpMoney(d.totals.hst), 'Comes back on the HST return')}
+      ${box('HST paid', rpMoney(d.totals.hst), d.hstCheck && d.hstCheck.laterCount
+        ? `${rpMoney(d.hstCheck.counted)} is on the HST report now. ${rpMoney(d.hstCheck.later)} is on ${d.hstCheck.laterCount} TDG invoice${d.hstCheck.laterCount === 1 ? '' : 's'} not on a card statement yet.`
+        : 'Comes back on the HST return. Same number as the HST report.')}
       ${box('Paid in all', rpMoney(d.totals.total), d.totals.count + ' lines')}
     </div>
     ${todo.length ? `<div class="card" style="padding:.8rem 1.1rem;border-left:4px solid var(--amber);font-size:.86rem">${todo.join('<br>')}</div>` : ''}

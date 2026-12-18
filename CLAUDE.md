@@ -1515,3 +1515,11 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   (15 per the other sources read; 14 for offices and stores). Whether a family business at home is treated
   differently was NOT confirmed. The $6,000 to Eve and Ada is the part a reviewer would question first; the
   timesheets (hours, dates, what was done) are what back it up. Nothing changed in the books for this; his call.
+- Caleb's answer (2:41 pm): the kids do not work on vehicles. They are in the PC Tires videos and help make them,
+  clean the shop and showroom after customers leave, put out the snacks, empty the garbage. They have timesheets.
+  Saved as `book_facts` id 5 so the Ask box can answer Andrea. Looked up the same day (ontario.ca): the 14 / 15
+  minimum ages do not apply to performers in the entertainment and advertising industry (video work); offices and
+  stores are 14 and the page shows no family-business exemption (not confirmed either way in the regulation), so the
+  cleaning by the two youngest is the weaker part. Student minimum wage (under 18, 28 h a week or less): $16.60 to
+  Sep 30 2026, $16.90 from Oct 1 → $3,000 ≈ 181 h, $5,000 ≈ 301 h at the May rate. Asked Caleb for photos of the
+  timesheets so the kids' pay can be entered in 💼 Payroll with hours and checked against what was paid.

@@ -1457,3 +1457,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   company saves about $3,100. He has NOT said to do it. If he does: a pay run in 💼 Payroll, paid from BMO by Dec 31,
   remitted with Andrea's by Jan 15.
 - Still to build for self-filed T4s: kids' rows in the payroll ledger (dates, gross, hours from their timesheets).
+- CORRECTED the same day (the $26,000 figure above is too high). Caleb: Andrea also worked at the hospital in 2026.
+  Household Libro account: 10 "CHATHAM-KENT" payroll deposits Feb 12 – Dec 3, net $3,590.21 (gross not known: her pay
+  stub's year-to-date has it). The "CANADA" deposits there are benefits, all income-tested on Caleb's + Andrea's net
+  income of the year before: $3,601.24 a month (= the maximum Canada Child Benefit + Ontario Child Benefit for five
+  children 6–17), $252 a month Ontario Trillium, $573.50 a quarter groceries benefit (was the GST credit).
+  I had missed the Ontario Child Benefit line ($26,865 family net income for Jul 2026 – Jun 2027, then 8¢ per dollar).
+  Reworked for Caleb (my arithmetic, Andrea taken as about $16,400): salary to him up to about $10,500 = no tax and no
+  benefit lost; up to about $19,000 = still no income tax or health premium (CPP about $920 each side), but 8¢ per
+  dollar of Ontario Child Benefit above the first line; from about $22,000 the Canada Child Benefit drops 23¢ per
+  dollar as well. A dividend counts at 115% for these benefits. He has not said what he will pay.

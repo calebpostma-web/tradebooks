@@ -5,7 +5,7 @@
 import { CATS } from './_bank.js';
 
 // Money out that never has a receipt: card payments, payroll, CRA, owner money, sales, bank fees, insurance, property tax
-const NO_RECEIPT_EXPECTED = new Set(['amexPay', 'wages', 'andreaLoan', 'craTax', 'shareholder', 'tireSales', 'consulting', 'lawn', 'keepChange', 'bank', 'insurance', 'propTax', 'priorQuarter', 'hstSalesSplit']);
+export const NO_RECEIPT_EXPECTED = new Set(['amexPay', 'wages', 'andreaLoan', 'craTax', 'shareholder', 'tireSales', 'consulting', 'lawn', 'keepChange', 'bank', 'insurance', 'propTax', 'priorQuarter', 'hstSalesSplit']);
 const r2 = n => Math.round(n * 100) / 100;
 const label = k => (CATS[k] && CATS[k][0]) || '';
 

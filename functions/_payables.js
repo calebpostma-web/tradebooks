@@ -62,7 +62,7 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
         out.push({ date: r.date, supplier: name, invoice: inv, column: CATS[p.category] ? CATS[p.category][0] : '', heading: HEADING[p.category] || '',
           expense: true, before: r2(p.amount), hst: h, total: r2(p.amount + h),
           paid: r.cash ? 'Cash (owed back to whoever paid)' : layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
-          note: `Part of one purchase of $${r2(total).toFixed(2)}: ${partsLabel(r.parts)}. ` + (r.note || ''), pick: false });
+          note: `Part of one purchase of $${r2(total).toFixed(2)}: ${partsLabel(r.parts)}. ` + (r.note || ''), pick: false, lineId: r.lineId, receipt: r.cells[3] || '', account: layout === 'bank' ? 'BMO' : 'AMEX', cat: p.category });
       });
       return;
     }
@@ -70,8 +70,9 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
       date: r.date, supplier: name.replace(/\s*\b(INV\d+|CM\d+)\b.*$/, '').trim() || name, invoice: inv,
       column: r.cat && CATS[r.cat] ? CATS[r.cat][0] : '', heading: r.cat ? (HEADING[r.cat] === null ? NOT_EXPENSE[r.cat] || 'Not an expense' : HEADING[r.cat] || '') : '',
       expense: !!(r.cat && HEADING[r.cat]), before: r2(total - hst), hst: r2(hst), total: r2(total),
-      paid: r.cash ? 'Cash (owed back to whoever paid)' : r.pending ? (layout === 'bank' ? 'BMO (scanned receipt, statement to come)' : 'Amex (scanned receipt, statement to come)') : layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
+      paid: r.cash ? 'Cash (owed back to whoever paid)' : r.pending ? ((layout === 'bank' ? 'BMO' : 'Amex') + (/\|RCPT\|/.test(r.lineId) ? ' (scanned receipt, statement to come)' : ' (statement to come)')) : layout === 'bank' ? 'BMO' : ('Amex' + (r.card && /ANDREA/i.test(r.card) ? " (Andrea's card)" : '')),
       note: (r.pick ? '❓ category not picked yet. ' : '') + (r.note || ''), pick: !!r.pick,
+      lineId: r.lineId, receipt: r.cells[3] || '', account: layout === 'bank' ? 'BMO' : 'AMEX', cat: r.cat || '',
     });
   };
   bRows.forEach(r => add('bank', r));

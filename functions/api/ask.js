@@ -207,7 +207,7 @@ export async function runAsk(env, userId, question, historyIn) {
     try { sheetId = (await env.DB.prepare('SELECT sheet_id FROM profiles WHERE user_id = ?').bind(userId).first())?.sheet_id || null; } catch (e) {}
     const where = `WHERE THINGS ARE (give these links when she asks where something is):
 - Books Google Sheet: ${sheetId ? 'https://docs.google.com/spreadsheets/d/' + sheetId : '(not connected)'}. One tab per quarter for each of: 🧾 Sales (sales journal), 💳 Stripe, 🛞 TDG, 🔁 E-transfers, 🏦 Bank, 🟦 Amex, 📕 Payables (AP journal + totals by heading), 🧮 HST, 🏠 Home Office; plus 📌 AR & AP and 💬 Questions. Tab names end with the quarter, e.g. "🧾 Sales Q3 Oct to Dec 2026". The tab list is along the bottom of the sheet.
-- The app (https://aibookkeeper.ca/app): 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines), Receipt Scanner.
+- The app (https://aibookkeeper.ca/app): 💸 Expenses (every purchase for a quarter, month or the fiscal year under the accountant's headings; click a heading for its lines; search by name or amount; receipt on each line; CSV / PDF). When she asks where the expenses are, or to see what was spent on something, send her there, not to the Google Sheet. 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines), Receipt Scanner.
 
 `;
     booksData = data;

@@ -52,6 +52,8 @@ header{
   scrollbar-width:none;
 }
 .tabs::-webkit-scrollbar{display:none}
+/* On a computer every tab shows (a second row if needed): none hidden off the right edge. Phones keep the sideways scroll. */
+@media (min-width:760px){.tabs{flex-wrap:wrap;overflow-x:visible}}
 .tab{
   padding:.85rem 1rem;font-size:.82rem;font-weight:400;color:var(--ink3);
   cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;
@@ -451,6 +453,8 @@ body:not(.scan-mode) .acct-grid .cat-btn{padding:.5rem .6rem;font-size:.85rem}
   body.print-reports .panel:not(#panel-reports){display:none!important}
   body.print-reports .rp-noprint{display:none!important}
   body.print-reports .rp-log-wrap{max-height:none!important;overflow:visible!important}
+  body.print-expenses .panel:not(#panel-expenses){display:none!important}
+  body.print-expenses .rp-noprint{display:none!important}
 }
 
 /* ── HOME / WHAT HAPPENED TODAY ── */
@@ -685,6 +689,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <button class="tab" onclick="showTab('taxai')"><span class="tab-icon">🧠</span>Tax Intelligence</button>
   <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
+  <button class="tab" onclick="showTab('expenses')"><span class="tab-icon">💸</span>Expenses</button>
   <button class="tab" onclick="showTab('household')"><span class="tab-icon">🏡</span>Household</button>
 </div>
 
@@ -2740,6 +2745,31 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 </div>
 </div>
 
+<div class="panel" id="panel-expenses">
+<div class="page">
+  <div class="page-header">
+    <h1 class="page-title">Expenses</h1>
+    <p class="page-sub">Everything the business paid for, in one place: the BMO and Amex statements, scanned receipts, TDG invoices and card fees. Click a heading to see what is in it. These are the same numbers as the HST report and the books sheet.</p>
+  </div>
+
+  <div class="card rp-noprint" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;padding:1rem 1.25rem">
+    <div class="field" style="margin:0"><label>Show</label>
+      <select id="xpPeriod" onchange="xpLoad()">
+        <option value="quarter" selected>This quarter</option><option value="lastquarter">Last quarter</option>
+        <option value="month">This month</option><option value="lastmonth">Last month</option>
+        <option value="fy">This fiscal year</option>
+      </select></div>
+    <div class="field" style="margin:0;flex:1;min-width:220px"><label>Find</label>
+      <input type="search" id="xpFind" placeholder="A name, an amount, an invoice number…" oninput="xpDraw()" autocomplete="off"></div>
+    <button class="btn btn-outline btn-sm" onclick="xpLoad()">↻ Refresh</button>
+    <button class="btn btn-outline btn-sm" onclick="xpCsv()">⬇ Download (CSV)</button>
+    <button class="btn btn-outline btn-sm" onclick="xpPrint()">🖨 Print / PDF</button>
+  </div>
+  <div id="xpStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
+  <div id="xpBody"></div>
+</div>
+</div>
+
 <div class="panel" id="panel-reports">
 <div class="page">
   <div class="page-header">
@@ -3980,7 +4010,7 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','household'][i]===t));
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','expenses','household'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
@@ -3988,6 +4018,7 @@ function showTab(t){
   if (t === 'invoice') { try { invNumberInit(); invRefreshOpenList(); invRenderPayments(); } catch(e) { console.warn(e); } }
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
+  if (t === 'expenses') { try { xpInit(); } catch(e) { console.warn(e); } }
   if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
   if (t === 'household') { try { hhInit(); } catch(e) { console.warn(e); } }
   if (t === 'taxfiling') { try { craTaxInit(); } catch(e) { console.warn(e); } }
@@ -5150,6 +5181,140 @@ function reportsPrint(){
   document.body.classList.add('print-reports');
   const pg = document.createElement('style'); pg.textContent = '@page{size:landscape;margin:12mm}'; document.head.appendChild(pg);
   const done = () => { document.body.classList.remove('print-reports'); pg.remove(); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
+// ════════════════════════════════════════════════════════════
+// EXPENSES — every purchase in a period under the accountant's headings
+// GET /api/reports/expenses?from&to  (Andrea, Dec 16: "Where do I look at all the expenses?")
+// ════════════════════════════════════════════════════════════
+let xpData = null, xpOpen = new Set();
+function xpInit(){ if (!xpData) xpLoad(); }
+async function xpLoad(){
+  const st = document.getElementById('xpStatus'), body = document.getElementById('xpBody');
+  const r = rpRange(document.getElementById('xpPeriod').value) || rpRange('quarter');
+  const from = rpYmd(r[0]), to = rpYmd(r[1]);
+  const token = localStorage.getItem(AUTH_KEY);
+  if (!token) { st.innerHTML = '<span style="color:var(--red)">Sign in required</span>'; return; }
+  st.textContent = 'Loading…';
+  try {
+    const res = await fetch(`${API_BASE}/reports/expenses?from=${from}&to=${to}`, { headers: { Authorization: 'Bearer ' + token } });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    xpData = d;
+    const ls = d.lastStatement || {};
+    st.innerHTML = `${fmtDate(d.from)} to ${fmtDate(d.to)} · ${d.totals.count} lines` +
+      ` · statements in: BMO to ${ls.BMO ? fmtDate(ls.BMO) : 'none yet'}, Amex to ${ls.AMEX ? fmtDate(ls.AMEX) : 'none yet'}`;
+    xpDraw();
+  } catch (e) {
+    st.innerHTML = `<span style="color:var(--red)">Could not load the expenses: ${esc(String(e.message || e))}</span>`;
+    body.innerHTML = '';
+  }
+}
+function xpMatch(l, q){
+  if (!q) return true;
+  const hay = [l.date, l.supplier, l.invoice, l.column, l.heading, l.paid, l.note, l.total.toFixed(2), l.before.toFixed(2)].join(' ').toLowerCase();
+  return q.split(/\s+/).every(w => hay.includes(w));
+}
+function xpReceipt(l, i){
+  if (l.receiptUrl) return `<a href="${esc(l.receiptUrl)}" target="_blank" rel="noopener">${esc(l.receiptLabel || 'Receipt')}</a>`;
+  if (l.receipt) return `<span style="color:var(--green)">✓ ${esc(l.receiptLabel || 'on file')}</span>`;
+  if (!l.needsReceipt) return '';
+  return l.canMark
+    ? `<span style="color:var(--amber)">none yet</span> <button class="btn btn-outline btn-sm rp-noprint" style="padding:.1rem .45rem;font-size:.72rem" onclick="xpHave(${i}, this)">I have it</button>`
+    : '<span style="color:var(--amber)">none yet</span>';
+}
+function xpLines(ls){
+  const d = xpData;
+  const td = 'padding:.3rem .5rem;border-bottom:1px solid var(--rule);vertical-align:top';
+  const num = td + ';text-align:right;white-space:nowrap';
+  return `<table style="width:100%;border-collapse:collapse;font-size:.8rem">
+    <thead><tr style="text-align:left;color:var(--ink3)"><th style="${td}">Date</th><th style="${td}">Who</th><th style="${td}">Column</th>
+      <th style="${num}">Before HST</th><th style="${num}">HST</th><th style="${num}">Total</th><th style="${td}">Paid from</th><th style="${td}">Receipt</th></tr></thead>
+    <tbody>${ls.map(l => `<tr>
+      <td style="${td};white-space:nowrap">${fmtDate(l.date)}</td>
+      <td style="${td}">${esc(l.supplier)}${l.invoice && !l.supplier.includes(l.invoice) ? ` <span style="color:var(--ink3)">${esc(l.invoice)}</span>` : ''}${l.pick ? ' <span title="Not sorted yet">❓</span>' : ''}${l.note ? `<div style="color:var(--ink3);font-size:.72rem;max-width:34rem">${esc(l.note)}</div>` : ''}</td>
+      <td style="${td}">${esc(l.column || '')}</td>
+      <td style="${num}">${rpMoney(l.before)}</td><td style="${num}">${l.hst ? rpMoney(l.hst) : ''}</td><td style="${num}">${rpMoney(l.total)}</td>
+      <td style="${td}">${esc(l.paid || '')}</td><td style="${td}">${xpReceipt(l, d.lines.indexOf(l))}</td></tr>`).join('')}</tbody></table>`;
+}
+function xpDraw(){
+  const d = xpData, body = document.getElementById('xpBody');
+  if (!d) return;
+  const q = (document.getElementById('xpFind').value || '').trim().toLowerCase();
+  const sum = (ls, k) => ls.reduce((s, l) => s + l[k], 0);
+  const box = (label, val, sub) => `<div class="card" style="flex:1;min-width:170px;padding:.8rem 1rem;margin:0"><div style="font-size:.75rem;color:var(--ink3)">${label}</div><div style="font-size:1.35rem;font-weight:700">${val}</div>${sub ? `<div style="font-size:.72rem;color:var(--ink3)">${sub}</div>` : ''}</div>`;
+  if (q) {
+    const hit = d.lines.filter(l => xpMatch(l, q));
+    body.innerHTML = `<div class="card" style="padding:1rem 1.25rem"><div style="margin-bottom:.6rem"><strong>${hit.length} line${hit.length === 1 ? '' : 's'} found</strong>` +
+      (hit.length ? ` · ${rpMoney(sum(hit, 'before'))} before HST · ${rpMoney(sum(hit, 'hst'))} HST · ${rpMoney(sum(hit, 'total'))} in all` : '') +
+      `</div>${hit.length ? xpLines(hit) : '<div style="color:var(--ink3)">Nothing in this period matches. Try a longer period.</div>'}</div>`;
+    return;
+  }
+  const todo = [];
+  if (d.unsorted.count) todo.push(`<strong>${d.unsorted.count}</strong> line${d.unsorted.count === 1 ? ' is' : 's are'} not sorted yet (${rpMoney(d.unsorted.total)}). <a href="#" onclick="showTab('statements');return false" class="rp-noprint">Sort them under Statements</a>`);
+  if (d.noReceipt.count) todo.push(`<strong>${d.noReceipt.count}</strong> of ${d.noReceipt.purchases} purchases have no receipt yet (${rpMoney(d.noReceipt.total)}). Open a heading and press “I have it”, or scan it.`);
+  const td = 'padding:.45rem .6rem;border-bottom:1px solid var(--rule)';
+  const num = td + ';text-align:right;white-space:nowrap';
+  const rows = d.headings.map((h, i) => {
+    const open = xpOpen.has(h.heading);
+    const cols = h.columns.length > 1 ? `<div style="color:var(--ink3);font-size:.74rem">${h.columns.map(c => `${esc(c.column || 'no column')} ${rpMoney(c.before)}`).join(' · ')}</div>` : '';
+    return `<tr style="cursor:pointer" onclick="xpToggle(${i})"><td style="${td}"><span style="display:inline-block;width:1rem">${open ? '▾' : '▸'}</span><strong>${esc(h.heading)}</strong> <span style="color:var(--ink3);font-size:.78rem">${h.count} line${h.count === 1 ? '' : 's'}</span>${cols}</td>
+      <td style="${num}">${rpMoney(h.before)}</td><td style="${num}">${h.hst ? rpMoney(h.hst) : ''}</td><td style="${num}">${rpMoney(h.total)}</td></tr>` +
+      (open ? `<tr><td colspan="4" style="padding:.3rem 0 .9rem 1.4rem;background:var(--paper2,transparent)">${xpLines(d.lines.filter(l => l.heading === h.heading))}</td></tr>` : '');
+  }).join('');
+  body.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:.8rem;margin-bottom:1rem">
+      ${box('Spent, before HST', rpMoney(d.totals.before), 'What the business paid for, without the tax')}
+      ${box('HST paid', rpMoney(d.totals.hst), 'Comes back on the HST return')}
+      ${box('Paid in all', rpMoney(d.totals.total), d.totals.count + ' lines')}
+    </div>
+    ${todo.length ? `<div class="card" style="padding:.8rem 1.1rem;border-left:4px solid var(--amber);font-size:.86rem">${todo.join('<br>')}</div>` : ''}
+    <div class="card" style="padding:1rem 1.25rem">
+      <div class="rp-noprint" style="text-align:right;font-size:.78rem;margin-bottom:.3rem"><a href="#" onclick="xpAll(true);return false">Open all</a> · <a href="#" onclick="xpAll(false);return false">Close all</a></div>
+      <table style="width:100%;border-collapse:collapse;font-size:.88rem">
+        <thead><tr style="text-align:left;color:var(--ink3);font-size:.78rem"><th style="${td}">Heading (as on the financial statements)</th><th style="${num}">Before HST</th><th style="${num}">HST</th><th style="${num}">Total</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="4" style="${td};color:var(--ink3)">No purchases in this period yet.</td></tr>`}</tbody>
+        ${rows ? `<tfoot><tr><td style="${td}"><strong>All expenses</strong></td><td style="${num}"><strong>${rpMoney(d.totals.before)}</strong></td><td style="${num}"><strong>${rpMoney(d.totals.hst)}</strong></td><td style="${num}"><strong>${rpMoney(d.totals.total)}</strong></td></tr></tfoot>` : ''}
+      </table>
+      <div style="font-size:.74rem;color:var(--ink3);margin-top:.7rem">Not in here because they are not expenses: payments to the Amex, payments to CRA, and money to or from the owners. Equipment is listed when it was bought; the tax estimate spreads it over the years.</div>
+    </div>`;
+}
+function xpToggle(i){ const h = xpData.headings[i].heading; if (xpOpen.has(h)) xpOpen.delete(h); else xpOpen.add(h); xpDraw(); }
+function xpAll(on){ xpOpen = new Set(on ? xpData.headings.map(h => h.heading) : []); xpDraw(); }
+async function xpHave(i, btn){
+  const l = xpData.lines[i];
+  if (!l || !l.canMark) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/statements/receipt`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify({ lineId: l.lineId, have: true }) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    // every part of a split purchase shares the line, so mark them all
+    xpData.lines.forEach(x => { if (x.lineId === l.lineId) { x.receipt = true; x.receiptLabel = 'on file'; x.needsReceipt = false; } });
+    const left = new Set(xpData.lines.filter(x => x.needsReceipt).map(x => x.lineId));
+    xpData.noReceipt.count = left.size;
+    xpData.noReceipt.total = [...left].reduce((s, id) => s + xpData.lines.filter(x => x.lineId === id).reduce((t, x) => t + x.total, 0), 0);
+    xpDraw();
+  } catch (e) { btn.disabled = false; toast('Could not save that: ' + (e.message || e)); }
+}
+function xpCsv(){
+  const d = xpData;
+  if (!d) { toast('Nothing to download yet'); return; }
+  const cols = [['date','Date'],['supplier','Who'],['invoice','Invoice'],['heading','Heading'],['column','Column'],['before','Before HST'],['hst','HST'],['total','Total'],['paid','Paid from'],['rc','Receipt'],['note','Notes']];
+  const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + (/^[=+\-@]/.test(s) && isNaN(Number(s)) ? "'" : '') + s.replace(/"/g, '""') + '"' : s; };
+  const lines = [cols.map(c => c[1]).join(',')].concat(d.lines.map(l => cols.map(c => q(c[0] === 'rc' ? (l.receiptUrl || (l.receipt ? l.receiptLabel || 'on file' : (l.needsReceipt ? 'none yet' : ''))) : l[c[0]])).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Expenses ${d.from} to ${d.to}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function xpPrint(){
+  if (!xpData) { toast('Nothing to print yet'); return; }
+  document.body.classList.add('print-expenses');
+  const done = () => { document.body.classList.remove('print-expenses'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   window.print();
 }

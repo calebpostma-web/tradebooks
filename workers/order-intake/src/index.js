@@ -32,6 +32,7 @@ import { uploadToDrive } from '../../../functions/_drive.js';
 import { parseReceiptEmail, receiptFilename, receiptFiles, receiptFromPdfLines } from '../../../functions/_receipt_email.js';
 import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, REPLY_SENDERS, proposalText } from '../../../functions/_email_reply.js';
 import { emailHtml, emailPlain } from '../../../functions/_email_format.js';
+import { readTdgPdf, fillTdgPdfFields } from '../../../functions/_tdg_pdf.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
@@ -314,6 +315,8 @@ export default {
           if (up.ok) { await env.DB.prepare('UPDATE tdg_docs SET drive_url = ?2 WHERE number = ?1').bind(doc.number, up.url).run(); filed = ' · PDF filed'; }
           else filed = ' · PDF not filed: ' + up.error;
         }
+        // The PO and the tires are only in the PDF: read them now, so the cost reaches the sale without a person
+        if (saved && pdf) { const m = await readTdgPdf(env, doc, bytesOf(pdf)); filed += m === 'ok' ? ' · PO and tires read' : ' · PDF ' + m; }
       } catch (e) { filed = ' · PDF not filed: ' + e.message; }
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'tdg', orderNo: doc.so, status: saved ? 'booked' : 'error',
         detail: `${doc.kind === 'credit' ? 'Credit memo' : 'Invoice'} ${doc.number} $${doc.amount.toFixed(2)}${filed}`, payload: doc });
@@ -409,6 +412,11 @@ export default {
       catch (e) { r = { ok: false, error: e.message }; }
       return new Response(JSON.stringify({ ok: r.ok, error: r.error, skipped: r.skipped, lines: r.lines, picks: r.picks, home: r.home }), { headers: { 'Content-Type': 'application/json' } });
     }
+    // Read a few more TDG PDFs for their PO / tires now (counts only)
+    if (url.pathname === '/tdg-pdf-fill') {
+      try { const uid = await booksUserId(env); return Response.json(uid ? await fillTdgPdfFields(env, uid, 3) : { error: 'no books account' }); }
+      catch (e) { return Response.json({ error: String(e && e.message || e).slice(0, 200) }, { status: 500 }); }
+    }
     // Paid-but-not-placed order check, on demand (counts only; alerts as the cron would)
     if (url.pathname === '/missed-orders') {
       const r = await findMissedOrders(env);
@@ -468,6 +476,9 @@ export default {
         console.log('missed-orders', JSON.stringify({ ok: r.ok, checked: r.checked, missed: (r.missed || []).length, reason: r.reason }));
         if (r.fresh && r.fresh.length) await sendAlert(env, missedOrdersEmail(r.fresh));
       } catch (e) { console.error('missed-order check failed', e.message); }
+      // TDG PDFs filed in Drive and never read for their PO / tires: two per run until none are left
+      try { const uid = await booksUserId(env); if (uid) { const f = await fillTdgPdfFields(env, uid, 2); if (f.tried || f.error) console.log('tdg-pdf', JSON.stringify(f)); } }
+      catch (e) { console.error('tdg pdf read failed', e.message); }
       return;
     }
     if (event.cron === WEEKLY_CRON || /^0 12 \* \* /.test(event.cron || '')) {

@@ -105,6 +105,19 @@ export function matchTdg(jobs, docs, today, links, findJob) {
       if (Math.abs(cents(near[a].amount) + cents(near[b].amount) - cents(j.order.tdg_total)) <= 1) { attach(near[a], j); attach(near[b], j); break outer; }
     }
   }
+  // The PO printed on the invoice is the website order it was placed under (read from the PDF, _tdg_pdf.js). Only
+  // for invoices nothing above claimed: tires changed at TDG, or a second invoice for the same order (a nut kit,
+  // an extra tire). It adds to that sale's cost; it never takes an invoice away from the match above.
+  const byPo = new Map(jobs.filter(j => j.order).map(j => [String(j.order.order_no).toUpperCase(), j]));
+  for (const d of invoices) {
+    if (docJob.has(d.number) || !d.po) continue;
+    const m = String(d.po).toUpperCase().match(/\bPCT-[A-Z0-9]{6}\b/);
+    const j = m && byPo.get(m[0]);
+    if (!j) continue;
+    if (!j.tdgDocs) j.tdgDocs = [];
+    if (!open.includes(j)) open.push(j);
+    attach(d, j); d.byPo = true;
+  }
   // Credit memos: a return against an earlier invoice of the same amount
   const creditOf = new Map();
   for (const c of credits) {

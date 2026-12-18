@@ -1588,3 +1588,11 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   (Ontario general minimum wage since Oct 1 2026), one rate for everyone, so the OK no longer asks for a rate.
   Told him the student rate ($16.90, under 18) exists if he would rather use it. When the rate changes on Oct 1 each
   year, update the six records.
+- Andrea asked (3:16 pm, through Caleb) whether the $10,000 is income or a dividend, and whether income means an
+  hourly wage. Answer given: salary, a set amount for the year, no hours (CRA's general policy is not to challenge pay
+  to an active shareholder-manager); not a dividend (counts at 115% for the benefit lines, so about $720 over the
+  $26,865 line, and the company gets no deduction). Offered to email it to her.
+- CORRECTION from Caleb (3:16 pm): **"This business isn't in the trust."** Postma Contracting Inc (which PC Tires
+  operates under) is NOT held by the family trust. Earlier notes here that talk about dividends "through the trust"
+  for this company are wrong; the trust is a separate matter (its T3 is still on the self-filing list). Who holds the
+  PCI shares was not asked.

@@ -1494,3 +1494,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   As one monthly pay it would take CPP $577.65 and a large income tax. Payroll is not in D1 (no payroll tables):
   it lives in the books sheet through `functions/api/payroll/*` (employees, calculate, run, remit, t4).
   Not checked yet: whether Caleb is in the employee roster (a run needs his date of birth for the CPP age test).
+- 2:35 pm: the roster is `profiles.employees` (JSON, user 3; mirrored to the ⚙️ Config tab), written through
+  `POST /api/payroll/employees`. It held only Andrea (plus two inactive duplicates of her). Added through the live app:
+  **Caleb Postma** (relationship other, EI exempt, monthly, TD1 codes 1) and **Jonah Postma** (child, monthly; over 18 so
+  CPP applies). No SINs entered (never type them; Caleb or Andrea add them before T4s).
+  Preview of Caleb's run on the live engine (`POST /api/payroll/calculate` with employeeId, periodStart 2026-01-01,
+  periodEnd 2026-12-31, `adjustment: 10000`; nothing saved): gross 10,000, CPP 386.75, tax 0, net 9,613.25,
+  remittance 773.50, 12 periods, exemption 3,500. The response has a `needsBonusConfirm` flag: read run.js before the
+  real run. Gross on these routes = work-log hours × rate + `adjustment`, so a salary with no hours goes in as adjustment.
+- Caleb (Dec 18): every one of the kids should be on the roster even if not paid. Still to add: the five under 18
+  (Akiya, Avienda, Ada, Eve and one more); their dates of birth were asked for, not known here.

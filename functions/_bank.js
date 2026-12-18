@@ -87,6 +87,7 @@ const NOTE_COL = 39;   // column AN, past her last column in both layouts
 // `pick: true` = it varies by what was bought, so it's a suggestion she confirms.
 export const VENDOR_RULES = [
   { re: /GOOGLE \*?ADS|GOOGLE ADS/, name: 'Google Ads', cat: 'onlineAds' },
+  { re: /\bPREMA\b/, name: null, cat: 'shopSupply' },   // install supplies (Caleb, Dec 7): a scanned Prema bill needs no pick
   { re: /APPLE\.COM|ANTHROPIC|CLAUDE\.AI|OPENAI|CHATGPT|NAMECHEAP|GOOGLE \*(GSUITE|WORKSPACE|GOOGLE ONE)/, name: null, cat: 'dues' },
   { re: /BELL MOBILITY|BELL CANADA|ROGERS|TELUS|FIDO|KOODO|FREEDOM MOB|TSI INTERNET|VOIP/, name: null, cat: 'telephone' },
   { re: /PETRO-?CANADA|SHELL|ESSO|PIONEER|ULTRAMAR|HUSKY|SUNOCO|MOBIL|FLYING J|ONROUTE|GAS BAR|TRUCK STOP|CENTRAL ONTARIO FS|1220130 ONTARIO|FAS GAS|CIRCLE K/, name: null, cat: 'fuel' },

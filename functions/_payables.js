@@ -46,7 +46,7 @@ export function payablesRows(bRows, aRows, tdgDocs, stmts, from, to) {
   const add = (layout, r) => {
     if (!r.lineId || !r.cells[0] || !inR(r.date)) return;
     if (r.cat && HEADING[r.cat] === null && !(r.parts && r.parts.length > 1)) return;   // card payments, CRA, owner money: not purchases
-    if (r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(r.cat)) return;
+    if (r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['tireSales', 'consulting', 'lawn', 'keepChange', 'priorQuarter'].includes(r.cat)) return;   // money in, not a purchase
     const total = r.cash ? r.cashTotal : layout === 'bank' ? -r.cells[2] : r.cells[2];      // purchase = positive, refund = negative (cash: $0 through the bank)
     if (layout === 'bank' && r.cells[2] > 0 && !r.cat) return;       // money in with no category: not a purchase
     const hst = +(r.cells[layout === 'bank' ? CATS.hstPaid[1] : CATS.hstPaid[2]] || 0);

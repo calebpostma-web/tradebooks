@@ -1407,6 +1407,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Amex tabs show "✓ on file" too (before, only the app did).
 - Oct-Dec on Dec 17: BMO 27 purchases / 14 missing ($2,822.40); Amex 186 / 40 missing ($7,283.21).
 
+## Bills scanned now, paid by e-transfer later (2026-12-18)
+
+- Caleb scanned a Prema invoice on /go (receipt 31, Dec 16, $290.35, HST $33.40, account BMO); Prema is paid by
+  e-transfer, often more than a week after the bill. Before: the scanner match looked only 2 days back / 7 days ahead, and
+  the pending receipt line and the pending e-transfer line could both count the bill until the statement came.
+- Now (`_bank.js`): `paidLaterTo` in `attachReceipts` = an "E-transfer to <vendor>" row whose name holds the first word of
+  the receipt's vendor may take a scanned receipt up to 45 days older (same amount); `receiptLines` drops the pending
+  receipt line once a done e-transfer OUT of that amount to that vendor exists (`withPendingBmo` passes `data.etransfers`).
+  Emailed receipts already had 45 days. Tested on a synthetic Prema case (/tmp/t_prema.mjs), not yet seen live:
+  check after the $290.35 e-transfer goes out.
+
 ## Direction (Caleb, 2026-12-17): "We aren't making QuickBooks. We are making a kickass spreadsheet."
 
 - Said right after approving a "Fix…" link for typed payments. I first read it as "no more app screens, make the

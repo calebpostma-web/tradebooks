@@ -578,6 +578,9 @@ export function attachMarks(rows, marks) {
   return rows;
 }
 
+/** True when a Bank row is an e-transfer sent to the vendor a receipt names (first word of the vendor's name). */
+const firstWord = v => (String(v || '').toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
+const paidLaterTo = (rowName, vendor) => { const w = firstWord(vendor); return !!w && /^e-?transfer to /i.test(String(rowName || '')) && String(rowName).toLowerCase().includes(w); };
 export function attachReceipts(rows, layout, receipts) {
   if (!receipts || !receipts.length) return rows;
   const used = new Set();
@@ -588,7 +591,10 @@ export function attachReceipts(rows, layout, receipts) {
     if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
     const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
     if (!(mag > 0)) continue;
-    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (/^email/.test(x.source || '') ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (/^email/.test(x.source || '') ? 45 : 7))))
+    // A supplier's bill is scanned when it comes and paid by e-transfer days or weeks later (Prema): for an
+    // e-transfer sent to the vendor named on the receipt, the receipt may be up to 45 days older than the payment.
+    const billLater = x => /^email/.test(x.source || '') || paidLaterTo(r.cells[1], x.vendor);
+    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (billLater(x) ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (billLater(x) ? 45 : 7))))
       .sort((a, b) => Math.abs(dayDiff(a.rcpt_date || r.date, r.date)) - Math.abs(dayDiff(b.rcpt_date || r.date, r.date)))[0];
     if (!cand) continue;
     used.add(cand.id);
@@ -624,7 +630,7 @@ export function attachReceipts(rows, layout, receipts) {
 const addDaysYmd = (ymd, n) => new Date(Date.parse(ymd + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export function withPendingBmo(sl, data, today) {
   const bmo = withTypedDeposits(sl.filter(l => l.account === 'BMO'), data);
-  const rc = [...receiptLines(data, 'BMO', sl), ...receiptLines(data, 'CASH', sl)];
+  let rc = [...receiptLines(data, 'BMO', sl), ...receiptLines(data, 'CASH', sl)];
   const ends = (data.statements || []).filter(s => s.account === 'BMO').map(s => s.period_end).sort();
   const end = ends.length ? ends[ends.length - 1] : null;
   if (!end) return [...bmo, ...rc];
@@ -648,6 +654,8 @@ export function withPendingBmo(sl, data, today) {
     if (dup) { usedNear.add(dup); continue; }
     add(e.et_date, e.direction === 'out' ? 'INTERAC e-Transfer Sent' : 'INTERAC e-Transfer Received', e.direction === 'out' ? -e.amount : +e.amount, 'ET');
   }
+  // A scanned bill whose e-transfer has since gone out is that e-transfer's line, not a second one
+  rc = [...receiptLines(data, 'BMO', [...sl, ...out], data.etransfers), ...receiptLines(data, 'CASH', sl)];
   return [...bmo, ...[...out, ...rc].sort((a, b) => a.line_date.localeCompare(b.line_date))];
 }
 
@@ -663,7 +671,7 @@ export function withPendingAmex(sl, data) {
 // bank, the expense and its HST in their columns, and the money owed back to whoever paid (Andrea Loan).
 const lastEnd = (data, acct) => (data.statements || []).filter(s => s.account === acct).map(s => s.period_end).sort().slice(-1)[0] || null;
 const accountOf = a => /cash/i.test(a || '') ? 'CASH' : /amex|american express/i.test(a || '') ? 'AMEX' : /bmo|debit|bank|chequ/i.test(a || '') ? 'BMO' : null;
-function receiptLines(data, account, sl) {
+function receiptLines(data, account, sl, etransfers) {
   const recs = (data.receipts || []).filter(x => x.total > 0 && x.rcpt_date && accountOf(x.account) === account);
   if (!recs.length) return [];
   const end = account === 'CASH' ? null : lastEnd(data, account);
@@ -672,6 +680,10 @@ function receiptLines(data, account, sl) {
     if (account !== 'CASH') {
       if (end && x.rcpt_date <= addDaysYmd(end, -3)) continue;          // its statement is in: the receipt goes on its line there
       if (sl.some(l => Math.abs(Math.abs(l.amount) - x.total) < 0.011 && dayDiff(x.rcpt_date, l.line_date) >= -2 && dayDiff(x.rcpt_date, l.line_date) <= 7)) continue;
+      // paid later by e-transfer to the vendor on the receipt (same amount, up to 45 days after the bill)
+      const w = firstWord(x.vendor);
+      if (w && (etransfers || []).some(e => e.done && e.direction === 'out' && Math.abs(e.amount - x.total) < 0.011 && String(e.name || '').toLowerCase().includes(w)
+        && dayDiff(x.rcpt_date, e.et_date) >= -5 && dayDiff(x.rcpt_date, e.et_date) <= 45)) continue;
     }
     out.push({ id: (account === 'CASH' ? 'CASH|RCPT|' : 'PENDING|RCPT|') + x.id, statement_id: null, account: account === 'AMEX' ? 'AMEX' : 'BMO',
       line_date: x.rcpt_date, description: x.vendor || 'Receipt', amount: account === 'AMEX' ? x.total : account === 'CASH' ? 0 : -x.total,

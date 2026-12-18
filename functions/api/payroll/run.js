@@ -88,7 +88,11 @@ async function handlePost({ request, env }) {
   // the screen has to say so. Otherwise it's almost always hours dated
   // outside the period (Andrea's 300 h dated on the pay day).
   const isBonus = !!body.isBonus;
-  if (wlEntries.length === 0 && !isBonus) {
+  // Wages for hours kept on paper timesheets (the kids' 2026 pay, entered
+  // after the fact from the bank lines): no Work Log entries, not a bonus.
+  // The note says what the pay was for and becomes the Work Description.
+  const paperNote = String(body.workNote || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+  if (wlEntries.length === 0 && !isBonus && !paperNote) {
     return json({ ok: false, needsBonusConfirm: true,
       error: 'There are no Work Log hours in this period, only the Adjustment amount. If these are hours worked, log them in the Work Log dated inside this period (the last day the work was done) and Preview again. If this really is a bonus or extra pay with no hours, tick "This is a bonus / extra pay" and commit again.' }, 400);
   }
@@ -118,7 +122,7 @@ async function handlePost({ request, env }) {
   // Build Payroll row (20 data columns B-U)
   const businesses = [...new Set(wlEntries.map(e => e.business).filter(Boolean))];
   const businessDisplay = businesses.length === 0 ? 'Postma' : businesses.length === 1 ? businesses[0] : 'Multi';
-  const workDescription = buildWorkDescription(wlEntries, adjustment, isBonus)
+  const workDescription = (wlEntries.length === 0 && paperNote ? paperNote : buildWorkDescription(wlEntries, adjustment, isBonus))
     + (result.cppRecovery > 0 ? ` · CPP incl. $${result.cppRecovery.toFixed(2)} correction (earlier under-deduction)` : '');
   const avgRate = totalHours > 0 ? round2(wlGross / totalHours) : '';
 

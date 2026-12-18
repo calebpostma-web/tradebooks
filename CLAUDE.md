@@ -1485,3 +1485,12 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   gross $10,000, CPP $386.75, income tax $0, no EI (same as Andrea's pay), net $9,613.25; remittance $773.50 on top of
   Andrea's $1,150.36 = $1,923.86 due Jan 15 2027. Whether to go above $10,000 is still open (they were told: a new
   free amount opens Jan 1, so go over only if they need more than about $10,000 a year at home; never past ~$21,900).
+- 2:31 pm: Caleb confirmed the $10,000 ("the other little bit" to be decided in a few days). Andrea was emailed the
+  plan from calebpostma@ (pay $10,000, hold back CPP $386.75, move $9,613.25 by Dec 31, CRA $1,923.86 by Jan 15) and
+  told Claude will enter the pay run once the transfer date is known.
+  HOW TO ENTER IT (`functions/_payroll.js` `calculatePayRun`): the engine prorates the CPP exemption per pay period
+  ($3,500 ÷ pays per year × periods covered) and annualises the tax the same way, so the run MUST carry
+  periodStart 2026-01-01 and periodEnd 2026-12-31 (12 monthly periods → exemption $3,500 → CPP $386.75, tax $0).
+  As one monthly pay it would take CPP $577.65 and a large income tax. Payroll is not in D1 (no payroll tables):
+  it lives in the books sheet through `functions/api/payroll/*` (employees, calculate, run, remit, t4).
+  Not checked yet: whether Caleb is in the employee roster (a run needs his date of birth for the CPP age test).

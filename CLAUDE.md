@@ -1584,3 +1584,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   "Tip from … : not the shop's money" under Andrea Loan, no HST, off the sales. The money stays on record (see "Cash
   tips", Dec 15). Ethan G P Grimmer $20 "thank you for trying!" (Dec 18) saved that way on Caleb's word.
 - Live after the push: the no-invoice list is empty; #5076 = $491.00 paid, HST $56.49; #5063 unchanged. bench2: no slower.
+- Caleb (2:58 pm): "Minimum wage is the way to do it. Less arguing then." All six kids' `defaultRate` set to $17.95
+  (Ontario general minimum wage since Oct 1 2026), one rate for everyone, so the OK no longer asks for a rate.
+  Told him the student rate ($16.90, under 18) exists if he would rather use it. When the rate changes on Oct 1 each
+  year, update the six records.

@@ -1480,3 +1480,8 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   for one child + $2,200 each); Canada Child Benefit full to $38,237. CPP has no income line and goes the other way
   (built from pay; a full year needs $74,600 of pay). Fallback for teeth above the line: the federal dental plan
   (family income under $90,000, no co-pay under $70,000, only without other dental insurance).
+- Dec 18, 2:08 pm: the $10,000 salary to Caleb for 2026 is agreed ("a no-brainer ... just do that"). NOT yet paid and
+  NOT yet in 💼 Payroll: enter the pay run on the day the money leaves BMO (must be by Dec 31). As one annual pay:
+  gross $10,000, CPP $386.75, income tax $0, no EI (same as Andrea's pay), net $9,613.25; remittance $773.50 on top of
+  Andrea's $1,150.36 = $1,923.86 due Jan 15 2027. Whether to go above $10,000 is still open (they were told: a new
+  free amount opens Jan 1, so go over only if they need more than about $10,000 a year at home; never past ~$21,900).

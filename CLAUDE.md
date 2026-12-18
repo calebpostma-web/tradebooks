@@ -1527,3 +1527,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   it where it is." The kids' 2026 pay stays as wages at the amounts paid; no hours check, no reclassifying. Do not
   raise it again. T4s = amounts paid, box 14. Still open: the four payments are not rows in 💼 Payroll yet (asked
   whether to enter them as paid, from the bank lines).
+- 2:50 pm (Caleb: "Yes"): the kids' six payments are in 💼 Payroll rows 15–20, entered through `/api/payroll/run`
+  from the BMO lines: Ada $3,000 and Eve $3,000 (May 29), Akiya $2,000 (May 29) + $3,000 (Jul 6), Avienda $2,000
+  (May 29) + $3,000 (Jun 8). No CPP (under 18), no EI, no tax, net = gross. `/api/payroll/t4?year=2026` now gives
+  5 slips, box 14 total $28,000 (Andrea $12,000, box 16 $575.18).
+  - run.js takes `workNote` (d3de897): pay for hours kept on paper timesheets, with no Work Log entries, is saved
+    with that text as the Work Description instead of "Bonus / extra pay — no hours". No screen for it yet.
+  - The four kids have `td1IncomeBelowClaim: true` (TD1 box "income for the year below the claim amount" → no tax
+    held back). True only while each one's 2026 pay stays under the basic amount ($16,452 federal). Without it a
+    $3,000 lump sum is taxed as if it were a month's pay.
+  - Each run also wrote a 📒 Transactions row (−net, Wages, ref PAY-…), as Andrea's runs do. The Bank tab already
+    had these lines as wages (her picks), so the statements side did not change.
+  - One run failed on a Google read (six in a row) before writing anything; retried after 20 s, wrote once.
+- Caleb (2:45 pm): he may raise the pay of the older two girls (Avienda, Akiya) for the cleaning / organizing they
+  have done. Not decided, no amount yet. Paid by Dec 31 = 2026 income on the T4.

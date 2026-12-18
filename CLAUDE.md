@@ -1541,3 +1541,46 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   - One run failed on a Google read (six in a row) before writing anything; retried after 20 s, wrote once.
 - Caleb (2:45 pm): he may raise the pay of the older two girls (Avienda, Akiya) for the cleaning / organizing they
   have done. Not decided, no amount yet. Paid by Dec 31 = 2026 income on the T4.
+
+## Kids' hours page (2026-12-18; Caleb: "I actually need to make a system that is a little easier to use")
+
+- The kids have Chromebooks, no phones (and won't while they live at home). Asked Caleb three things: a simple page
+  (not email), hours count only after a parent's OK, the 2026 timesheets are on paper.
+- **aibookkeeper.ca/hours?k=<private key>** (`hours.html` at the repo root; `functions/_hours.js`,
+  `functions/api/hours/index.js`, no sign-in: the key in the link says whose books). A kid taps their name (remembered
+  on that Chromebook; "I am someone else" switches), the day (today, yesterday, or up to 14 days back), how long
+  (15 min steps, 8 h an entry, 10 h a day), what they did (shop, showroom, garbage, snacks, organizing, video, or
+  their own words) and Save. Their own list shows Waiting / Checked ✓ / Not counted (with the reason); a waiting entry
+  can be taken back. The page can only add hours for roster people with relationship `child`.
+- Table `kid_hours` (migration 0030, run): pending | approved | refused | removed; nothing is deleted.
+  The key is `app_settings.hours_link:<userId>` (made on first use; `POST /api/hours/review {newLink:true}` replaces it
+  and the old link stops working). NEVER print the link or the key in chat or notes: Caleb copies it from the app.
+- **The OK** (`functions/api/hours/review.js`, signed in): Payroll → Work Log has a card "Hours the kids wrote down"
+  (per kid: entries, total, $ an hour, "✓ OK these hours", "Not right…") with the link and a Copy button; the phone app
+  (/go) has a "Kids' hours" button with the count. An OK writes one 📝 Work Log row per entry (business PCTires, audit
+  `entered:<when the kid saved it>|by:hours-page|approved:<when>|by:<user>`), so pay runs pick the hours up as usual.
+  A rate typed on the card becomes that kid's `defaultRate`. Rates are all 0 today, so the first OK asks for one
+  (student minimum wage is $16.90, general $17.95: Caleb picks).
+- Checked live: the page loads and lists the six kids; refusals (bad link, future day, no task, over 8 h, not a kid,
+  approving nothing); one add → shown as waiting → approve refused for want of a rate → taken back (my test row was
+  then deleted from D1). NOT run live: a real OK (it writes to the Work Log) and "Not right…".
+- Not done: the paper timesheets for 2026 (Caleb sends photos; they go into the Work Log dated as worked; those dates
+  sit inside pay periods already run, so log-work will ask `allowPaidPeriod`); a line in Monday's email when hours are
+  waiting; a hint on the kids' page when school/family web filters block it (aibookkeeper.ca must be allowed).
+
+## Dec 18, 2:50 pm: Sara Carrington's 10 cents, Ethan Grimmer's tip
+
+- Caleb's screenshot of /go "Money with no invoice": Sara Carrington $491.00 e-transfer (Dec 17) with her two orders
+  #5063 (Dec 12) and #5076 (Dec 17), both $491.10 and both "paid". The website records "E-transfer (received)" for the
+  full invoice when the order is placed; she sent $491.10 for the first and $491.00 for the second. The exact-amount
+  rule tied the first and left the second e-transfer with no home, while #5076 showed paid by money that never came.
+- `matchEtransfers` rule 0b (`_etransfer.js`): a website- or app-recorded e-transfer payment, same name, within 5 days,
+  where up to $1 LESS came → that payment, at what really came (`p.shortBy`). `finishJob` (`_jobs.js`): when the
+  balance left is exactly that shortfall (≤ $1, no price change by hand) the sale becomes what was paid (`roundedDown`,
+  HST scaled), nothing owing, status says "$0.10 less than the invoice came: rounded down by the customer". Caleb:
+  he is not chasing a dime. Over $1 short stays on the list for a person to decide.
+- **"It was a tip"** on an e-transfer in the list (Reports and /go): `POST /api/money/link {source, none:true,
+  reason:'tip'}` → `money_links` reason `tip` → e-transfer row kind `tip` (never matched to a sale) → Bank row
+  "Tip from … : not the shop's money" under Andrea Loan, no HST, off the sales. The money stays on record (see "Cash
+  tips", Dec 15). Ethan G P Grimmer $20 "thank you for trying!" (Dec 18) saved that way on Caleb's word.
+- Live after the push: the no-invoice list is empty; #5076 = $491.00 paid, HST $56.49; #5063 unchanged. bench2: no slower.

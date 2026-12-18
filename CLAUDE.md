@@ -1474,3 +1474,9 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Nov 19, to the cent). Pension and union dues come off before net income, so the hospital adds only about $3,170 to
   her net income at that date. Still to come in 2026: the Dec 3 pay (net $731.21, gross not seen) and the Dec 17 and
   Dec 31 paydays. Her 2026 net income lands near $16,000 – $16,500, so the $10,500 / $19,000 figures above hold.
+- Andrea asked (Dec 18) what household income keeps the child benefit, CPP and Healthy Smiles at the maximum. The
+  lines, on family net income (ontario.ca / CRA, rules in force from Jul 2026; next July's will be a little higher):
+  Ontario Child Benefit full to $26,865; Healthy Smiles Ontario for five children $37,865 (all or nothing: $29,065
+  for one child + $2,200 each); Canada Child Benefit full to $38,237. CPP has no income line and goes the other way
+  (built from pay; a full year needs $74,600 of pay). Fallback for teeth above the line: the federal dental plan
+  (family income under $90,000, no co-pay under $70,000, only without other dental insurance).

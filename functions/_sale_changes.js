@@ -165,6 +165,7 @@ export async function linkMoney(env, input, ctx) {
   if (input.none) {
     await env.DB.prepare(`INSERT INTO money_links (source, job_key, reason) VALUES (?1,NULL,?2)
       ON CONFLICT(source) DO UPDATE SET job_key = NULL, reason = excluded.reason, created_at = datetime('now')`).bind(source, clean(input.reason, 200) || 'no invoice wanted').run();
+    if (/^tip\b/i.test(input.reason || '')) rebuildTabs(ctx, item.date);   // the Bank row changes: no longer a sale
     return { status: 200, body: { ok: true, hidden: true } };
   }
   const j = findJobIn(f.built.jobs, input.key);

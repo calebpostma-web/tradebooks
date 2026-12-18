@@ -216,6 +216,9 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     // 0a. Tied by hand to a sale ("make the invoice" / "it's this invoice" in the app)
     const lk = links.get('et:' + e.id);
     if (lk && !lk.job_key) row.noInvoice = lk.reason || 'no invoice';
+    // Marked by hand as a tip to whoever did the work (Ethan Grimmer's $20 "thank you for trying!", Dec 18):
+    // money in, but not the shop's and not a sale, so it is never matched to one.
+    if (lk && !lk.job_key && /^tip\b/i.test(lk.reason || '')) { row.kind = 'tip'; row.note = 'A tip for whoever did the work: not a sale, no HST'; continue; }
     const tied = lk && lk.job_key ? findJob(lk.job_key) : null;
     if (tied) {
       const p = tied.payments.find(p => recorded(p) && covers(p, e)) || tied.payments.find(p => typedCash(p) && covers(p, e));
@@ -228,6 +231,20 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     //    $50 typed on Max Broadbent's order the next day). A payer with another name gets its turn after pass 1.
     const site = sameMoney(e).filter(x => x.sc >= 2)[0];
     if (site) { linkSite(row, site, e); continue; }
+    // 0b. The website recorded the e-transfer at the invoice total and a little less came (Sara Carrington, Dec 17:
+    //     $491.10 on the order, $491.00 sent, so the $491 sat in "money with no invoice" while the order showed paid
+    //     by money that never came). Same name, within 5 days, up to $1 short: it is that payment, at what really came.
+    const shortPay = typed.filter(x => recorded(x.p) && x.p.amount > cents(e.amount) && x.p.amount - cents(e.amount) <= 100
+      && Math.abs(daysBetween(x.p.date, e.et_date)) <= 5)
+      .map(x => ({ ...x, sc: nameScore(x.j.name, e.name) })).filter(x => x.sc >= 2)
+      .sort((a, b) => b.sc - a.sc || Math.abs(daysBetween(a.p.date, e.et_date)) - Math.abs(daysBetween(b.p.date, e.et_date)))[0];
+    if (shortPay) {
+      const by = shortPay.p.amount - cents(e.amount);
+      shortPay.p.shortBy = by; shortPay.p.amount = cents(e.amount);
+      shortPay.p.note = ((shortPay.p.note || '') + ` ($${(by / 100).toFixed(2)} less came than was recorded)`).trim();
+      linkSite(row, shortPay, e); touched.add(shortPay.j);
+      continue;
+    }
     // 0c. Same name, same amount, within 5 days, but typed on the sale as cash: it is this e-transfer
     const asCash = typed.filter(x => typedCash(x.p) && x.p.amount === cents(e.amount) && Math.abs(daysBetween(x.p.date, e.et_date)) <= 5)
       .map(x => ({ ...x, sc: nameScore(x.j.name, e.name) })).filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
@@ -277,7 +294,7 @@ export const ETRANSFER_HEADER = ['Date', 'Name', 'Money in', 'Money out', 'What 
 
 export function etransferTabValues(q, rows, syncedAt) {
   const inQ = d => d >= q.start && d <= q.end;
-  const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', refund: 'Refund to a customer', notice: 'Notice only' };
+  const label = { sale: 'Customer payment', 'unmatched-in': 'Money in, no sale found', prema: 'Prema (supplier)', owner: 'Owner / pay', 'other-out': 'Money out, label it', refund: 'Refund to a customer', notice: 'Notice only', tip: 'Tip (not a sale)' };
   const qRows = rows.filter(r => inQ(r.e.et_date));
   const claims = qRows.some(r => r.e.needs_claim);
   const out = [

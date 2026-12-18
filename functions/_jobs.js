@@ -339,6 +339,15 @@ function finishJob(j, hstByLine) {
       const x = -j.balance, xh = Math.round(x * 13 / 113);
       j.surcharge = x; j.total += x; j.hst += xh; j.subtotal = j.total - j.hst; j.balance = 0;
     }
+    // A recorded e-transfer came a few cents short (the customer rounded down, see matchEtransfers 0b):
+    // the sale is what was paid, nothing is owed, and nobody is chased for a dime.
+    j.roundedDown = 0;
+    const shortBy = j.payments.reduce((s, p) => s + (p.shortBy || 0), 0);
+    if (shortBy > 0 && j.balance === shortBy && j.balance <= 100 && j.total > j.balance && !(j.adjust && j.adjust.action === 'price')) {
+      const was = j.total;
+      j.total -= j.balance; j.hst = Math.round(j.hst * j.total / was); j.subtotal = j.total - j.hst;
+      j.roundedDown = j.balance; j.balance = 0;
+    }
     const depPaid = j.payments.filter(p => /-DEP\b/.test(p.desc || '')).reduce((t, p) => t + p.amount, 0);
     j.deposit = o && o.deposit > 0 ? c(o.deposit) : depPaid;
     j.stripeFee = j.payments.reduce((s, p) => s + (p.fee || 0), 0);
@@ -367,6 +376,7 @@ function finishJob(j, hstByLine) {
     else j.status = 'Not paid';
     j.methods = [...new Set(j.payments.map(p => p.method))].join(', ');
     if (j.priceNote) j.status += j.priceNote;
+    if (j.roundedDown) j.status += ` ($${d(j.roundedDown).toFixed(2)} less than the invoice came: rounded down by the customer)`;
 
     // Cancelled order: the sale becomes what we kept (HST 13/113 of it); nothing more is owed
     if (j.adjust && j.adjust.action === 'cancel') {

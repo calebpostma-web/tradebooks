@@ -4223,7 +4223,7 @@ async function goNoInv(force){
   const rows = x.items.map((it, i) => `<div class="grow"><div class="r1"><span>${esc(it.who || it.label || it.how)}</span><span>${goMoneyFmt(it.amount)}</span></div>
       <div class="r2">${goDay(it.date)} · ${esc(it.how)}${it.memo ? ' · “' + esc(it.memo) + '”' : ''}</div>
       <div id="goNi${i}">${it.typed ? '<div class="r2">Typed in from the BMO app. Say which invoices it paid under Reports on the computer (“It paid these invoices…”).</div>' : `<button class="gwide go" onclick="goNiMake(${i})">Make the invoice</button>
-        <div class="gact"><button onclick="goNiTie(${i})">It's on an invoice</button><button onclick="goNiHideAsk(${i})">No invoice needed</button></div>`}</div></div>`).join('')
+        <div class="gact"><button onclick="goNiTie(${i})">It's on an invoice</button><button onclick="goNiHideAsk(${i})">No invoice needed</button></div>${/^et:/.test(it.source) ? `<button class="gwide" onclick="goNiTipAsk(${i})">It was a tip</button>` : ''}`}</div></div>`).join('')
     || '<div class="grow"><div class="r1"><span>Every deposit this quarter has an invoice</span><span>✓</span></div></div>';
   box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">In the bank since ${goDay(x.from)}, counted as a sale, no invoice</div><div class="gtot">${x.items.length ? goMoneyFmt(x.total) : '$0'}</div>${rows}
     <button class="gwide" onclick="goNoInv(true)">↻ Refresh</button>`;
@@ -4256,6 +4256,14 @@ function goNiTie(i){
 async function goNiTieSave(i, n){
   const it = goNi.items[i], s = it && (it.suggest || [])[n]; if (!s) return;
   try { const out = await saleApi('/money/link', { source: it.source, key: s.key }); toast('Tied to ' + out.label, 5000); goNoInv(true); } catch (e) { toast(e.message, 7000); }
+}
+function goNiTipAsk(i){
+  const el = document.getElementById('goNi' + i); if (!el) return;
+  el.innerHTML = `<div class="r2" style="margin-top:.8rem">A tip belongs to whoever did the work, not the shop. It comes off the sales (no HST) and is kept on record as money owed to them.</div><button class="gwide go" onclick="goNiTip(${i})">Yes, it was a tip</button><button class="gwide" onclick="goNoInv()">Cancel</button>`;
+}
+async function goNiTip(i){
+  const it = goNi && goNi.items[i]; if (!it) return;
+  try { await saleApi('/money/link', { source: it.source, none: true, reason: 'tip' }); toast('Saved as a tip. Not counted as a sale.'); goNoInv(true); } catch (e) { toast(e.message); }
 }
 function goNiHideAsk(i){
   const el = document.getElementById('goNi' + i); if (!el) return;
@@ -4791,7 +4799,7 @@ function niCardHtml(ni){
         ${it.typed ? '' : `<button class="btn btn-green btn-sm" onclick="niMake(${i})">Make the invoice</button>
         <button class="btn btn-outline btn-sm" onclick="niTie(${i})">It's already on an invoice…</button>`}
         ${it.canSplit ? `<button class="btn ${it.typed ? 'btn-green' : 'btn-outline'} btn-sm" onclick="niSplit(${i})">It paid ${it.typed ? 'these invoices' : 'several invoices'}…</button>` : ''}
-        ${it.typed ? `<button class="btn btn-outline btn-sm" onclick="niDepRemove('${esc(it.source)}', this)">Remove this deposit</button>` : `<button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button>`}</div></div>`;
+        ${it.typed ? `<button class="btn btn-outline btn-sm" onclick="niDepRemove('${esc(it.source)}', this)">Remove this deposit</button>` : `<button class="btn btn-outline btn-sm" onclick="niHide(${i})">No invoice needed</button>${/^et:/.test(it.source) ? ` <button class="btn btn-outline btn-sm" onclick="niTip(${i})" title="A tip belongs to whoever did the work: it comes off the sales, no HST">It was a tip</button>` : ''}`}</div></div>`;
   const hid = (ni.hidden || []).length ? `<details class="rp-noprint" style="margin-top:.6rem;font-size:.8rem"><summary style="cursor:pointer;color:var(--ink3)">${ni.hidden.length} marked “no invoice needed”</summary>
       ${ni.hidden.map((it, i) => `<div style="padding:.3rem 0">${fmtDate(it.date)} · ${esc(it.who || it.label)} · $${fmtMoney(it.amount)} <a href="#" onclick="niUndo(${i});return false">put it back on the list</a></div>`).join('')}</details>` : '';
   // This quarter is the one still open; earlier quarters are filed, so theirs are tucked away
@@ -4856,6 +4864,10 @@ async function niTieSave(i){
 async function niHide(i){
   const it = niData.items[i]; if (!it) return;
   try { await saleApi('/money/link', { source: it.source, none: true }); toast('Taken off the list. It stays counted as a sale.'); await reportsReloadKeep(); } catch (e) { toast(e.message); }
+}
+async function niTip(i){
+  const it = niData && niData.items[i]; if (!it) return;
+  try { await saleApi('/money/link', { source: it.source, none: true, reason: 'tip' }); toast('Saved as a tip: not a sale, no HST. It stays on record as money owed to whoever did the work.', 6000); await reportsReloadKeep(); } catch (e) { toast(e.message); }
 }
 async function niUndo(i){
   const it = (niData.hidden || [])[i]; if (!it) return;

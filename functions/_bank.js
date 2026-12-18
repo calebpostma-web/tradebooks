@@ -259,6 +259,11 @@ export function bankRows(lines, ctx) {
           const j = r.job, rate = j.subtotal ? j.hst / j.subtotal : 0.13;
           const hst = r2(amt - amt / (1 + rate));            // amt is negative: takes back the sale and its HST
           push(rowFor('bank', date, `Refund to ${title(e.name)} ${j.pct || ''}`.trim(), amt, 'hstSalesSplit', { hst, note: r.note + (e.memo ? ' (' + e.memo + ')' : '') }));
+        } else if (r.kind === 'tip') {
+          // A tip sent to the business account: the money is here, but it belongs to whoever did the work.
+          // Not a sale and no HST; it sits in Andrea Loan (owed to them) like a tip inside a cash deposit.
+          push(rowFor('bank', date, `Tip from ${title(e.name)}${e.memo ? ' (' + e.memo + ')' : ''}: not the shop's money`, amt, 'andreaLoan',
+            { note: 'A tip for whoever did the work. Not a sale, no HST. It came into the business account, so it is owed to them.' }));
         } else if (r.kind === 'prema') {
           push(rowFor('bank', date, `E-transfer to Prema South-Central Ontario${e.memo ? ' ' + e.memo : ''}`, amt, 'shopSupply', { note: r.note }));
         } else if (r.kind === 'owner' && /PAYROLL|WAGE|PAY PERIOD|BOOK ?KEEPING/i.test(e.memo || '')) {

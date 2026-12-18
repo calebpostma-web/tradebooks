@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>PC Tires hours</title>
+<style>
+  :root { --ink:#16181b; --soft:#5b6168; --line:#d5d9de; --bg:#f4f5f7; --card:#fff; --go:#1c7c43; --goink:#fff; --pick:#111; --warn:#a4380f; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 22px 18px 60px; }
+  h1 { font-size: 1.7rem; margin: 0 0 2px; letter-spacing: -.01em; }
+  .sub { color: var(--soft); margin: 0 0 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px 18px; margin: 0 0 14px; }
+  h2 { font-size: 1.12rem; margin: 0 0 12px; }
+  .n { display: inline-block; width: 1.7em; height: 1.7em; line-height: 1.7em; text-align: center; border-radius: 50%; background: var(--ink); color: #fff; font-size: .85rem; font-weight: 700; margin-right: .5em; }
+  .grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  button { font: inherit; cursor: pointer; }
+  .opt { min-height: 56px; padding: 12px 18px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-weight: 600; }
+  .opt:hover { border-color: #9aa1a9; }
+  .opt[aria-pressed="true"] { background: var(--pick); border-color: var(--pick); color: #fff; }
+  .opt:focus-visible, .save:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #2b6fd6; outline-offset: 2px; }
+  .who .opt { min-width: 130px; font-size: 1.15rem; }
+  select, input[type=text] { font: inherit; min-height: 56px; padding: 10px 14px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); max-width: 100%; }
+  input[type=text] { width: 100%; }
+  .save { width: 100%; min-height: 68px; border: none; border-radius: 14px; background: var(--go); color: var(--goink); font-size: 1.3rem; font-weight: 700; }
+  .save[disabled] { background: #b9c0c7; cursor: default; }
+  .msg { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; font-weight: 600; }
+  .msg.ok { background: #e3f3e8; color: #135a30; }
+  .msg.no { background: #fbe9e1; color: var(--warn); }
+  .row { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: none; }
+  .row .a { flex: 1; min-width: 0; }
+  .row .d { font-weight: 700; }
+  .row .t { color: var(--soft); font-size: .95rem; overflow-wrap: anywhere; }
+  .tag { font-size: .85rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+  .tag.w { background: #fff1c9; color: #6b4d00; }
+  .tag.y { background: #e3f3e8; color: #135a30; }
+  .tag.x { background: #fbe9e1; color: var(--warn); }
+  .undo { border: 2px solid var(--line); background: #fff; border-radius: 10px; min-height: 44px; padding: 6px 12px; color: var(--ink); font-weight: 600; }
+  .hide { display: none; }
+  .tot { color: var(--soft); margin: 0 0 6px; }
+  .switch { background: none; border: none; color: #2b6fd6; text-decoration: underline; padding: 8px 0; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PC Tires hours</h1>
+  <p class="sub" id="hello">Write down the work you did. Dad or Mom checks it after.</p>
+
+  <section id="bad" class="hide"><h2>This link does not work</h2><p id="badText">Ask Dad or Mom for the right link.</p></section>
+
+  <section id="sWho" class="hide">
+    <h2><span class="n">1</span>Who are you?</h2>
+    <div class="grid who" id="who"></div>
+  </section>
+
+  <div id="form" class="hide">
+    <section>
+      <h2><span class="n">2</span>Which day did you work?</h2>
+      <div class="grid" id="day"></div>
+      <div style="margin-top:10px"><label for="daySel" class="tot">Another day:</label><br><select id="daySel"></select></div>
+    </section>
+    <section>
+      <h2><span class="n">3</span>How long did you work?</h2>
+      <div class="grid" id="long"></div>
+      <div style="margin-top:10px"><label for="longSel" class="tot">Longer:</label><br><select id="longSel"></select></div>
+    </section>
+    <section>
+      <h2><span class="n">4</span>What did you do? <span style="font-weight:400;color:var(--soft)">Tap all that fit.</span></h2>
+      <div class="grid" id="tasks"></div>
+      <div style="margin-top:12px"><label for="other" class="tot">Something else:</label><input type="text" id="other" maxlength="120" autocomplete="off"></div>
+    </section>
+    <button class="save" id="save" disabled>Save my hours</button>
+    <div id="msg" role="status" aria-live="polite"></div>
+
+    <section style="margin-top:18px">
+      <h2 id="mineTitle">My hours</h2>
+      <p class="tot" id="mineTot"></p>
+      <div id="mine"></div>
+    </section>
+    <button class="switch" id="notMe">I am someone else</button>
+  </div>
+</main>
+<script>
+(function () {
+  var k = new URLSearchParams(location.search).get('k') || '';
+  var S = { kids: [], tasks: [], today: '', backDays: 14, who: '', date: '', minutes: 0, picked: {} };
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  function remember(v) { try { if (v) localStorage.setItem('pct_hours_who', v); else localStorage.removeItem('pct_hours_who'); } catch (e) {} }
+  function recall() { try { return localStorage.getItem('pct_hours_who') || ''; } catch (e) { return ''; } }
+  function addDays(ymd, n) { var d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function dayWords(ymd) {
+    if (ymd === S.today) return 'Today';
+    if (ymd === addDays(S.today, -1)) return 'Yesterday';
+    return new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-CA', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
+  }
+  function longWords(m) { var h = Math.floor(m / 60), r = m % 60; return h ? h + (h === 1 ? ' hour' : ' hours') + (r ? ' ' + r + ' min' : '') : r + ' min'; }
+  function show(id, on) { $(id).classList.toggle('hide', !on); }
+  function say(text, good) { $('msg').innerHTML = text ? '<p class="msg ' + (good ? 'ok' : 'no') + '">' + esc(text) + '</p>' : ''; }
+
+  function bad(text) { show('sWho', false); show('form', false); show('bad', true); if (text) $('badText').textContent = text; }
+
+  async function api(method, body, who) {
+    var url = '/api/hours' + (method === 'GET' ? '?k=' + encodeURIComponent(k) + (who ? '&who=' + encodeURIComponent(who) : '') : '');
+    var res = await fetch(url, method === 'GET' ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ k: k }, body)) });
+    var x = {};
+    try { x = await res.json(); } catch (e) {}
+    if (x.badLink) { bad(x.error); throw new Error('bad link'); }
+    return x;
+  }
+
+  function drawWho() {
+    $('who').innerHTML = S.kids.map(function (c) { return '<button class="opt" data-who="' + esc(c.id) + '" aria-pressed="' + (c.id === S.who) + '">' + esc(c.name) + '</button>'; }).join('');
+  }
+  function drawDay() {
+    var quick = [S.today, addDays(S.today, -1)];
+    $('day').innerHTML = quick.map(function (d) { return '<button class="opt" data-day="' + d + '" aria-pressed="' + (d === S.date) + '">' + dayWords(d) + '</button>'; }).join('');
+    var o = '<option value="">Pick a day</option>';
+    for (var i = 2; i <= S.backDays; i++) { var d = addDays(S.today, -i); o += '<option value="' + d + '"' + (d === S.date ? ' selected' : '') + '>' + dayWords(d) + '</option>'; }
+    $('daySel').innerHTML = o;
+  }
+  function drawLong() {
+    var quick = [15, 30, 45, 60, 90, 120, 180];
+    $('long').innerHTML = quick.map(function (m) { return '<button class="opt" data-min="' + m + '" aria-pressed="' + (m === S.minutes) + '">' + longWords(m) + '</button>'; }).join('');
+    var o = '<option value="">Pick how long</option>';
+    for (var m = 210; m <= 480; m += 30) o += '<option value="' + m + '"' + (m === S.minutes ? ' selected' : '') + '>' + longWords(m) + '</option>';
+    $('longSel').innerHTML = o;
+  }
+  function drawTasks() {
+    $('tasks').innerHTML = S.tasks.map(function (t) { return '<button class="opt" data-task="' + esc(t.key) + '" aria-pressed="' + (!!S.picked[t.key]) + '">' + esc(t.label) + '</button>'; }).join('');
+  }
+  function ready() {
+    var any = Object.keys(S.picked).some(function (x) { return S.picked[x]; }) || $('other').value.trim();
+    $('save').disabled = !(S.who && S.date && S.minutes && any);
+  }
+  function drawMine(list) {
+    list = list || [];
+    var name = (S.kids.find(function (c) { return c.id === S.who; }) || {}).name || '';
+    $('mineTitle').textContent = name ? name + "'s hours" : 'My hours';
+    var wait = list.filter(function (r) { return r.status === 'pending'; }).reduce(function (s, r) { return s + r.hours; }, 0);
+    $('mineTot').textContent = list.length ? (wait ? longWords(Math.round(wait * 60)) + ' waiting for Dad or Mom to check.' : 'Everything here has been checked.') : 'Nothing yet. Your hours show up here after you save them.';
+    $('mine').innerHTML = list.map(function (r) {
+      var tag = r.status === 'approved' ? '<span class="tag y">Checked ✓</span>' : r.status === 'refused' ? '<span class="tag x">Not counted</span>' : '<span class="tag w">Waiting</span>';
+      return '<div class="row"><div class="a"><div class="d">' + dayWords(r.date) + ' · ' + longWords(Math.round(r.hours * 60)) + '</div><div class="t">' + esc(r.tasks) + (r.status === 'refused' && r.reason ? ' · ' + esc(r.reason) : '') + '</div></div>' + tag +
+        (r.status === 'pending' ? '<button class="undo" data-undo="' + r.id + '">Take it back</button>' : '') + '</div>';
+    }).join('');
+  }
+
+  async function pick(who) {
+    S.who = who; remember(who);
+    S.date = S.today; S.minutes = 0; S.picked = {}; $('other').value = '';
+    drawWho(); drawDay(); drawLong(); drawTasks(); say(''); ready();
+    show('sWho', false); show('form', true);
+    var name = (S.kids.find(function (c) { return c.id === who; }) || {}).name || '';
+    $('hello').textContent = 'Hi ' + name + '. Write down the work you did. Dad or Mom checks it after.';
+    drawMine([]);
+    try { var x = await api('GET', null, who); drawMine(x.mine); } catch (e) {}
+  }
+
+  document.addEventListener('click', async function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.who) return pick(b.dataset.who);
+    if (b.dataset.day) { S.date = b.dataset.day; drawDay(); ready(); return; }
+    if (b.dataset.min) { S.minutes = +b.dataset.min; drawLong(); ready(); return; }
+    if (b.dataset.task) { S.picked[b.dataset.task] = !S.picked[b.dataset.task]; drawTasks(); ready(); return; }
+    if (b.id === 'notMe') { S.who = ''; remember(''); drawWho(); show('form', false); show('sWho', true); $('hello').textContent = 'Write down the work you did. Dad or Mom checks it after.'; window.scrollTo(0, 0); return; }
+    if (b.dataset.undo) {
+      b.disabled = true;
+      try { var u = await api('POST', { who: S.who, remove: +b.dataset.undo }); if (u.mine) drawMine(u.mine); say(u.ok ? 'Taken back.' : (u.error || 'That did not work. Try again.'), !!u.ok); } catch (e) { say('That did not work. Try again.', false); }
+      return;
+    }
+    if (b.id === 'save') {
+      b.disabled = true; b.textContent = 'Saving…';
+      try {
+        var x = await api('POST', { who: S.who, date: S.date, minutes: S.minutes, tasks: Object.keys(S.picked).filter(function (t) { return S.picked[t]; }), other: $('other').value });
+        if (x.ok) {
+          say('Saved: ' + dayWords(x.saved.date) + ', ' + longWords(Math.round(x.saved.hours * 60)) + '. Dad or Mom will check it.', true);
+          S.minutes = 0; S.picked = {}; $('other').value = ''; drawLong(); drawTasks(); drawMine(x.mine);
+        } else { say(x.error || 'That did not save. Try again.', false); }
+      } catch (e) { say('That did not save. Check the internet and try again.', false); }
+      b.textContent = 'Save my hours'; ready();
+    }
+  });
+  $('daySel').addEventListener('change', function () { if (this.value) { S.date = this.value; drawDay(); ready(); } });
+  $('longSel').addEventListener('change', function () { if (this.value) { S.minutes = +this.value; drawLong(); ready(); } });
+  $('other').addEventListener('input', ready);
+
+  (async function start() {
+    if (!k) return bad('Ask Dad or Mom for the hours link.');
+    try {
+      var x = await api('GET');
+      if (!x.ok) return bad(x.error);
+      S.kids = x.kids; S.tasks = x.tasks; S.today = x.today; S.backDays = x.backDays || 14; S.date = x.today;
+      if (!S.kids.length) return bad('Nobody is set up yet. Ask Dad or Mom.');
+      var last = recall();
+      if (last && S.kids.some(function (c) { return c.id === last; })) return pick(last);
+      drawWho(); show('sWho', true);
+    } catch (e) { if (String(e.message) !== 'bad link') bad('The page could not load. Check the internet and try again.'); }
+  })();
+})();
+</script>
+</body>
+</html>

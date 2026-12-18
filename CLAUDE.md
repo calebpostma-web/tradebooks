@@ -1658,3 +1658,10 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   no sale's TDG invoices or profit changed. A name PO ("louis") still needs a hand link (`tdg_links`).
 - Tested on 7 real PDFs (invoices from July to December, a credit memo, two-tire-line and accessory invoices):
   all read, item lines add up to the subtotal on every one. Scripts: /tmp/tdgpdf/t.mjs, f.mjs (stand-in D1).
+- Live the same evening: catch-up run through `/tdg-pdf-fill` until none were left: 92 PDFs read 'ok' (81 with a PCT
+  PO, 7 with no PO = stock), every doc now has its items. INV730684's Drive link answers 404 to the app (the file was
+  put there through the Drive connector, not by the app), so its PO / items were set by hand from the local copy.
+  No existing sale's TDG invoices changed: the only invoices the PO rule could have added (INV612518 and the three
+  Duquette ones) were already tied by hand. A description can end "(final sale)": TDG's "cannot be returned" line.
+- Next time a TDG invoice email arrives, check `intake_events` for "PO and tires read" (the live path has only been
+  run through the catch-up so far, which shares `readTdgPdf`).

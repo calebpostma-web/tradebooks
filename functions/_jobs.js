@@ -85,7 +85,7 @@ export async function loadBooksData(env, from, to) {
   if (env.WEBSITE_DB) {
     try {
       const [iv, pm] = await env.WEBSITE_DB.batch([
-        env.WEBSITE_DB.prepare('SELECT seq, ref, kind, created_at, order_number, customer, description, pre_tax, tax, total, status, note FROM invoices WHERE created_at >= ?1').bind(back),
+        env.WEBSITE_DB.prepare('SELECT seq, ref, kind, created_at, order_number, customer, email, description, pre_tax, tax, total, status, note FROM invoices WHERE created_at >= ?1').bind(back),
         env.WEBSITE_DB.prepare('SELECT id, invoice_seq, at, method, amount, stripe_pi, note FROM payments WHERE at >= ?1').bind(back),
       ]);
       invoices = iv.results || []; payments = pm.results || []; websiteOk = true;

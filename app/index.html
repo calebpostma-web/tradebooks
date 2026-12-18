@@ -690,6 +690,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
   <button class="tab" onclick="showTab('expenses')"><span class="tab-icon">💸</span>Expenses</button>
+  <button class="tab" onclick="showTab('customers')"><span class="tab-icon">👤</span>Customers</button>
   <button class="tab" onclick="showTab('household')"><span class="tab-icon">🏡</span>Household</button>
 </div>
 
@@ -2697,6 +2698,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <button class="gbtn" onclick="goNoInv()"><span class="gi">❓</span><span><div class="gt">Money with no invoice</div><div class="gd" id="goNiSub">Deposits that still need one</div></span><span class="gn" id="goNiAmt"></span></button>
     <button class="gbtn" onclick="goList('owe')"><span class="gi">🧾</span><span><div class="gt">Money we owe</div><div class="gd" id="goOweSub">Amex and suppliers</div></span><span class="gn" id="goOweAmt"></span></button>
     <button class="gbtn" onclick="goKidHours()"><span class="gi">🧹</span><span><div class="gt">Kids' hours</div><div class="gd" id="goKhSub">Hours the kids wrote down</div></span><span class="gn" id="goKhAmt"></span></button>
+    <button class="gbtn" onclick="goCustomers()"><span class="gi">👤</span><span><div class="gt">Customers</div><div class="gd">Look someone up: tires, what they owe, installs booked</div></span><span class="gn"></span></button>
     <button class="gbtn" onclick="goAsk()"><span class="gi">💬</span><span><div class="gt">Ask a question</div><div class="gd">About anything in the books</div></span></button>
     <button class="gbtn small" onclick="goMoney()"><span class="gi" style="font-size:1.6rem">📈</span><span><div class="gt">How the shop is doing</div></span></button>
     <div style="text-align:center;margin-top:1.2rem;font-size:.95rem"><a href="/app/" onclick="try{sessionStorage.removeItem('tb_go_mode')}catch(e){}">Open the full app</a></div>
@@ -2767,6 +2769,24 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   </div>
   <div id="xpStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
   <div id="xpBody"></div>
+</div>
+</div>
+
+<div class="panel" id="panel-customers">
+<div class="page">
+  <div class="page-header">
+    <h1 class="page-title">Customers</h1>
+    <p class="page-sub">Everyone with a name on a sale: what they bought, their tire sizes, what they still owe and when they were last in. Built from the sales journal, so there is nothing to type or keep up.</p>
+  </div>
+  <div class="card" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;padding:1rem 1.25rem">
+    <div class="field" style="margin:0;flex:1;min-width:240px"><label>Find a customer</label>
+      <input type="search" id="cuFind" placeholder="A name, a phone number, a tire size, an invoice number…" oninput="cuDraw()" autocomplete="off"></div>
+    <div class="field" style="margin:0"><label>Order</label>
+      <select id="cuSort" onchange="cuDraw()"><option value="last">Most recent first</option><option value="owing">Owing the most first</option><option value="spent">Spent the most first</option><option value="name">By name</option></select></div>
+    <button class="btn btn-outline btn-sm" onclick="cuLoad()">↻ Refresh</button>
+  </div>
+  <div id="cuStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
+  <div id="cuBody"></div>
 </div>
 </div>
 
@@ -4010,7 +4030,7 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','expenses','household'][i]===t));
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','expenses','customers','household'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
@@ -4019,6 +4039,7 @@ function showTab(t){
   if (t === 'yearend') { try { yearendInit(); } catch(e) { console.warn(e); } }
   if (t === 'reports') { try { reportsInit(); } catch(e) { console.warn(e); } }
   if (t === 'expenses') { try { xpInit(); } catch(e) { console.warn(e); } }
+  if (t === 'customers') { try { cuInit(); } catch(e) { console.warn(e); } }
   if (t === 'statements') { try { stmInit(); } catch(e) { console.warn(e); } }
   if (t === 'household') { try { hhInit(); } catch(e) { console.warn(e); } }
   if (t === 'taxfiling') { try { craTaxInit(); } catch(e) { console.warn(e); } }
@@ -5319,6 +5340,115 @@ function xpPrint(){
   const done = () => { document.body.classList.remove('print-expenses'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);
   window.print();
+}
+
+// ════════════════════════════════════════════════════════════
+// CUSTOMERS — one card per customer from the sales journal (GET /api/customers). Read-only.
+// ════════════════════════════════════════════════════════════
+let cuData = null, cuOpen = new Set(), cuLoading = null;
+function cuInit(){ if (!cuData) cuLoad(); }
+async function cuFetch(force){
+  if (cuData && !force) return cuData;
+  if (!cuLoading) cuLoading = (async () => {
+    const res = await fetch(`${API_BASE}/customers`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    return (cuData = d);
+  })().finally(() => { cuLoading = null; });
+  return cuLoading;
+}
+async function cuLoad(){
+  const st = document.getElementById('cuStatus');
+  st.textContent = 'Loading…';
+  try {
+    const d = await cuFetch(true);
+    st.innerHTML = `${d.totals.customers} customers since ${fmtDate(d.from)} · ${d.totals.repeat} came back more than once · ${d.totals.withContact} with an email or phone on file` +
+      (d.websiteOk ? '' : ' · <span style="color:var(--red)">The website could not be read just now, so walk-ins and some payments are missing.</span>');
+    cuDraw();
+  } catch (e) { st.innerHTML = `<span style="color:var(--red)">Could not load the customers: ${esc(String(e.message || e))}</span>`; }
+}
+function cuHay(c){
+  return c._hay || (c._hay = [c.name, c.emails.join(' '), c.phones.join(' '), c.phones.join(' ').replace(/\D/g, ''), c.sizes.join(' '), c.sizes.join(' ').replace(/[^0-9 ]/g, ''), c.vehicles.join(' '),
+    c.history.map(h => [h.invoice, h.order, h.what].join(' ')).join(' ')].join(' ').toLowerCase());
+}
+function cuList(){
+  const d = cuData, q = (document.getElementById('cuFind') ? document.getElementById('cuFind').value : '').trim().toLowerCase();
+  const sort = (document.getElementById('cuSort') || {}).value || 'last';
+  let ls = d.customers.filter(c => !q || q.split(/\s+/).every(w => cuHay(c).includes(w)));
+  if (sort === 'owing') ls = ls.slice().sort((a, b) => b.owing - a.owing || b.last.localeCompare(a.last));
+  if (sort === 'spent') ls = ls.slice().sort((a, b) => b.spent - a.spent);
+  if (sort === 'name') ls = ls.slice().sort((a, b) => a.name.localeCompare(b.name));
+  return ls;
+}
+function cuContact(c){
+  const at = v => esc(v).replace(/"/g, '&quot;');
+  return [...c.phones.map(p => `<a href="tel:${at(p.replace(/\D/g, ''))}">${esc(p)}</a>`), ...c.emails.map(e => `<a href="mailto:${at(e)}">${esc(e)}</a>`)].join(' · ');
+}
+function cuHistory(c){
+  const td = 'padding:.3rem .5rem;border-bottom:1px solid var(--rule);vertical-align:top';
+  const num = td + ';text-align:right;white-space:nowrap';
+  return `<table style="width:100%;border-collapse:collapse;font-size:.8rem">
+    <thead><tr style="text-align:left;color:var(--ink3)"><th style="${td}">Date</th><th style="${td}">Invoice</th><th style="${td}">What</th><th style="${num}">Total</th><th style="${num}">Owing</th><th style="${td}">Where it stands</th></tr></thead>
+    <tbody>${c.history.map(h => `<tr><td style="${td};white-space:nowrap">${fmtDate(h.date)}</td><td style="${td};white-space:nowrap">${esc([h.invoice, h.order].filter(Boolean).join(' '))}</td>
+      <td style="${td}">${esc(h.what || h.type || '')}${h.install ? `<div style="color:var(--ink3);font-size:.72rem">Install booked ${esc(h.install)}</div>` : ''}${(h.notes || []).map(n => `<div style="font-size:.74rem">📝 ${esc(n.note)}</div>`).join('')}</td>
+      <td style="${num}">${rpMoney(h.total)}</td><td style="${num}">${h.owing ? `<strong style="color:var(--red)">${rpMoney(h.owing)}</strong>` : ''}</td><td style="${td}">${esc(h.status)}</td></tr>`).join('')}</tbody></table>`;
+}
+function cuBooked(d, big){
+  if (!d.booked.length) return '';
+  const rows = d.booked.map(b => `<tr><td style="padding:.3rem .6rem .3rem 0;white-space:nowrap"><strong>${fmtDate(b.date)}</strong>${b.time ? ' ' + esc(b.time) : ''}</td><td style="padding:.3rem .6rem">${esc(b.customer)}${b.phone ? ` <a href="tel:${esc(b.phone.replace(/\D/g, ''))}">${esc(b.phone)}</a>` : ''}</td><td style="padding:.3rem .6rem;color:var(--ink3)">${esc(b.what)}${b.owing ? ` · owes ${rpMoney(b.owing)}` : ''}</td></tr>`).join('');
+  return big ? d.booked.map(b => `<div class="grow"><div class="r1"><span>${esc(b.customer)}</span><span style="font-size:1rem">${fmtDate(b.date).replace(/, \d{4}$/, '')}${b.time ? ' ' + esc(b.time) : ''}</span></div><div class="r2">${esc(b.what)}${b.owing ? ` · owes ${rpMoney(b.owing)}` : ''}</div>${b.phone ? `<div class="r2"><a href="tel:${esc(b.phone.replace(/\D/g, ''))}">${esc(b.phone)}</a></div>` : ''}</div>`).join('')
+    : `<div class="card" style="padding:1rem 1.25rem"><strong>Installs booked</strong> <span style="color:var(--ink3);font-size:.8rem">from the website orders, today on</span><table style="font-size:.85rem;margin-top:.5rem;border-collapse:collapse">${rows}</table></div>`;
+}
+function cuDraw(){
+  const d = cuData, body = document.getElementById('cuBody');
+  if (!d || !body) return;
+  const ls = cuList(), q = document.getElementById('cuFind').value.trim();
+  const td = 'padding:.45rem .6rem;border-bottom:1px solid var(--rule);vertical-align:top';
+  const num = td + ';text-align:right;white-space:nowrap';
+  const rows = ls.map(c => {
+    const open = cuOpen.has(c.id) || (q && ls.length <= 3);
+    const contact = cuContact(c);
+    return `<tr style="cursor:pointer" onclick="cuToggle(${d.customers.indexOf(c)})"><td style="${td}"><span style="display:inline-block;width:1rem">${open ? '▾' : '▸'}</span><strong>${esc(c.name)}</strong>
+        ${c.sizes.length ? `<div style="color:var(--ink3);font-size:.76rem;margin-left:1rem">${esc(c.sizes.join(' · '))}${c.vehicles.length ? ' · ' + esc(c.vehicles.join(', ')) : ''}</div>` : ''}</td>
+      <td style="${td};white-space:nowrap">${fmtDate(c.last)}</td><td style="${num}">${c.sales}</td><td style="${num}">${rpMoney(c.spent)}</td>
+      <td style="${num}">${c.owing ? `<strong style="color:var(--red)">${rpMoney(c.owing)}</strong>` : ''}</td></tr>` +
+      (open ? `<tr><td colspan="5" style="padding:.4rem 0 1rem 1.4rem;background:var(--paper2)">${contact ? `<div style="font-size:.85rem;margin:.2rem 0 .5rem" onclick="event.stopPropagation()">${contact}</div>` : '<div style="font-size:.78rem;color:var(--ink3);margin:.2rem 0 .5rem">No phone or email on file for this customer.</div>'}${cuHistory(c)}</td></tr>` : '');
+  }).join('');
+  body.innerHTML = (q ? '' : cuBooked(d, false)) + `<div class="card" style="padding:1rem 1.25rem">
+      <table style="width:100%;border-collapse:collapse;font-size:.88rem">
+        <thead><tr style="text-align:left;color:var(--ink3);font-size:.78rem"><th style="${td}">Customer</th><th style="${td}">Last in</th><th style="${num}">Sales</th><th style="${num}">Spent</th><th style="${num}">Owing</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="5" style="${td};color:var(--ink3)">Nobody matches that.</td></tr>`}</tbody>
+      </table>
+      ${q ? '' : `<div style="font-size:.74rem;color:var(--ink3);margin-top:.7rem">${d.noName.count} more sale${d.noName.count === 1 ? '' : 's'} (${rpMoney(d.noName.total)}) have no customer name: walk-ins and card sales from before the website kept the order details. Owing in all: ${rpMoney(d.totals.owing)}.</div>`}
+    </div>`;
+}
+function cuToggle(i){ const id = cuData.customers[i].id; if (cuOpen.has(id)) cuOpen.delete(id); else cuOpen.add(id); cuDraw(); }
+
+// Phone app: look a customer up at the counter
+async function goCustomers(){
+  const box = document.getElementById('goList');
+  document.getElementById('goHomeView').style.display = 'none';
+  box.style.display = '';
+  showTab('go');
+  goSub('Customers');
+  box.innerHTML = '<div class="gnote">Loading…</div>';
+  try { await cuFetch(); }
+  catch (e) { box.innerHTML = `<div class="gnote" style="color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goCustomers()">Try again</button>`; return; }
+  box.innerHTML = `<input type="search" id="goCuFind" placeholder="Name, phone, tire size or invoice" autocomplete="off" oninput="goCuDraw()" style="width:100%;font-size:1.15rem;padding:.85rem .9rem;border:1.5px solid #111;border-radius:12px;margin-top:.6rem;box-sizing:border-box"><div id="goCuList"></div>`;
+  goCuDraw();
+}
+function goCuDraw(){
+  const d = cuData, box = document.getElementById('goCuList');
+  if (!d || !box) return;
+  const q = document.getElementById('goCuFind').value.trim().toLowerCase();
+  if (!q) { box.innerHTML = (d.booked.length ? `<div class="gsub" style="margin:1rem 0 0">Installs booked</div>${cuBooked(d, true)}` : '') + `<div class="gnote">${d.totals.customers} customers on file. Type a name, a phone number or a tire size.</div>`; return; }
+  const ls = d.customers.filter(c => q.split(/\s+/).every(w => cuHay(c).includes(w))).slice(0, 12);
+  box.innerHTML = ls.map(c => `<div class="grow"><div class="r1"><span>${esc(c.name)}</span><span>${c.owing ? 'owes ' + rpMoney(c.owing) : ''}</span></div>
+      ${c.sizes.length ? `<div class="r2" style="color:#111">${esc(c.sizes.join(' · '))}${c.vehicles.length ? ' · ' + esc(c.vehicles.join(', ')) : ''}</div>` : ''}
+      ${cuContact(c) ? `<div class="r2">${cuContact(c)}</div>` : ''}
+      <div class="r2">Last in ${fmtDate(c.last)} · ${c.sales} sale${c.sales === 1 ? '' : 's'} · ${rpMoney(c.spent)}</div>
+      ${c.history.slice(0, 4).map(h => `<div class="r2">${fmtDate(h.date).replace(/, \d{4}$/, '')} ${esc(h.invoice || h.order)}: ${esc(h.what || h.type || '')}${h.owing ? ` <strong>(owes ${rpMoney(h.owing)})</strong>` : ''}${(h.notes || []).map(n => `<br>📝 ${esc(n.note)}`).join('')}</div>`).join('')}
+      ${c.history.length > 4 ? `<div class="r2">and ${c.history.length - 4} earlier</div>` : ''}</div>`).join('') || '<div class="gnote">Nobody matches that.</div>';
 }
 
 // ════════════════════════════════════════════════════════════

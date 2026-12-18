@@ -1637,3 +1637,24 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   - No reminders, review requests or any message to a customer: Caleb has to say yes first. Offered, not built.
 - Still open from the list given to Caleb: year-end pieces (need MNP's PDFs, SINs, the Jul 14 remittance answer);
   TDG PO / items read automatically when the invoice email arrives.
+
+## TDG invoices read themselves (2026-12-18, evening)
+
+- Until now a person (Claude, Dec 17) read each TDG PDF for its PO and tires so a sale could carry its cost.
+  `functions/_tdg_pdf.js`: `parseTdgPdfLines(lines)` (lines from `pdfTextLines`, the TDG-statement reader) →
+  PO, SO / RMA, date, units, item rows (qty, code, description, net, ext), subtotal, HST, total; `itemsText` leaves out
+  the tire-fee lines (code SOTS1). Header rule: after "Total Units" come [PO] [due date] rep units, so the rep and
+  the units come off the end and what is left (not a date) is the PO: "louis 2266266352", "All Postma", "PCT-…", or blank.
+- Saved only when the PDF's own number and total equal the email's (`tdgPdfMatches`); `saveTdgPdfFields` never
+  overwrites a PO / items already there. `tdg_docs.pdf_read` (migration 0031, run): NULL = not read yet, 'ok',
+  'hand' (the 115 filled in by hand on Dec 17), or 'no: <why>' (read once, never retried).
+- Worker: the live TDG email path calls `readTdgPdf` on the attached PDF right after filing it (intake detail says
+  "PO and tires read"). Catch-up for PDFs already in Drive: `fillTdgPdfFields` (Drive `files/<id>?alt=media`), two per
+  run on the 15-minute cron, or `GET /tdg-pdf-fill` (three per call, counts only). 93 were waiting on Dec 18.
+  The Dec 11 note "TDG PDFs … Not yet seen live" is settled: every invoice since Dec 12 has its `drive_url`.
+- `matchTdg` last step before credits: an invoice nothing else claimed whose PO holds a PCT number of an order in the
+  books is put on that order (`d.byPo`): tires changed at TDG, or a second invoice (nut kit, extra tire). It only
+  adds; it never takes an invoice from the SO / amount match. Checked on the Dec 15 copy with the live POs and links:
+  no sale's TDG invoices or profit changed. A name PO ("louis") still needs a hand link (`tdg_links`).
+- Tested on 7 real PDFs (invoices from July to December, a credit memo, two-tire-line and accessory invoices):
+  all read, item lines add up to the subtotal on every one. Scripts: /tmp/tdgpdf/t.mjs, f.mjs (stand-in D1).

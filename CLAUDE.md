@@ -1596,3 +1596,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   operates under) is NOT held by the family trust. Earlier notes here that talk about dividends "through the trust"
   for this company are wrong; the trust is a separate matter (its T3 is still on the self-filing list). Who holds the
   PCI shares was not asked.
+- Caleb (3:17 pm), the structure in his words: "The trust owns the shares of the company that owns Postma heating and
+  cooling. Postma contracting has nothing to do with that." So: family trust → a holding company → Postma Heating and
+  Cooling. Postma Contracting Inc (and PC Tires under it) is separate from all of it. Nothing about PCI's payroll,
+  dividends or T2 involves the trust. The trust's T3 belongs to the other side.

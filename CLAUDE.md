@@ -1467,3 +1467,5 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   benefit lost; up to about $19,000 = still no income tax or health premium (CPP about $920 each side), but 8¢ per
   dollar of Ontario Child Benefit above the first line; from about $22,000 the Canada Child Benefit drops 23¢ per
   dollar as well. A dividend counts at 115% for these benefits. He has not said what he will pay.
+- Jonah is 19 at the end of 2026 (Caleb, Dec 18), so he is NOT one of the five children in the benefit deposits and
+  does not count for the 2026 Ontario Tax Reduction; the five are all younger. Any pay to Jonah carries CPP.

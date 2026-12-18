@@ -1506,3 +1506,12 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Akiya, Ada and Eve (Ezra was the name missing from the bank lines; he has not been paid). Added 2:37 pm: **Ezra
   Postma** and **Avienda Postma** (child, monthly, EI exempt; Avienda's birth year was worked out from "13 months
   younger than Ezra" and told to Caleb to confirm). Still to add: Akiya, Ada, Eve (dates of birth asked for).
+- 2:40 pm: Caleb sent photos of the kids' passports for the birth dates (only the dates were used; passport numbers
+  are never typed, stored or repeated). Avienda's date confirmed. Added **Akiya**, **Eve** and **Ada Postma**. Roster
+  is complete: Andrea, Caleb, Jonah, Ezra, Avienda, Akiya, Eve, Ada. No SINs.
+- Ages when the May 29 2026 lump sums were paid: Avienda 15, Akiya 13, Eve 8, Ada 7 ($5,000 / $5,000 / $3,000 /
+  $3,000). Flagged to Caleb the same day: CRA allows a child's wage only for real, necessary work at what a stranger
+  of that age would be paid; ontario.ca lists automotive service garages among workplaces with a minimum working age
+  (15 per the other sources read; 14 for offices and stores). Whether a family business at home is treated
+  differently was NOT confirmed. The $6,000 to Eve and Ada is the part a reviewer would question first; the
+  timesheets (hours, dates, what was done) are what back it up. Nothing changed in the books for this; his call.

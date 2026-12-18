@@ -1469,3 +1469,8 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   dollar as well. A dividend counts at 115% for these benefits. He has not said what he will pay.
 - Jonah is 19 at the end of 2026 (Caleb, Dec 18), so he is NOT one of the five children in the benefit deposits and
   does not count for the 2026 Ontario Tax Reduction; the five are all younger. Any pay to Jonah carries CPP.
+- Andrea's hospital pay stub (photo from Caleb, Dec 18; pay date Nov 19): year-to-date gross $4,443.10, income tax $78.50,
+  CPP $192.26, hospital pension $270.07, EI $72.44, union dues $970.83, net $2,859.00 (= the nine Libro deposits to
+  Nov 19, to the cent). Pension and union dues come off before net income, so the hospital adds only about $3,170 to
+  her net income at that date. Still to come in 2026: the Dec 3 pay (net $731.21, gross not seen) and the Dec 17 and
+  Dec 31 paydays. Her 2026 net income lands near $16,000 – $16,500, so the $10,500 / $19,000 figures above hold.

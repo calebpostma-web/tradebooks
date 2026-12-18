@@ -1433,3 +1433,27 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   method? } | { id, remove }`; a removal re-keys `REPLACED:<sale>`, a change keeps the old values in the note; then
   `mirrorPayments` and a tabs rebuild. Checked live: refusals, a no-change save, the form opening on #5052. A real
   change has not been run live (there was nothing to change).
+
+## 2026 payroll as the books have it (pulled 2026-12-18, for T4s and Caleb's pay question)
+
+- Source: business BMO lines Mar 1 – Dec 16 (Jan–Feb 2026 statements are NOT loaded), the 💼 Payroll tab, household
+  accounts to Nov 23. Nothing was changed in the books for this.
+- Andrea: $12,000 gross (400 h at $30: Oct 4 300 h, Nov 16 50 h, Dec 3 50 h), CPP withheld $575.18, no income tax, no EI,
+  net $11,424.82. Remittance owing $1,150.36 (both halves), due Jan 15 2027.
+- Kids, paid as round lump sums and NOT in the 💼 Payroll tab: Akiya $5,000 (May 29 + Jul 6), Avienda $5,000 (May 29 +
+  Jun 8), Ada $3,000 (May 29), Eve $3,000 (May 29) = $16,000. Caleb (Dec 18): nothing was withheld, so gross = what they
+  were paid. All four are under 18 (only Jonah is 18; no pay to Jonah found). Under 18 = no CPP (CRA); the reason is age,
+  not being family. Each still needs a T4 (over $500), box 14 only. Kids keep timesheets, minimum wage (Caleb, Dec 16).
+- Caleb: no pay from the company found in 2026, and he says he has no other 2026 income.
+- CRA lines on the business BMO: payroll deductions Jul 14 $1,059.92 (the only payroll remittance seen; what it covered
+  is NOT known: the kids had nothing withheld and Andrea's pay starts in October. Ask before building the T4 summary,
+  which must tie to remittances), HST May 4 $2,355.09 and Oct 19 $2,426.59, corp tax refund Jul 13 +$387.15.
+- Andrea's 400 h is under 8 h a week (dividends to an adult through the trust need an average of 20 h a week in the
+  business; wages don't).
+- What Caleb was shown (my arithmetic from looked-up 2026 rates, not advice): a $26,000 salary / bonus to him paid by
+  Dec 31 keeps family net income about $560 under the child benefit's $38,237 line (above it the benefit drops 23¢ per
+  dollar with four or more children under 18); CPP $1,338.75 each side; personal tax ≈ $300 federal + $300 Ontario Health
+  Premium (spouse amount for Andrea's unused room; Ontario Tax Reduction for the children brings Ontario tax to $0);
+  company saves about $3,100. He has NOT said to do it. If he does: a pay run in 💼 Payroll, paid from BMO by Dec 31,
+  remitted with Andrea's by Jan 15.
+- Still to build for self-filed T4s: kids' rows in the payroll ledger (dates, gross, hours from their timesheets).

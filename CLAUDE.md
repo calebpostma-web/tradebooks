@@ -1727,3 +1727,10 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   is not a simple option; (2) the self-filed T2 needs Schedule 50 with the trust on it, and the question of whether
   this company is associated with the other companies the trust is behind needs last year's T2 to answer;
   (3) the trust's T3 may have to show these shares. All three wait on MNP's PDFs of last year's T2 and the minute book.
+- Caleb, same evening, asked whether this company is tied to other companies: "Yes. My brother and his companies and
+  my dad and his trust and companies etc etc". So assume Postma Contracting may be ASSOCIATED with a family group
+  for tax (ITA s.256: control, 25% cross-holdings between related people, and shares held by a trust counted as
+  owned by its beneficiaries). If it is, the group shares one small-business limit, split by an agreement every
+  company files (T2 Schedule 23; related and associated companies are listed on Schedule 9). A self-filed T2 must
+  carry the same allocation the rest of the family's returns do. Do NOT work association out from scratch: last
+  year's T2 (Schedules 9, 23, 50) shows what was filed. Told Caleb this is the one piece to keep a professional on.

@@ -5363,7 +5363,7 @@ async function cuLoad(){
   try {
     const d = await cuFetch(true);
     st.innerHTML = `${d.totals.customers} customers since ${fmtDate(d.from)} · ${d.totals.repeat} came back more than once · ${d.totals.withContact} with an email or phone on file` +
-      (d.scans ? ` · ${d.totals.withVehicle} with a vehicle from the VIN photos` + (d.totals.vehicleQuestions ? ` · <a href="#" onclick="document.getElementById('cuSort').value='ask';cuDraw();return false">${d.totals.vehicleQuestions} visit${d.totals.vehicleQuestions === 1 ? '' : 's'} where the app is not sure which vehicle</a>` : '') : '') +
+      (d.scans ? ` · ${d.totals.withVehicle} with a vehicle from the VIN photos` : '') +
       (d.websiteOk ? '' : ' · <span style="color:var(--red)">The website could not be read just now, so walk-ins and some payments are missing.</span>');
     cuDraw();
   } catch (e) { st.innerHTML = `<span style="color:var(--red)">Could not load the customers: ${esc(String(e.message || e))}</span>`; }

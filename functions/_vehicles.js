@@ -8,10 +8,15 @@
 // what they drive with nothing extra to tap in the bay and nothing for
 // the customer to fill in.
 //
-// A scan belongs to a sale when a person said so (vehicle_links), or when
-// it is the only fit: scanned on the day the tires went on or were paid
-// for, and the same size as the tires sold. Anything less certain is
-// offered as "which vehicle was this?" and never stated as fact.
+// A scan belongs to a sale when a person said so: in the bay ("Whose car is
+// this?" on the tech page, kept on the scan as invoice_seq / pick) or on
+// the customer's card (vehicle_links). Failing that, when it is the only
+// fit: scanned on the day the tires went on or were paid for, and the same
+// size as the tires sold. On the real scans that guess was right for about
+// one sale in four (the size a VIN decodes to is what the car came with,
+// and people come on other days than they booked), which is why the tap in
+// the bay exists. Anything less certain is offered as a question on the
+// card, never stated as fact, and only when it is a short list.
 // Nothing automatic is stored: it is worked out each time.
 // ════════════════════════════════════════════════════════════════════
 
@@ -28,10 +33,9 @@ export const vehicleLabel = v => [v.year, v.make, v.model, v.trim].filter(Boolea
 /** Scans from the website's database, newest last. Never throws (the customer list works without them). */
 export async function loadVinScans(env, from) {
   if (!env.WEBSITE_DB) return [];
-  try {
-    const r = await env.WEBSITE_DB.prepare('SELECT scan_date, vin, year, make, model, trim, size, size_source, ts FROM vin_scans WHERE scan_date >= ?1 ORDER BY scan_date, ts').bind(from).all();
-    return r.results || [];
-  } catch (e) { return []; }
+  const q = cols => env.WEBSITE_DB.prepare(`SELECT scan_date, vin, year, make, model, trim, size, size_source, ts${cols} FROM vin_scans WHERE scan_date >= ?1 ORDER BY scan_date, ts`).bind(from).all();
+  try { return (await q(', invoice_seq, pick')).results || []; }
+  catch (e) { try { return (await q('')).results || []; } catch (e2) { return []; } }
 }
 export async function loadVehicleLinks(env) {
   try { return (await env.DB.prepare('SELECT job_key, vin, scan_date, kind FROM vehicle_links').all()).results || []; }
@@ -72,7 +76,14 @@ export function matchVehicles(jobs, scans, links) {
 
   // 1. What a person said
   const taken = new Set();   // scan_date|vin already placed
+  const byInvoice = new Map(J.filter(x => x.j.invoiceNo).map(x => [String(x.j.invoiceNo), x]));
   for (const s of scans) {
+    // tapped in the bay: this vehicle is for that invoice
+    const x = s.invoice_seq ? byInvoice.get(String(s.invoice_seq)) : null;
+    if (x && !no.has(x.key + '|' + s.vin)) { slot(x.key).cars.push(car(s, 'picked', true)); taken.add(s.scan_date + '|' + s.vin); }
+  }
+  for (const s of scans) {
+    if (taken.has(s.scan_date + '|' + s.vin)) continue;
     for (const l of yes.get(s.vin) || []) {
       if (l.scan_date && l.scan_date !== s.scan_date) continue;
       if (!byKey.has(l.job_key)) continue;
@@ -83,7 +94,7 @@ export function matchVehicles(jobs, scans, links) {
   // 2. Day by day
   const byDay = new Map();
   for (const s of scans) { if (taken.has(s.scan_date + '|' + s.vin)) continue; if (!byDay.has(s.scan_date)) byDay.set(s.scan_date, []); byDay.get(s.scan_date).push(s); }
-  const fits = (x, s) => !no.has(x.key + '|' + s.vin) && (x.days.has(s.scan_date) || (x.loose && s.scan_date >= x.loose[0] && s.scan_date <= x.loose[1] && s.size && x.sizes.has(bareSize(s.size))));
+  const fits = (x, s) => !no.has(x.key + '|' + s.vin) && !(s.pick === 'walkin' && x.j.order) && (x.days.has(s.scan_date) || (x.loose && s.scan_date >= x.loose[0] && s.scan_date <= x.loose[1] && s.size && x.sizes.has(bareSize(s.size))));
   const sameSize = (x, s) => !!s.size && x.sizes.has(bareSize(s.size));
   for (const [day, ss] of byDay) {
     const cand = J.filter(x => ss.some(s => fits(x, s)));
@@ -107,6 +118,7 @@ export function matchVehicles(jobs, scans, links) {
     }
     for (const x of sales) for (const s of rest) if (x.days.has(s.scan_date) && fits(x, s)) slot(x.key).maybe.push(car(s, 'maybe', false));
   }
-  for (const v of out.values()) { v.maybe = v.maybe.slice(0, 8); }
+  // A long list, or one spread over several days, is noise, not a question
+  for (const v of out.values()) { if (v.maybe.length > 3 || new Set(v.maybe.map(c => c.date)).size > 1) v.maybe = []; }
   return out;
 }

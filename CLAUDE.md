@@ -1734,3 +1734,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   company files (T2 Schedule 23; related and associated companies are listed on Schedule 9). A self-filed T2 must
   carry the same allocation the rest of the family's returns do. Do NOT work association out from scratch: last
   year's T2 (Schedules 9, 23, 50) shows what was filed. Told Caleb this is the one piece to keep a professional on.
+- Caleb (Dec 19, 6:45 pm): "Adom is an accountant. That's his problem. If I mess it up he has to fix it." Adom = the
+  accountant he expects to sort out the family-group question (not confirmed which returns Adom prepares). Agreed:
+  the split of the small-business limit is Adom's to set. Before the first self-filed T2, ask Adom for the list of
+  associated companies and this company's percentage; do not guess it and do not raise the worry again.

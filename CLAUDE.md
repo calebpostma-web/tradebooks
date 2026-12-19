@@ -1710,3 +1710,20 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   read). It has Claude ask the setup questions, builds the books first, and treats the website as the owner's page
   (he types a price, the customer gets the quote by email with e-transfer details, deposits tracked). The quote tool
   Caleb already built for Dan is his to keep and is named in the guide. No figures or names from these books are in it.
+
+## Who owns Postma Contracting: corrected again (2026-12-19, evening)
+
+- Caleb found the accountant's set-up email (screenshot): the share capital the company was to start with is
+  Caleb $77 for 76 common shares and 1 special share, and the "Caleb Family trust" $24 for 24 common shares. The
+  business number in that email is the one on the PC Tires / Postma Contracting invoices, so it IS this company.
+  His words: "Turns out I might be wrong. Postma contracting might be owned a bit by the trust."
+- So the Dec 18 notes above saying the trust has "nothing to do with" Postma Contracting are NOT safe to rely on.
+  Treat it as: the family trust probably holds 24 of the 100 common shares. The email is the plan at set-up ("to
+  deposit"); what was actually issued is in the minute book / share register and on Schedule 50 of last year's T2
+  (CRA: every shareholder with 10% or more of the common or preferred shares is listed there). Not seen yet.
+- What it does not change: the $10,000 salary to Caleb for 2026 (salary has nothing to do with who holds shares).
+- What it does change: (1) a dividend on the common shares would send about a quarter to the trust, and dividends
+  reaching family through a trust fall under the split-income rules (salary does not), so "pay a dividend instead"
+  is not a simple option; (2) the self-filed T2 needs Schedule 50 with the trust on it, and the question of whether
+  this company is associated with the other companies the trust is behind needs last year's T2 to answer;
+  (3) the trust's T3 may have to show these shares. All three wait on MNP's PDFs of last year's T2 and the minute book.

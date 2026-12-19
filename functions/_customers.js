@@ -46,7 +46,7 @@ export function installBooking(text) {
  * jobs: buildJobs() / buildStatementTabs() jobs. today: YYYY-MM-DD.
  * Returns { customers, booked, noName, totals }.
  */
-export function customersFrom(jobs, today) {
+export function customersFrom(jobs, today, veh) {   // veh: matchVehicles() map, optional
   const live = jobs.filter(j => !j.test && j.date && (j.total || j.paid || j.cancelled || j.moved || j.invoiceNo));
   const named = [], noName = { count: 0, total: 0 };
   for (const j of live) {
@@ -98,10 +98,26 @@ export function customersFrom(jobs, today) {
       sales.push({ date: j.date, invoice: j.invoiceNo ? '#' + j.invoiceNo : '', order: j.pct || '', key: jobKeyOf(j), type: jobType(j), what,
         total: d(j.total || 0), paid: d(j.paid || 0), owing: d(Math.max(0, j.balance || 0)), status: j.status || '',
         install: bk ? `${bk.date}${bk.time ? ' ' + bk.time : ''}` : '',
+        cars: ((veh && veh.get(jobKeyOf(j))) || {}).cars || [], maybe: ((veh && veh.get(jobKeyOf(j))) || {}).maybe || [],
         notes: (j.userNotes || []).map(u => ({ date: u.date, note: u.note })) });
     }
+    // A vehicle we are sure is theirs settles the open question on their other visits
+    const own = new Set(sales.flatMap(h => h.cars.filter(c => c.sure).map(c => c.vin)));
+    for (const h of sales) {
+      if (h.cars.length) { h.maybe = []; h.cars = h.cars.map(c => c.sure || !own.has(c.vin) ? c : { ...c, how: 'known', sure: true }); continue; }
+      const known = h.maybe.filter(c => own.has(c.vin));
+      if (known.length === 1) { h.cars = [{ ...known[0], how: 'known', sure: true }]; h.maybe = []; }
+    }
+    const cars = new Map();
+    for (const h of sales) for (const c of h.cars) {
+      const cur = cars.get(c.vin);
+      if (!cur) cars.set(c.vin, { vin: c.vin, label: c.label, size: c.size, last: c.date, sure: c.sure });
+      else { if (c.date > cur.last) cur.last = c.date; cur.sure = cur.sure || c.sure; }
+    }
+    for (const c of cars.values()) vehicles.add(c.label + (c.sure ? '' : '?'));
     sales.reverse();   // newest first
-    customers.push({ id: root.slice(2), name, emails, phones, sizes: [...sizes], vehicles: [...vehicles], sales: n, spent: d(spent), before: d(before), owing: d(owing),
+    customers.push({ id: root.slice(2), name, emails, phones, sizes: [...sizes], vehicles: [...vehicles], cars: [...cars.values()].sort((a, b) => b.last.localeCompare(a.last)),
+      toAsk: sales.filter(h => h.maybe.length || h.cars.some(c => !c.sure)).length, sales: n, spent: d(spent), before: d(before), owing: d(owing),
       first: xs[0].j.date, last: xs[xs.length - 1].j.date, history: sales });
   }
   customers.sort((a, b) => b.last.localeCompare(a.last) || a.name.localeCompare(b.name));
@@ -111,6 +127,7 @@ export function customersFrom(jobs, today) {
     customers, booked,
     noName: { count: noName.count, total: d(noName.total) },
     totals: { customers: customers.length, repeat: customers.filter(c => c.sales > 1).length, owing: Math.round(customers.reduce((s, c) => s + c.owing, 0) * 100) / 100,
-      withContact: customers.filter(c => c.emails.length || c.phones.length).length },
+      withContact: customers.filter(c => c.emails.length || c.phones.length).length,
+      withVehicle: customers.filter(c => c.cars.length).length, vehicleQuestions: customers.reduce((s, c) => s + c.toAsk, 0) },
   };
 }

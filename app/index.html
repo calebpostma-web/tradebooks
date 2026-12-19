@@ -2782,7 +2782,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <div class="field" style="margin:0;flex:1;min-width:240px"><label>Find a customer</label>
       <input type="search" id="cuFind" placeholder="A name, a phone number, a tire size, an invoice number…" oninput="cuDraw()" autocomplete="off"></div>
     <div class="field" style="margin:0"><label>Order</label>
-      <select id="cuSort" onchange="cuDraw()"><option value="last">Most recent first</option><option value="owing">Owing the most first</option><option value="spent">Spent the most first</option><option value="name">By name</option></select></div>
+      <select id="cuSort" onchange="cuDraw()"><option value="last">Most recent first</option><option value="owing">Owing the most first</option><option value="spent">Spent the most first</option><option value="name">By name</option><option value="ask">Vehicle questions first</option></select></div>
     <button class="btn btn-outline btn-sm" onclick="cuLoad()">↻ Refresh</button>
   </div>
   <div id="cuStatus" style="font-size:.85rem;color:var(--ink3);margin:.25rem 0 1rem"></div>
@@ -5363,12 +5363,14 @@ async function cuLoad(){
   try {
     const d = await cuFetch(true);
     st.innerHTML = `${d.totals.customers} customers since ${fmtDate(d.from)} · ${d.totals.repeat} came back more than once · ${d.totals.withContact} with an email or phone on file` +
+      (d.scans ? ` · ${d.totals.withVehicle} with a vehicle from the VIN photos` + (d.totals.vehicleQuestions ? ` · <a href="#" onclick="document.getElementById('cuSort').value='ask';cuDraw();return false">${d.totals.vehicleQuestions} visit${d.totals.vehicleQuestions === 1 ? '' : 's'} where the app is not sure which vehicle</a>` : '') : '') +
       (d.websiteOk ? '' : ' · <span style="color:var(--red)">The website could not be read just now, so walk-ins and some payments are missing.</span>');
     cuDraw();
   } catch (e) { st.innerHTML = `<span style="color:var(--red)">Could not load the customers: ${esc(String(e.message || e))}</span>`; }
 }
 function cuHay(c){
   return c._hay || (c._hay = [c.name, c.emails.join(' '), c.phones.join(' '), c.phones.join(' ').replace(/\D/g, ''), c.sizes.join(' '), c.sizes.join(' ').replace(/[^0-9 ]/g, ''), c.vehicles.join(' '),
+    (c.cars || []).map(v => v.vin).join(' '),
     c.history.map(h => [h.invoice, h.order, h.what].join(' ')).join(' ')].join(' ').toLowerCase());
 }
 function cuList(){
@@ -5378,6 +5380,7 @@ function cuList(){
   if (sort === 'owing') ls = ls.slice().sort((a, b) => b.owing - a.owing || b.last.localeCompare(a.last));
   if (sort === 'spent') ls = ls.slice().sort((a, b) => b.spent - a.spent);
   if (sort === 'name') ls = ls.slice().sort((a, b) => a.name.localeCompare(b.name));
+  if (sort === 'ask') ls = ls.slice().sort((a, b) => (b.toAsk || 0) - (a.toAsk || 0) || b.last.localeCompare(a.last));
   return ls;
 }
 function cuContact(c){
@@ -5390,8 +5393,42 @@ function cuHistory(c){
   return `<table style="width:100%;border-collapse:collapse;font-size:.8rem">
     <thead><tr style="text-align:left;color:var(--ink3)"><th style="${td}">Date</th><th style="${td}">Invoice</th><th style="${td}">What</th><th style="${num}">Total</th><th style="${num}">Owing</th><th style="${td}">Where it stands</th></tr></thead>
     <tbody>${c.history.map(h => `<tr><td style="${td};white-space:nowrap">${fmtDate(h.date)}</td><td style="${td};white-space:nowrap">${esc([h.invoice, h.order].filter(Boolean).join(' '))}</td>
-      <td style="${td}">${esc(h.what || h.type || '')}${h.install ? `<div style="color:var(--ink3);font-size:.72rem">Install booked ${esc(h.install)}</div>` : ''}${(h.notes || []).map(n => `<div style="font-size:.74rem">📝 ${esc(n.note)}</div>`).join('')}</td>
+      <td style="${td}">${esc(h.what || h.type || '')}${h.install ? `<div style="color:var(--ink3);font-size:.72rem">Install booked ${esc(h.install)}</div>` : ''}${cuCarLine(c, h)}${(h.notes || []).map(n => `<div style="font-size:.74rem">📝 ${esc(n.note)}</div>`).join('')}</td>
       <td style="${num}">${rpMoney(h.total)}</td><td style="${num}">${h.owing ? `<strong style="color:var(--red)">${rpMoney(h.owing)}</strong>` : ''}</td><td style="${td}">${esc(h.status)}</td></tr>`).join('')}</tbody></table>`;
+}
+// The vehicle on a visit, from the VIN photo taken in the bay. Sure ones are stated; the rest are asked.
+function cuCarLine(c, h){
+  const ci = cuData.customers.indexOf(c), hi = c.history.indexOf(h);
+  const btn = (label, args) => `<button class="btn btn-outline btn-sm" style="padding:.1rem .5rem;font-size:.72rem;margin:.15rem .25rem 0 0" onclick="event.stopPropagation();cuVeh(${ci},${hi},${args},this)">${label}</button>`;
+  const vin = v => `<span style="color:var(--ink3)" title="${esc(v.vin)}">VIN …${esc(v.vin.slice(-6))}</span>`;
+  let out = '';
+  for (const v of h.cars || []) {
+    const vi = h.cars.indexOf(v);
+    out += `<div style="font-size:.76rem">🚗 ${esc(v.label)} ${vin(v)}` + (v.sure
+      ? (v.how === 'picked' ? ` <a href="#" style="font-size:.7rem" onclick="event.stopPropagation();cuVeh(${ci},${hi},'undo:${vi}',this);return false">not right?</a>` : '')
+      : ` <span style="color:var(--amber)">the only vehicle scanned that day. Right?</span><br>${btn('Yes', `'yes:${vi}'`)}${btn('No', `'no:${vi}'`)}`) + '</div>';
+  }
+  if ((h.maybe || []).length) out += `<div style="font-size:.76rem;color:var(--amber)">Which vehicle was this?</div><div>` +
+    h.maybe.map((v, mi) => btn(esc(v.label), `'pick:${mi}'`)).join('') + btn('None of these', `'none'`) + '</div>';
+  return out;
+}
+async function cuVeh(ci, hi, what, btn){
+  const c = cuData.customers[ci], h = c && c.history[hi];
+  if (!h) return;
+  const [act, n] = String(what).split(':');
+  let body;
+  if (act === 'none') body = { key: h.key, none: h.maybe.map(v => v.vin) };
+  else if (act === 'pick') body = { key: h.key, vin: h.maybe[+n].vin, date: h.maybe[+n].date, kind: 'yes' };
+  else if (act === 'undo') body = { key: h.key, vin: h.cars[+n].vin, undo: true };
+  else body = { key: h.key, vin: h.cars[+n].vin, date: h.cars[+n].date, kind: act === 'no' ? 'no' : 'yes' };
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/customers/vehicle`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify(body) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    cuOpen.add(c.id);
+    await cuLoad();   // one answer can settle other visits too, so work it all out again
+  } catch (e) { if (btn) btn.disabled = false; toast('Could not save that: ' + (e.message || e)); }
 }
 function cuBooked(d, big){
   if (!d.booked.length) return '';

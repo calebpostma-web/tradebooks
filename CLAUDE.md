@@ -1738,3 +1738,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   accountant he expects to sort out the family-group question (not confirmed which returns Adom prepares). Agreed:
   the split of the small-business limit is Adom's to set. Before the first self-filed T2, ask Adom for the list of
   associated companies and this company's percentage; do not guess it and do not raise the worry again.
+- CORRECTION, 6:46 pm (Caleb): Adom does NOT do year-end returns. He is a tax accountant for trusts, long-term
+  planning and company sales, and is involved with the trust and its overall plan. So: Adom is the person who knows
+  the structure (which companies are tied together and how the small-business limit is meant to be shared); the
+  return itself is still Caleb and Andrea's to prepare. Who prepares the other family companies' returns is not known.

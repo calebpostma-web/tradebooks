@@ -1665,3 +1665,48 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Duquette ones) were already tied by hand. A description can end "(final sale)": TDG's "cannot be returned" line.
 - Next time a TDG invoice email arrives, check `intake_events` for "PO and tires read" (the live path has only been
   run through the catch-up so far, which shares `readTdgPdf`).
+
+## Vehicles from the bay's VIN photos (2026-12-19, 1 am; Caleb: "when the tires go on and I take a pic of the VIN … that would be a slick way to put those pieces together")
+
+- Caleb photographs the VIN of every car in the bay (pctires.ca/tech). He does NOT want customers typing their
+  vehicle on the order form yet. The tech page already kept a permanent log in KV (`vinlog:<day>:<VIN>`: year, make,
+  model, trim, the size the vehicle takes; since Aug 11). pctires 6ea0116: every scan is also written to the website's
+  D1 (`pctires-invoices`, table `vin_scans`, key day + VIN), which the books already read as `WEBSITE_DB`. One-time copy
+  of the old log: `POST /tech-sync {action:'vinLogToDb'}` (no sign-in, answers with a count, does nothing after the
+  first full copy). Run Dec 19: 234 scans, 197 vehicles, 95 days.
+- `functions/_vehicles.js` (`loadVinScans`, `loadVehicleLinks`, `matchVehicles`) → `customersFrom(jobs, today, veh)`:
+  each visit in a customer's history carries `cars` (stated) and `maybe` (asked); the customer carries `cars`
+  (VIN, label, last seen). Only `/api/customers` loads the scans, so no other endpoint got slower.
+  Order of trust: (1) tapped in the bay (`vin_scans.invoice_seq` / `pick`); (2) said on the card (`vehicle_links`,
+  migration 0032, run; `POST /api/customers/vehicle` yes / no / none / undo); (3) the only scan that day of the size
+  sold ('size'); (4) one car and one sale left that day ('only'; unsure when the sizes differ). A vehicle surely a
+  customer's settles their other visits ('known'). Questions show only as a short same-day list (≤ 3).
+- **Automatic matching alone was not good enough** on the real data: 24 scans placed, 17 by size. Of 44 past booked
+  installs only 11 matched on day + size. Why: the size a VIN decodes to is the size the vehicle came with
+  (`size_source` 'oe' on 227 of 228), often not what was sold; and customers come on other days than they booked.
+  So, at Caleb's suggestion ("bring up the tires that are still in the AR and match that way"):
+- **"Whose car is this?" on the tech page** (pctires 49aaf19; `tech.html` `loadWhoseCar` / `renderWhoseCar` /
+  `whosePick`; `tech-sync` actions `scanOrders`, `scanPick`, tech token needed). After a scan, under the torque
+  specs (nothing above it moved): the website's own invoices of kind `order` from the last 45 days that no other
+  vehicle is on, plus today's counter invoices, the order whose size matches first (yellow border), five shown,
+  "Show N more…", and "Walk-in / not on the list". One tap → `vin_scans.invoice_seq` + `pick` ('order' | 'walkin').
+  Shown as "✓ name · #NNNN  change" after. Not shown for a manual entry (no real VIN). Orders with no vehicle, not
+  only ones still owing: many are paid in full online before the tires go on.
+  A 'walkin' tap keeps that scan off website orders in the books; it can still land on that day's counter invoice.
+- Tested: tech-sync against an in-memory SQLite (/tmp/xp/ts2.mjs), the strip in a headless phone (/tmp/xp/shott.py),
+  the matcher on made-up sales (/tmp/xp/v.mjs). Live: the copy, `/api/customers` with 234 scans (about 1.2 s).
+  NOT run live: `scanOrders` / `scanPick` (they need the tech password, which is Caleb's to type). His next scan
+  is the first real one: check `vin_scans` for a row with `invoice_seq`.
+- Not done: a tapped order that was later merged into another in the books (the tap stays on the moved number);
+  showing the vehicle on the reader page or the invoice; a list of scans with no sale.
+- The old memory note "doesn't want anything else messed with on /tech" still holds: this added one section and
+  moved nothing.
+
+## Guide for Dan (Fit and Trim), 2026-12-19
+
+- Caleb's buddy Dan sells and installs cabinets and countertops; his wife does the books. Caleb wants them to build
+  their own version, with their own Claude, and does NOT want to be their support line. Written and emailed from
+  calebpostma@ to Dan (address given by Caleb): "Fit and Trim books build - start here" (.md for her Claude, PDF to
+  read). It has Claude ask the setup questions, builds the books first, and treats the website as the owner's page
+  (he types a price, the customer gets the quote by email with e-transfer details, deposits tracked). The quote tool
+  Caleb already built for Dan is his to keep and is named in the guide. No figures or names from these books are in it.

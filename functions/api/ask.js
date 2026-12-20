@@ -17,6 +17,7 @@ import { HH_CATS } from '../_household.js';
 import { findInvoice } from '../_invoices.js';
 import { draftFromOrder } from '../_invoice_draft.js';
 import { nextInvoiceNumber } from '../_invnum.js';
+import { loadOwnerInputs, ownerYearStart } from '../_owner.js';
 
 // The one thing the Ask box may do: put up line-sorting changes for the person to confirm.
 const TOOLS = [{
@@ -210,6 +211,7 @@ export async function runAsk(env, userId, question, historyIn) {
 - The app (https://aibookkeeper.ca/app): 💸 Expenses (every purchase for a quarter, month or the fiscal year under the accountant's headings; click a heading for its lines; search by name or amount; receipt on each line; CSV / PDF). When she asks where the expenses are, or to see what was spent on something, send her there, not to the Google Sheet. 📈 Reports (sales log with CSV / PDF, HST report, home office, AR & AP), 🏦 Statements (drop the BMO / Amex PDFs, pick the ❓ lines) 👤 Customers (one card per customer: what they bought, tire sizes, what they owe, when they were last in, installs booked; also a button in the phone app), Receipt Scanner. 💼 Payroll (tabs across its top: Employees; Work Log = hours only; Pay Runs = where every pay is made, by hours or as "Salary (a set amount)", with a Preview of the deductions; Remittance = what is owed to CRA and when; T4s).
 
 `;
+    try { data.owner = await loadOwnerInputs(env, ownerYearStart(today)); } catch (e) { /* extra */ }
     booksData = data;
     ctx = where + booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
   } catch (e) {

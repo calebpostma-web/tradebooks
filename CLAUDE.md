@@ -1848,3 +1848,33 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   the Libro credit; property tax needs "CHATHAM KENT TAX" / municipality / CK taxes; "HOME HARDW" → household.
   The Cultural Centre and the $16 payment are ❓ for Andrea. The next household sync drops the four wrong bills.
   jobPay is TAKE-HOME (bank deposits), not the T4 figure: for income questions use the pay stub's gross.
+
+## What the company owes Andrea and Caleb (2026-12-19, 9 pm; Caleb: "when should we pay that back?" → "Ok" to building it)
+
+- Caleb asked when the home share has to be paid to them, and whether they should have moved 2025's. Answer given: never
+  has to be; it sits as "Due to shareholder", carries forward, and is not income when taken. The only rule runs the other
+  way (taking more than is owed: back within a year of the company's year-end, ITA 15(2) / 15(2.6)).
+- `functions/_owner.js` `ownerAccount({ bank, amex, homeBills, rate, from, to, opening })`: one running account for the
+  fiscal year from what is already in the books. + = company owes them more: home office share (rate × each bill before
+  HST, her sheet's "Due to Shareholder"; the HST share is NOT added, as on her sheet), cash receipts they paid
+  (`CASH|RCPT`), money put in, tips banked with shop money; − = Bank "Andrea Loan" money out and Amex "Shareholder"
+  charges. Groups `home / paidForCo / putIn / tip / tookOut`, home share by quarter with what is "not in yet" (mortgage
+  interest, home insurance), every line, running balance.
+- The April 1 balance is NOT known (last year's financial statements, MNP, paper only). `app_settings.owner_opening:<fy start>`
+  is typed once on the card (`POST /api/reports/owner { opening }`, null clears). Until then the card says "Safe to take
+  today" = what has built up since the lowest point of the year (`since`), and says it is not the full total. With it:
+  "The company owes you today" / "You owe the company today" (red, with the one-year rule), and a note if the account
+  dipped below zero during the year (`lowest`).
+- `GET /api/reports/owner` builds the year's Bank / Amex rows (as heavy as /api/reports/t2), so Reports loads the card
+  3.5 s after the others (`ownerLoad`), and the phone app loads it only on a tap: Money we owe → "What the company owes
+  us two…" (`goOwner`). Ask box: `data.owner` (loadOwnerInputs) → `ownerText` block + a guide paragraph (no deadline, not
+  income, never more than the balance, Andrea Loan vs Wages).
+- How to pay it: transfer BMO → personal, pick Andrea Loan on that line. A transfer of take-home pay is Wages.
+- Apr 27 2026: business BMO −$12,071.01 "Paying back Shareholder Loan with 8% interest" (her workbook; all of it under
+  Andrea Loan) landed in the household joint BMO the same day. The INTEREST part is interest income to whoever lent it
+  (2026 personal return; the company deducts it and owes a T5 if over $50) and is not split out anywhere in the books.
+  If it was one year at 8%: principal $11,176.86 + interest $894.15 (my arithmetic; not confirmed). It was missing from
+  the household-income figure given to Caleb at 8:30 pm; told him. Ask Andrea for the principal / interest split, then
+  split the line (Andrea Loan + Interest & Bank charges) so the T2 gets the interest expense.
+- Tested: /tmp/t_owner.mjs (groups, quarter rounding, low point, opening known / dipping), headless phone + desktop
+  (/home/claude/work/owner/shot.py). bench2 unchanged.

@@ -2835,6 +2835,14 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <div id="homeBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
   </div>
 
+  <div class="card" id="ownerCard" style="padding:1rem 1.25rem">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
+      <div><strong>What the company owes you two</strong><div style="font-size:.78rem;color:var(--ink3)">The home office share, company bills you paid yourselves and money you put in, less what the company paid you that wasn't pay. It can be paid to you any time or left owing, and it is not income.</div></div>
+      <button class="btn btn-outline btn-sm rp-noprint" onclick="ownerLoad()">↻ Refresh</button>
+    </div>
+    <div id="ownerBody" style="margin-top:.75rem;font-size:.85rem;color:var(--ink3)">Loading…</div>
+  </div>
+
   <div class="card" id="arapCard" style="padding:1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
       <div><strong>AR and AP today</strong><div style="font-size:.78rem;color:var(--ink3)">Who owes PC Tires money, and what PC Tires owes. Also on the 📌 AR &amp; AP tab in the books sheet.</div></div>
@@ -4496,6 +4504,7 @@ async function goList(kind, force){
       ${ap.tdgOwing ? `<div class="grow"><div class="r1"><span>TDG account</span><span>${goMoneyFmt(ap.tdgOwing)}</span></div><div class="r2">Owing on TDG's last statement.</div></div>` : ''}
       ${tdgList.length ? `<div class="grow"><div class="r1"><span>TDG invoices since then</span><span>${goMoneyFmt(tdgList.reduce((t, d) => t + d.amount, 0))}</span></div>${tdgList.slice(-12).reverse().map(t => `<div class="r2" style="display:flex;justify-content:space-between"><span>${day(t.date)} · ${esc(t.number)}${t.kind === 'credit' ? ' (credit)' : ''}</span><span>${goMoneyFmt(t.amount)}</span></div>`).join('')}</div>` : ''}
       <div class="gnote">Not counted yet: HST owing to CRA and unpaid Prema invoices.</div>
+      <button class="gwide" onclick="goOwner()">What the company owes us two…</button>
       <button class="gwide" onclick="goList('owe', true)">↻ Refresh</button>`;
   }
 }
@@ -4660,6 +4669,84 @@ function reportsInit(){
   reportsPeriodChanged();
   arapLoad();
   hstInit();
+  setTimeout(ownerLoad, 3500);
+}
+
+// What the company owes Andrea and Caleb (GET/POST /api/reports/owner, functions/_owner.js). Reports card + phone app.
+let ownerData = null;
+function ownerDay(ymd){ const [y, mo, d] = String(ymd).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, d)).toLocaleDateString('en-CA', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }); }
+function ownerMoney(n){ return (n < 0 ? '−$' : '$') + fmtMoney(Math.abs(n)); }
+async function ownerFetch(){
+  const res = await fetch(`${API_BASE}/reports/owner`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+  if (res.status === 401 && GO_MODE) { goSignedOut(); throw new Error('Please sign in again'); }
+  const o = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(o.error || 'Could not load (' + res.status + ')');
+  ownerData = o; return o;
+}
+// the headline: what is safe to take, in plain words
+function ownerHead(o){
+  const M = ownerMoney;
+  if (o.balance != null) {
+    if (o.balance >= 0) return { big: M(o.balance), label: 'The company owes you today', sub: `${M(o.opening)} on ${ownerDay(o.from)} (last year's statements), ${o.movement >= 0 ? 'plus ' + M(o.movement) : 'less ' + M(-o.movement)} since.`, warn: o.lowest ? `On ${ownerDay(o.lowest.date)} the company had paid you ${M(-o.lowest.amount)} more than it owed. It is back above zero now, which is what counts.` : '' };
+    return { big: M(-o.balance), label: 'You owe the company today', red: true, sub: `${M(o.opening)} on ${ownerDay(o.from)} (last year's statements), ${o.movement >= 0 ? 'plus ' + M(o.movement) : 'less ' + M(-o.movement)} since.`, warn: 'More has been paid to you than the company owed. Pay it back, or book the difference as pay, within a year of the company\'s March 31 year-end; otherwise it counts as income.' };
+  }
+  const s = o.since || { amount: 0, date: o.from };
+  return { big: M(Math.max(0, s.amount)), label: 'Safe to take today', sub: `Built up since ${ownerDay(s.date)}${s.after ? `, after ${M(s.after.amount)} was paid to you${s.after.date !== s.date ? ' on ' + ownerDay(s.after.date) : ''} (${s.after.what})` : ''}.`,
+    warn: `This is not the full total: the balance on ${ownerDay(o.from)} isn't typed in yet. It is the "Due to shareholder" line on last year's financial statements (anything the company still owed you from before, such as last year's home office share, is on top of this).` };
+}
+function ownerOpeningForm(o, phone){
+  const has = o.opening != null;
+  const inp = `<input type="text" inputmode="decimal" id="ownerOpening" placeholder="e.g. 14250.00" value="${has ? o.opening : ''}" style="${phone ? 'flex:1;min-width:0;font-size:1.2rem;padding:.7rem;border:1.5px solid #111;border-radius:12px' : 'width:130px;font-size:.85rem;padding:.3rem .4rem'}">`;
+  const btn = phone ? `<button class="gwide" style="width:auto;margin:0;padding:.7rem 1.1rem" onclick="ownerSaveOpening(${phone ? 1 : 0})">Save</button>` : `<button class="btn btn-outline btn-sm" onclick="ownerSaveOpening(0)">Save</button>`;
+  return `<div style="${phone ? '' : 'margin-top:.8rem;padding:.6rem .8rem;background:var(--paper2);border-radius:8px'}" class="rp-noprint">
+    <div style="font-size:${phone ? '.98rem' : '.8rem'};color:${phone ? '#555' : 'var(--ink2)'}">${has ? `Balance on ${ownerDay(o.from)} from last year's financial statements. Change it here if it was typed wrong.` : `<strong>One number to type, once:</strong> the "Due to shareholder" amount on last year's financial statements (the balance sheet, at March 31). With a minus in front if you owed the company.`}</div>
+    <div style="display:flex;gap:.5rem;margin-top:.4rem;align-items:center">${inp}${btn}</div></div>`;
+}
+function ownerHtml(o){
+  const M = ownerMoney, h = ownerHead(o);
+  const td = 'style="padding:.3rem .4rem;border-top:1px solid var(--paper3);color:var(--ink)"', tdr = 'style="padding:.3rem .4rem;border-top:1px solid var(--paper3);text-align:right;color:var(--ink);white-space:nowrap"';
+  const kinds = Object.entries(o.kinds || {}).filter(([k]) => o.groups[k]).map(([k, label]) => `<tr><td ${td}>${esc(label)}${k === 'home' && o.home.length ? `<div style="font-size:.72rem;color:var(--ink3)">${o.home.map(q => `${esc(q.label)}: ${M(q.share)}${q.missing.length ? ' <span style="color:var(--amber,#b45309)">(not in yet: ' + esc(q.missing.join(', ').toLowerCase()) + ')</span>' : ''}`).join(' · ')}</div>` : ''}</td><td ${tdr}>${M(o.groups[k])}</td></tr>`).join('');
+  const lines = o.lines.slice().reverse().map(l => `<tr><td ${tdr.replace('text-align:right;', '')}>${esc(l.date)}</td><td ${td}>${esc(l.what)}${l.confirm ? ' <span style="color:var(--amber,#b45309)">(to confirm in Statements)</span>' : ''}</td><td ${td}>${esc(l.account)}</td><td ${tdr}>${M(l.amount)}</td></tr>`).join('');
+  return `<div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:stretch">
+      <div class="card" style="margin:0;padding:.7rem 1rem;flex:1;min-width:210px"><div style="font-size:.72rem;color:var(--ink3)">${esc(h.label)}</div><div style="font-size:1.6rem;font-weight:700;color:${h.red ? 'var(--red)' : 'var(--ink)'}">${h.big}</div><div style="font-size:.76rem;color:var(--ink3);margin-top:.2rem">${esc(h.sub)}</div></div>
+      <div style="flex:2;min-width:260px;font-size:.8rem;color:var(--ink2);line-height:1.45">${h.warn ? `<div style="margin-bottom:.4rem">${esc(h.warn)}</div>` : ''}<div><strong>To take it:</strong> transfer it from the business account to your own, then pick <em>Andrea Loan</em> on that line in Statements. Pay (a salary, wages) is separate: that line is picked as <em>Wages</em>. There is no deadline; what isn't taken stays owing to you.</div></div>
+    </div>
+    <table style="width:100%;border-collapse:collapse;font-size:.82rem;margin-top:.7rem"><thead><tr style="color:var(--ink3);font-size:.66rem;text-transform:uppercase"><th style="text-align:left;padding:.3rem .4rem">Since ${esc(ownerDay(o.from))}</th><th style="text-align:right;padding:.3rem .4rem">Company owes you (+) / paid you (−)</th></tr></thead><tbody>${kinds || `<tr><td ${td} colspan="2">Nothing yet this year.</td></tr>`}
+      <tr><td ${td}><strong>This year so far</strong></td><td ${tdr}><strong>${M(o.movement)}</strong></td></tr></tbody></table>
+    ${ownerOpeningForm(o, false)}
+    ${o.lines.length ? `<details style="margin-top:.6rem"><summary style="cursor:pointer;font-size:.8rem;color:var(--ink2)">The ${o.lines.length} line${o.lines.length === 1 ? '' : 's'} behind it (home office bills are on the Home office card)</summary>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem;margin-top:.4rem"><tbody>${lines}</tbody></table></div></details>` : ''}
+    <div style="font-size:.72rem;color:var(--ink3);margin-top:.5rem">Statements in: BMO to ${esc(o.lastStatement && o.lastStatement.BMO || '—')}, Amex to ${esc(o.lastStatement && o.lastStatement.AMEX || '—')}. Home office share = ${Math.round(o.rate * 100)}% of each house bill before HST, as on the Home Office sheet.</div>`;
+}
+async function ownerLoad(){
+  const box = document.getElementById('ownerBody'); if (!box) return;
+  box.textContent = 'Loading…';
+  try { box.innerHTML = ownerHtml(await ownerFetch()); }
+  catch (e) { box.innerHTML = `<span style="color:var(--red)">${esc(String(e.message || e))}</span> <button class="btn btn-outline btn-sm" onclick="ownerLoad()">Try again</button>`; }
+}
+async function ownerSaveOpening(phone){
+  const v = (document.getElementById('ownerOpening') || {}).value;
+  if (v == null || String(v).trim() === '') { toast('Type the amount from last year\'s statements'); return; }
+  try { await saleApi('/reports/owner', { opening: v }); toast('Saved'); phone ? goOwner() : ownerLoad(); }
+  catch (e) { toast(String(e.message || e)); }
+}
+// Phone app: Money we owe → "What the company owes us two"
+async function goOwner(){
+  const box = document.getElementById('goList');
+  document.getElementById('goHomeView').style.display = 'none'; box.style.display = '';
+  goSub('The company owes us');
+  box.innerHTML = '<div class="gnote">Adding it up…</div>';
+  let o;
+  try { o = await ownerFetch(); } catch (e) { box.innerHTML = `<div class="gnote" style="color:var(--red)">${esc(String(e.message || e))}</div><button class="gwide" onclick="goOwner()">Try again</button>`; return; }
+  const M = ownerMoney, h = ownerHead(o);
+  const rows = Object.entries(o.kinds || {}).filter(([k]) => o.groups[k]).map(([k, label]) => `<div class="grow"><div class="r1"><span>${esc(label)}</span><span>${M(o.groups[k])}</span></div>${k === 'home' ? o.home.map(q => `<div class="r2" style="display:flex;justify-content:space-between"><span>${esc(q.label)}${q.missing.length ? ' (not in yet: ' + esc(q.missing.join(', ').toLowerCase()) + ')' : ''}</span><span>${M(q.share)}</span></div>`).join('')
+    : o.lines.filter(l => l.kind === k).slice(-8).reverse().map(l => `<div class="r2" style="display:flex;justify-content:space-between;gap:.6rem"><span>${esc(l.date.slice(5))} · ${esc(String(l.what).slice(0, 60))}</span><span style="white-space:nowrap">${M(l.amount)}</span></div>`).join('')}</div>`).join('');
+  box.innerHTML = `<div class="gsub" style="margin:.6rem 0 0">${esc(h.label)}</div><div class="gtot"${h.red ? ' style="color:var(--red)"' : ''}>${h.big}</div>
+    <div class="gnote" style="margin-top:.4rem">${esc(h.sub)}</div>${h.warn ? `<div class="gnote">${esc(h.warn)}</div>` : ''}
+    ${rows}
+    <div class="grow">${ownerOpeningForm(o, true)}</div>
+    <div class="gnote">To take it: transfer it from the business account to your own. It is not pay and not income, and there is no deadline. Andrea then picks "Andrea Loan" on that line in Statements.</div>
+    <button class="gwide" onclick="goList('owe')">Back to money we owe</button>`;
 }
 
 // Home office bills for the quarter picked in the HST card (GET/POST /api/home)

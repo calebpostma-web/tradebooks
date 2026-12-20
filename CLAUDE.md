@@ -1774,3 +1774,8 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   refusals, typed email, "not this one", gone / back) and in a headless phone (`shot.py`). NOT sent live by me:
   the first real receipt is Caleb's or Andrea's tap (Darren Hogan #5067).
 - Not built: the same question for cash / cheques typed in the phone app, and for app invoices (no website receipt).
+- Dec 19, 7:45 pm: Amex app balance $25,062.26 ($0 due) typed into the app by Caleb / Andrea (card_balances), then
+  the screenshot sent here. AP went $26,747.78 → $25,062.26: the app's own estimate (Dec 15 CSV balance $22,561.54 +
+  five TDG invoices since, $4,186.24) was $1,685.52 above the card. Not explained yet (a credit on the card, or a
+  TDG invoice not charged yet); the next Amex CSV settles it. Pending on Andrea's card: The Links of Kent $95.53 (Dec 18).
+- The live TDG email path reads the PDF: INV752477 / INV752482 (Dec 18) arrived with PO and tires filled in.

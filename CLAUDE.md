@@ -1811,3 +1811,23 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   guess). Vendor rule: "LINKS OF KENT - REST" → meals.
 - Live preview of the Salary form on aibookkeeper.ca (nothing saved): Caleb Postma, pay date Dec 31, $10,000 →
   CPP $386.75, tax $0, take-home $9,613.25.
+
+## Caleb's $10,000 salary is entered; a second piece; what Andrea asked (2026-12-19, 8:20 pm)
+
+- **Committed by Andrea** through the new Salary form: 💼 Payroll row 21, Caleb Postma, period 2026-01-01 → 2026-12-31,
+  pay date **2026-12-20**, gross $10,000, CPP $386.75, tax $0, take-home $9,613.25. Remittance group due Jan 15 2027 =
+  $1,923.86 (Andrea $758.63 + $215.70 + $176.03, Caleb $773.50). The money has to leave BMO for the pay date to be
+  true (not checked: no December statement yet). `book_facts` id 7 tells the Ask box.
+- Caleb: "If we do the 10k and then decide in a week to do the other 7k is that a big deal?" Not for tax, but the
+  ENGINE had a bug for it: every run got its own CPP exemption for the periods it covers, so a second run for the
+  same Jan 1 – Dec 31 got the $3,500 again → CPP $208.25 instead of $416.50, each side.
+  Fixed (`_payroll.js` `periodsAlreadyCovered`, `calculateCpp(..., periodsUsed)`; `loadYtdState` → `ytd.periods`;
+  `cpp-review.js` tracks the same): pay periods an earlier run this year already covered carry no second exemption.
+  Whole periods only; a new month after other months is unchanged (Andrea's runs: no change). Test /tmp/t_sal2.mjs:
+  $10,000 + $7,000 in two runs = $17,000 in one (CPP $803.25, take-home $16,196.75). The Preview line says why.
+  NOT changed: income tax on a top-up is still worked out on that run alone (no tax either way at $17,000).
+- Andrea's five Ask box questions (7:52 – 8:09 pm) were all "how do I pay Caleb a salary / what do I deduct". The
+  Ask box knew nothing of the Payroll screens or rates and sent her to CRA's calculator and MNP, twice. Fixed:
+  ASK_GUIDE has a PAYROLL paragraph (Pay Runs steps, Salary, Preview does the deductions, never an outside
+  calculator or MNP for that), WHERE THINGS ARE lists 💼 Payroll and its tabs, and the Work Log page (where she
+  looked for the option) has a line "Paying a salary? Go to Pay Runs → Salary". Pay runs are still not in the Ask data.

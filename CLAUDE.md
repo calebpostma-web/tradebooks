@@ -1779,3 +1779,9 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   five TDG invoices since, $4,186.24) was $1,685.52 above the card. Not explained yet (a credit on the card, or a
   TDG invoice not charged yet); the next Amex CSV settles it. Pending on Andrea's card: The Links of Kent $95.53 (Dec 18).
 - The live TDG email path reads the PDF: INV752477 / INV752482 (Dec 18) arrived with PO and tires filled in.
+- Dec 19, 7:47 pm, second Amex app screenshot: two TDG credits dated Dec 14 that posted after Andrea's Dec 16 CSV
+  download, so the books do not have them yet: **−$1,007.42 = the McElroy duplicate deposit CD96410 refunded**
+  (no more chasing Simone McCalla) and **−$717.64 = credit memo CM5156447101** (Bezaire's 18" return, INV730683).
+  Together $1,725.06 of the $1,685.52 gap above; the other $39.54 is a charge since Dec 15 not seen yet. Every other
+  Dec 14 line on the screen is already in the books. Not typed in by hand: the next Amex CSV brings both lines.
+  Chris Bond's deposit CD83735 $887.55 (Oct 28) has NOT been seen refunded.

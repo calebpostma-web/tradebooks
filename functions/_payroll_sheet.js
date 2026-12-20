@@ -342,7 +342,8 @@ export async function loadYtdState(env, userId, employeeName, payDateIso) {
   // cppRequired  = the CPP each run SHOULD have had (col S, the employer
   //                match — employer always remits the full correct share)
   // cppShortfall = cppRequired − cppBase: employee CPP still to recover
-  const ytd = { gross: 0, cppBase: 0, cpp2: 0, fedTax: 0, onTax: 0, cppRequired: 0, cppShortfall: 0 };
+  // periods = the pay periods earlier runs this year already covered (their CPP exemption is spent: _payroll.js periodsAlreadyCovered)
+  const ytd = { gross: 0, cppBase: 0, cpp2: 0, fedTax: 0, onTax: 0, cppRequired: 0, cppShortfall: 0, periods: [] };
   const res = await loadPayrollRows(env, userId);
   if (!res.ok) throw new SheetReadError('past pay runs (Payroll tab)', res);
   const payT = Date.parse(payDateIso);
@@ -354,6 +355,8 @@ export async function loadYtdState(env, userId, employeeName, payDateIso) {
     if (isNaN(rowT)) continue;
     if (new Date(r.payDate).getUTCFullYear() !== payYear) continue;
     if (rowT >= payT) continue;
+    const per = parsePeriod(r.period);
+    if (per && r.gross > 0) ytd.periods.push(per);
     ytd.gross += r.gross;
     ytd.cppBase += r.cpp;
     ytd.cppRequired += r.employerCpp;

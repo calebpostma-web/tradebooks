@@ -122,6 +122,30 @@ export function periodsCovered(startIso, endIso, periodsPerYear = 12) {
   return Math.max(1, Math.round(days / (365 / periodsPerYear)));
 }
 
+/** "2026-01-01 → 2026-12-31" (the Payroll tab's Period column) → { start, end }, or null. */
+export function parsePeriod(str) {
+  const m = /(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})/.exec(String(str || ''));
+  return m && m[2] >= m[1] ? { start: m[1], end: m[2] } : null;
+}
+
+/**
+ * Pay periods inside [startIso, endIso] that an EARLIER pay run this year already covered.
+ * Each pay period carries its CPP basic exemption once. A salary paid in two pieces for the same year
+ * (Caleb, Dec 2026: $10,000, then maybe $7,000 a week later, both for Jan 1 to Dec 31) must not get the
+ * $3,500 twice: before this the second piece was $208.25 short on CPP, each side.
+ * `prior` = [{ start, end }] of the employee's earlier runs. Whole periods only (a day or two of overlap is 0).
+ */
+export function periodsAlreadyCovered(startIso, endIso, prior, periodsPerYear = 12) {
+  const a = Date.parse(startIso), b = Date.parse(endIso);
+  if (isNaN(a) || isNaN(b) || b < a || !prior || !prior.length) return 0;
+  const DAY = 86400000;
+  const spans = prior.map(p => [Math.max(a, Date.parse(p.start)), Math.min(b, Date.parse(p.end))])
+    .filter(x => !isNaN(x[0]) && !isNaN(x[1]) && x[1] >= x[0]).sort((x, y) => x[0] - y[0]);
+  let days = 0, upTo = -Infinity;
+  for (const [s, e] of spans) { const from = Math.max(s, upTo + DAY); if (e >= from) { days += Math.round((e - from) / DAY) + 1; upTo = e; } }
+  return Math.min(periodsCovered(startIso, endIso, periodsPerYear), Math.round(days / (365 / periodsPerYear)));
+}
+
 // ─── Age math ───────────────────────────────────────────────────────
 
 /** Compute an integer age on a given pay date from an ISO DOB. */
@@ -196,12 +220,14 @@ function bracketTax(taxable, brackets) {
  *
  * Returns { cppBase, cpp2, math } — math is shown to the user.
  */
-export function calculateCpp(grossPay, ytdPensionable, ytdCppPaid, ytdCpp2Paid, cppExempt = false, periodsPerYear = 12, periodsInRun = 1) {
+export function calculateCpp(grossPay, ytdPensionable, ytdCppPaid, ytdCpp2Paid, cppExempt = false, periodsPerYear = 12, periodsInRun = 1, periodsUsed = 0) {
   const R = RATES_2026;
   const P = periodsPerYear > 0 ? periodsPerYear : 12;
   const N = periodsInRun > 0 ? periodsInRun : 1;
-  const exemption = (R.cppBasicExemption / P) * N;
-  const math = { periodsPerYear: P, periodsCovered: N, exemption: round2(exemption), pensionable: 0, rate: R.cppRate, capped: false };
+  // periodsUsed: periods of this run that an earlier pay this year already covered. Their exemption is spent.
+  const used = Math.max(0, Math.min(N, Number(periodsUsed) || 0));
+  const exemption = (R.cppBasicExemption / P) * (N - used);
+  const math = { periodsPerYear: P, periodsCovered: N, periodsUsed: used, exemption: round2(exemption), pensionable: 0, rate: R.cppRate, capped: false };
   if (cppExempt || grossPay <= 0) return { cppBase: 0, cpp2: 0, math };
 
   // CPP base: per-pay exemption, then cap at what's left of the annual max
@@ -361,7 +387,8 @@ export function calculatePayRun({ employee, payDate, grossPay, ytd, periodStart,
   const payFrequency = normalizePayFrequency(employee?.payFrequency);
   const P = PAY_FREQUENCIES[payFrequency];
   const N = (periodStart && periodEnd) ? periodsCovered(periodStart, periodEnd, P) : 1;
-  const { cppBase, cpp2, math: cppMath } = calculateCpp(gross, ytdGross, ytdCppBase, ytdCpp2, cppExempt, P, N);
+  const used = (periodStart && periodEnd) ? periodsAlreadyCovered(periodStart, periodEnd, ytd?.periods, P) : 0;
+  const { cppBase, cpp2, math: cppMath } = calculateCpp(gross, ytdGross, ytdCppBase, ytdCpp2, cppExempt, P, N, used);
   const ei = familyEiExempt ? 0 : round2(Math.min(gross * RATES_2026.eiRateEe, RATES_2026.eiMie * RATES_2026.eiRateEe));
   // TD1 claim codes from the employee record (default 1 = basic amount,
   // which is also CRA's rule when no TD1 is on file). 0 = no claim here.

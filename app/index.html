@@ -2341,6 +2341,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 
   <!-- ─── Work Log sub-panel ─── -->
   <div id="pay-sub-worklog" class="pay-sub-panel" style="display:none">
+    <div style="font-size:.82rem;color:var(--ink2);background:#f1f8f3;border:1px solid #b9d9c3;border-radius:var(--radius);padding:.55rem .8rem;margin-bottom:1rem">This page is for <b>hours</b>. Paying a <b>salary</b> (a set amount with no hours)? <a href="#" onclick="payrollSub('payruns');prKind('salary');return false"><b>Go to Pay Runs → Salary</b></a></div>
     <div id="kidHoursCard" style="margin-bottom:1.5rem"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
       <!-- Entry form -->
@@ -11105,6 +11106,13 @@ function prCppMathHtml(c){
   const per = m.periodsCovered > 1
     ? `${m.periodsCovered} pay periods × $${(3500/m.periodsPerYear).toFixed(2)}`
     : `$3,500 ÷ ${m.periodsPerYear} pays`;
+  // A second pay for periods an earlier pay this year already covered: the yearly allowance is not given twice
+  if(m.periodsUsed > 0){
+    const left = m.periodsCovered - m.periodsUsed;
+    const why = left > 0 ? `An earlier pay this year already covered ${m.periodsUsed} of these ${m.periodsCovered} pay periods, so the CPP allowance counts for the other ${left} only ($${m.exemption.toFixed(2)}).`
+      : `An earlier pay this year already covered ${m.periodsCovered > 1 ? 'these pay periods' : 'this pay period'}, and the CPP allowance ($3,500 a year) was used on it. So CPP is on the whole amount this time.`;
+    return `<span style="${st}">($${c.gross.toFixed(2)} − $${m.exemption.toFixed(2)} exemption) × 5.95% = $${(c.cpp).toFixed(2)}${m.capped ? ' · capped at the annual maximum' : ''}<br><span style="font-family:var(--sans,inherit)">${why}</span></span>`;
+  }
   if(m.pensionable <= 0) return `<span style="${st}">Pay is under this period's exemption (${per} = $${m.exemption.toFixed(2)}) — no CPP</span>`;
   return `<span style="${st}">($${c.gross.toFixed(2)} − $${m.exemption.toFixed(2)} exemption) × 5.95% = $${(c.cpp).toFixed(2)}<br>exemption = ${per}${m.capped ? ' · capped at the annual maximum' : ''}</span>`;
 }

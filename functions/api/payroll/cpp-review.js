@@ -24,7 +24,7 @@
 
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { writeRange } from '../../_sheets.js';
-import { calculateCpp, normalizePayFrequency, PAY_FREQUENCIES, periodsCovered, cppApplies } from '../../_payroll.js';
+import { calculateCpp, normalizePayFrequency, PAY_FREQUENCIES, periodsCovered, periodsAlreadyCovered, cppApplies } from '../../_payroll.js';
 import { PAYROLL_TAB, loadPayrollRows, loadEmployees, round2, SheetReadError, sheetReadErrorBody } from '../../_payroll_sheet.js';
 
 export const onRequestOptions = () => options();
@@ -53,8 +53,11 @@ async function review(env, userId, year) {
     const P = PAY_FREQUENCIES[normalizePayFrequency(emp.payFrequency)];
     const per = periodOf(r);
     const N = per ? periodsCovered(per.start, per.end, P) : 1;
-    const st = perEmp[r.employee] || (perEmp[r.employee] = { required: 0, deducted: 0, gross: 0 });
-    const { cppBase, cpp2, math } = calculateCpp(r.gross, st.gross, st.required, 0, !cppApplies(emp.dob, r.payDate), P, N);
+    const st = perEmp[r.employee] || (perEmp[r.employee] = { required: 0, deducted: 0, gross: 0, periods: [] });
+    // Pay periods an earlier run this year already covered carry no second CPP exemption
+    const used = per ? periodsAlreadyCovered(per.start, per.end, st.periods, P) : 0;
+    if (per && r.gross > 0) st.periods.push(per);
+    const { cppBase, cpp2, math } = calculateCpp(r.gross, st.gross, st.required, 0, !cppApplies(emp.dob, r.payDate), P, N, used);
     const required = round2(cppBase + cpp2);
     st.required = round2(st.required + required);
     st.deducted = round2(st.deducted + r.cpp);

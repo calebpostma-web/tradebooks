@@ -1803,3 +1803,11 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   CPP $386.75, tax $0, take-home $9,613.25, remittance $773.50.
 - The Links of Kent $95.53 (Amex, Dec 18, Andrea's card) = a business lunch (Caleb) → Meals; `book_facts` id 6.
   The restaurant emailed the receipt to postmacontracting@; no Gmail filter forwards it, so it is not filed yet.
+- 8:00 pm: the Links of Kent receipt (a Clover card-terminal email: one bare "$95.53", no "Total" label) forwarded
+  from postmacontracting@ to the intake address through Gmail in Chrome → filed in Drive (receipts id 32), amount not
+  read. Set by hand: $95.53, Meals & Entertainment; it links to the Amex line when that arrives. HST left empty: the
+  email has none (it is behind Clover's "full transaction receipt" link, and a tip carries no HST).
+  `parseReceiptEmail` now takes a single lone dollar amount as the total when no label is found (two amounts = no
+  guess). Vendor rule: "LINKS OF KENT - REST" → meals.
+- Live preview of the Salary form on aibookkeeper.ca (nothing saved): Caleb Postma, pay date Dec 31, $10,000 →
+  CPP $386.75, tax $0, take-home $9,613.25.

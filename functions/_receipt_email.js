@@ -69,6 +69,12 @@ export function parseReceiptEmail({ subject = '', text = '', html = '', fromName
     if (hits.length) { total = hits[hits.length - 1]; break; }       // the last "total" on a receipt is the one that was charged
   }
   if (total == null) { const s = new RegExp(AMOUNT, 'i').exec(subject); if (s && /\$|CAD/.test(s[0])) total = money(s[1]); }
+  if (total == null) {
+    // A card-terminal receipt (Clover, Square) shows the one amount charged and no label beside it: "$95.53" alone
+    // (The Links of Kent, Dec 18). Taken only when the receipt holds a single dollar amount, so nothing is guessed.
+    const lone = [...new Set([...flat.matchAll(/\$\s?(\d{1,3}(?:,\d{3})+\.\d{2}|\d+\.\d{2})(?!\d)/g)].map(m => money(m[1])).filter(n => n != null && n > 0))];
+    if (lone.length === 1) total = lone[0];
+  }
   let hst = null;
   const h = new RegExp('(?:G\\.?S\\.?T\\.?\\s*/\\s*H\\.?S\\.?T\\.?|H\\.?S\\.?T\\.?|estimated\\s+tax|sales\\s+tax|\\btax(?:es)?\\b)(?:[^\\d$\\n]{0,30}\\(?\\d{1,2}(?:\\.\\d+)?\\s*%\\)?)?[^\\d$]{0,40}?\\s*' + AMOUNT, 'gi');
   const hh = [...flat.matchAll(h)].map(m => money(m[1])).filter(n => n != null && n > 0 && (total == null || n < Math.abs(total)));

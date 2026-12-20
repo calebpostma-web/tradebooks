@@ -1831,3 +1831,20 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   ASK_GUIDE has a PAYROLL paragraph (Pay Runs steps, Salary, Preview does the deductions, never an outside
   calculator or MNP for that), WHERE THINGS ARE lists 💼 Payroll and its tabs, and the Work Log page (where she
   looked for the option) has a line "Paying a salary? Go to Pay Runs → Salary". Pay runs are still not in the Ask data.
+
+## Household income so far; hospital pay was filed as property tax (2026-12-19, 8:35 pm)
+
+- Caleb asked "what is our household income right now?" (the number the benefit lines are measured against = his + Andrea's
+  net income; kids' pay and the benefits themselves are not in it). From the records: Caleb $10,000 salary + Andrea $12,000
+  company pay + hospital to the Nov 19 stub $3,202.20 (gross $4,443.10 less pension $270.07 and union dues $970.83) =
+  $25,202.20. Her December hospital pays (Dec 3 net $731.21, Dec 17, Dec 31) are not on a stub we have: year-end estimate
+  about $26,400 against the $26,865 line. The $222,861 of private-investment money that came back in 2026 is counted as
+  return of capital on Caleb's word; a T3 / T5013 slip showing income or a gain would add to the number (told him).
+- Found while checking: the household rule `CHATHAM[- ]?KENT` → Property tax caught Andrea's hospital pay (Libro
+  "Pre-Authorized Credit; CHATHAM-KENT", 10 deposits, $3,590.21 shown as negative property tax in Spending) and three
+  Amex purchases (Chatham Kent Home Hardware ×2, the Cultural Centre $293, a $16 municipal card payment), which
+  `syncHomeBills` had added to `home_bills` as Property Tax (ids 48, 51, 81, 107: $362.28, the $293 in Apr–Jun 2026).
+  Fixed in `_household.js`: new category `jobPay` ("Pay from a job outside our company (take-home)", group income) for
+  the Libro credit; property tax needs "CHATHAM KENT TAX" / municipality / CK taxes; "HOME HARDW" → household.
+  The Cultural Centre and the $16 payment are ❓ for Andrea. The next household sync drops the four wrong bills.
+  jobPay is TAKE-HOME (bank deposits), not the T4 figure: for income questions use the pay stub's gross.

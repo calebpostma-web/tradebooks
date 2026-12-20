@@ -68,6 +68,7 @@ export const HH_CATS = {
   taxPrep:     ['Personal tax prep (MNP)', 'living', null],
 
   benefits:    ['Government benefits (CCB, GST credit …)', 'income', null],
+  jobPay:      ['Pay from a job outside our company (take-home)', 'income', null],
   otherIn:     ['Other money in', 'income', null],
 
   transfer:    ['Between our own accounts / card payment', 'move', null],
@@ -119,7 +120,10 @@ const RULES = [
   [/SOCC\b|SOCCER/i, 'kids'],
   [/CANADA-ESSENTIAL|INCOMING; CANADA\b/i, 'benefits'],
   [/ENBRIDGE/i, 'enbridge'], [/HYDRO ONE/i, 'hydro'], [/ENTEGRUS/i, 'entegrus'],
-  [/CHATHAM[- ]?KENT|MUNICIPALITY OF CHAT|CK TAXES|PROPERTY TAX/i, 'propTax'],
+  // Andrea's hospital pay lands at Libro as "Pre-Authorized Credit; CHATHAM-KENT" (matched her pay stub to the cent, Dec 18)
+  [/PRE-?AUTHORIZED CREDIT; CHATHAM-KENT/i, 'jobPay'],
+  // Property tax only: "Chatham Kent Home Hardware" and the Cultural Centre are not the tax bill
+  [/CHATHAM[- ]?KENT TAX|MUNICIPALITY OF CHAT|CK TAXES|PROPERTY TAX/i, 'propTax'],
   [/COGECO|STARLINK|XPLORNET|EASTLINK|NEXICOM|EXECULINK|TBAYTEL|WIGHTMAN/i, 'internet'],
   [/MORTGAGE|\bMTG\b/i, 'mortgage'],
   [/POSTMA CONTRACTING|\bPCI\b|POSTMA HEATING/i, null, ['payFromCo', 'coRepaid', 'toCo', 'coExpense', 'dividend']],
@@ -133,7 +137,7 @@ const RULES = [
   [/DENTAL|DENTIST|OPTOM|PHYSIO|CHIRO|MASSAGE THERAP|CLINIC|HOSPITAL|ORTHODONT|EYE ?CARE|LENSCRAFTERS|SPECSAVERS|AUDIOLOG|LAB(ORATORY)?\b|LIFELABS|DYNACARE/i, 'medical'],
   [/CHURCH|PARISH|DIOCESE|CATHOLIC|SHRINE|CANADAHELPS|UNITED WAY|SALVATION ARMY|RED CROSS|FOUNDATION|CHARIT/i, 'donation'],
   [/SERVICEONTARIO|SERVICE ONTARIO|MR\.? ?LUBE|JIFFY LUBE|MIDAS|CAR WASH|NAPA|PARTSOURCE|LORDCO|AUTO PARTS/i, 'vehicle'],
-  [/HOME DEPOT|LOWE'?S|HOME HARDWARE|\bRONA\b|CANADIAN TIRE|CDN TIRE|IKEA|WAYFAIR|STRUCTUBE|\bLEON'?S\b|THE BRICK|PRINCESS AUTO|PEAVEY|\bTSC\b|KENT BUILDING|DOLLARAMA|DOLLAR TREE|BED BATH/i, 'household'],
+  [/HOME DEPOT|LOWE'?S|HOME HARDW|\bRONA\b|CANADIAN TIRE|CDN TIRE|IKEA|WAYFAIR|STRUCTUBE|\bLEON'?S\b|THE BRICK|PRINCESS AUTO|PEAVEY|\bTSC\b|KENT BUILDING|DOLLARAMA|DOLLAR TREE|BED BATH/i, 'household'],
   [/OLD NAVY|WINNERS|MARSHALLS|\bH\s?&\s?M\b|\bGAP\b|MARK'?S|SPORT ?CHEK|WALK-?ON|PAYLESS|SKECHERS|BOOTLEGGER|AMERICAN EAGLE|\bROOTS\b|LULULEMON|ARDENE|CHILDREN'?S PLACE|CARTER'?S|SHOE/i, 'clothing'],
   [/SCHOOL|SCHOLASTIC|DANCE|HOCKEY|SOCCER|SWIM|YMCA|\bARENA\b|REGISTRATION|CADETS|MINOR/i, 'kids'],
   [/CINEPLEX|LANDMARK|THEATRE|STEAM|PLAYSTATION|NINTENDO|XBOX|BOWL|GOLF|TICKETMASTER/i, 'fun'],

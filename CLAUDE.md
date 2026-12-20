@@ -1742,3 +1742,35 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   planning and company sales, and is involved with the trust and its overall plan. So: Adom is the person who knows
   the structure (which companies are tied together and how the small-business limit is meant to be shared); the
   return itself is still Caleb and Andrea's to prepare. Who prepares the other family companies' returns is not known.
+
+## "Is this the e-transfer? Send the receipt." (2026-12-19, evening)
+
+- Caleb asked whether Darren Hogan got a receipt for his e-transfer. He had not: #5067 PCT-Y90CT8 ($2,096.15) was
+  paid by an e-transfer from DIANA HOGAN (memo "Tires", 12:24 pm) that the books matched on their own (name + amount).
+  The website only emails a receipt when a payment is recorded on its reader page, and an order the books already
+  show paid can't be recorded there. Offered automatic receipts; Caleb: "I would rather an email show up or
+  something pops up in the /go site to say, is this the e transfer? Send an invoice". Nothing goes to a customer
+  on a name-and-amount guess: a person taps first.
+- `functions/_receipt_asks.js`, table `receipt_asks` (migration 0033, run), `GET/POST /api/money/receipt`.
+  Every tabs rebuild (`_books_tabs.js`, after the site sync) turns each e-transfer the matcher ATTACHED to a website
+  order (payment source 'etransfer' = the same set mirrored to the website as `books:et:<ref>`) into a question,
+  for e-transfers dated on or after `RECEIPT_ASKS_FROM` (2026-12-19) and within 21 days. Shown as a yellow card at
+  the top of /go and of Reports (`rcAskLoad / rcAskCard / rcAskAnswer / rcAskNo`), and the Worker emails the books
+  inbox once per question (`receiptAskEmail`, after the rebuild; never to a customer).
+  - **Yes, email the receipt** → the books write `receipt_requests` in the website's D1 (only the books can write
+    there, so the row is the permission) and POST `pctires.ca/terminal { action: 'books_receipt', id }` (no sign-in;
+    pctires `actBooksReceipt`): the order's normal receipt, to the address on the order (or one typed in the card,
+    which is saved onto the order), copy to the shop inbox, once per payment. A note is saved on the sale.
+  - **Yes, no receipt** → closed, nothing sent.
+  - **Not this one** (asks once more) → status 'no'; `loadBooksData` → `receiptNos` → `matchEtransfers` never puts
+    that e-transfer on that sale again (`notThis`), a hand tie to it is removed, and the money shows under "Money
+    with no invoice" to be put on the right one. The website payment comes off at the next rebuild.
+  - A match that disappears closes its question ('gone'); it reopens if the match returns.
+- E-transfer emails now queue a rebuild (`sync_again`) so it runs at the next 15-minute check. Before this the
+  rebuild ran every 4 hours, so the reader could show an e-transfer-paid order as owing for hours (Hogan: money
+  12:24 pm, reader updated 3:16 pm). I had told Caleb "about 15 minutes" before checking; that was wrong then.
+- The customer's receipt no longer says "(recorded in the books)" beside a payment (pctires `orderReceipt`).
+- Tested on stand-in databases end to end (`/home/claude/work/receipt/t.mjs`: ask → send → website → fake Resend,
+  refusals, typed email, "not this one", gone / back) and in a headless phone (`shot.py`). NOT sent live by me:
+  the first real receipt is Caleb's or Andrea's tap (Darren Hogan #5067).
+- Not built: the same question for cash / cheques typed in the phone app, and for app invoices (no website receipt).

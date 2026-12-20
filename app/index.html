@@ -304,6 +304,15 @@ body.go-sub #goBar{display:flex}
 #goList .gwide{width:100%;margin-top:.6rem}
 #goList .gwide.go{background:#1a7f37;border-color:#1a7f37;color:#fff}
 #goList .gnote{font-size:.95rem;color:#555;margin-top:1rem;line-height:1.45}
+#goAsks .grow{background:#fffbea;border:2px solid #f5c518;border-radius:16px;padding:.95rem;margin-bottom:.85rem;box-shadow:0 2px 6px rgba(0,0,0,.10)}
+#goAsks .grow .r1{display:flex;justify-content:space-between;gap:.75rem;font-size:1.2rem;font-weight:700}
+#goAsks .grow .r1 span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+#goAsks .grow .r2{font-size:1rem;color:#444;margin-top:.2rem;line-height:1.35}
+#goAsks .gact{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.6rem}
+#goAsks .gact button,#goAsks .gwide{border:1.5px solid #111;background:#fff;color:#111;border-radius:12px;font-size:1.05rem;font-weight:600;padding:.8rem .5rem;min-height:52px;cursor:pointer}
+#goAsks .gwide{width:100%;margin-top:.7rem}
+#goAsks .gwide.go{background:#1a7f37;border-color:#1a7f37;color:#fff;font-size:1.2rem;font-weight:700;min-height:60px}
+#goAsks button:disabled{opacity:.55}
 body.go-mode.scan-mode #panel-receipt .page{padding-top:.6rem}
 body.go-mode #rcptSheetsBtn{font-size:1.25rem;padding:1.15rem;font-weight:700}
 #goAfterScan{margin-top:1rem}
@@ -2693,6 +2702,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <div id="goHomeView">
     <div class="gtitle">PC Tires books</div>
     <div class="gsub" id="goHello">What do you need?</div>
+    <div id="goAsks"></div>
     <button class="gbtn primary" onclick="goScan()"><span class="gi">📷</span><span><div class="gt">Scan a receipt</div><div class="gd">Opens the camera</div></span></button>
     <button class="gbtn" onclick="goList('owed')"><span class="gi">💵</span><span><div class="gt">Money owed to us</div><div class="gd" id="goOwedSub">Customers who still owe</div></span><span class="gn" id="goOwedAmt"></span></button>
     <button class="gbtn" onclick="goNoInv()"><span class="gi">❓</span><span><div class="gt">Money with no invoice</div><div class="gd" id="goNiSub">Deposits that still need one</div></span><span class="gn" id="goNiAmt"></span></button>
@@ -2798,6 +2808,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <a href="/money" class="rp-noprint" style="font-size:.8rem">📱 Phone money page</a>
     <p class="page-sub">Where the money comes from: sales by job type, weekday and month, with profit after tire cost and card fees. The sales journal below is the record of every sale for CRA and the accountant.</p>
   </div>
+  <div id="rcAsks" class="rp-noprint"></div>
 
   <div class="card" id="hstCard" style="padding:1rem 1.25rem">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap">
@@ -4233,6 +4244,7 @@ async function goLoad(force){
   return x;
 }
 async function goTotals(){
+  rcAskLoad();
   try {
     const x = await goLoad();
     document.getElementById('goOwedAmt').textContent = goRound(x.arTotal);
@@ -4249,6 +4261,82 @@ async function goTotals(){
     document.getElementById('goNiAmt').textContent = n.items.length ? String(n.items.length) : '✓';
     document.getElementById('goNiSub').textContent = n.items.length ? (n.items.length === 1 ? '1 deposit this quarter needs one' : n.items.length + ' deposits this quarter need one') : 'Every deposit has an invoice';
   } catch (e) {}
+}
+// ── "Is this the e-transfer? Send the receipt." (GET/POST /api/money/receipt) ──
+// E-transfers the books matched to a website order by themselves. Nothing is emailed to a customer until someone
+// taps Yes here (Caleb, Dec 19). Shown at the top of the phone app and of Reports.
+let rcAsk = null;
+const rcNice = s => String(s || '').toLowerCase().replace(/(^|[\s\-'])\S/g, c => c.toUpperCase());
+async function rcAskLoad(){
+  try {
+    const res = await fetch(`${API_BASE}/money/receipt`, { headers: { Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) } });
+    if (!res.ok) return;
+    rcAsk = await res.json();
+  } catch (e) { return; }
+  rcAskDraw();
+}
+function rcAskCard(a, i, phone){
+  const p = phone ? 'g' : 'r', byHand = /tied by hand/i.test(a.how || '');
+  const who = rcNice(a.from) || 'a customer', sale = `#${esc(a.invoice)} ${esc(a.customer)}`;
+  const after = a.owingAfter > 0 ? `$${fmtMoney(a.owingAfter)} still owing after it` : 'paid in full with it';
+  const ask = byHand ? `You put this on ${sale}. Email the receipt?` : `Is this for ${sale}?`;
+  if (phone) return `<div class="grow" id="${p}RcAsk${i}">
+      <div class="r1"><span>E-transfer from ${esc(who)}</span><span>$${fmtMoney(a.amount)}</span></div>
+      <div class="r2">${goDay(a.date)}${a.memo ? ' · “' + esc(a.memo) + '”' : ''}</div>
+      <div class="r1" style="margin-top:.7rem"><span>${ask}</span></div>
+      <div class="r2">Invoice $${fmtMoney(a.total)} · ${after}</div>
+      <div id="${p}RcAct${i}">
+        ${a.email ? '' : `<input type="email" id="${p}RcEmail${i}" placeholder="Customer's email (none on the order)" autocomplete="off" style="${GO_INPUT}">`}
+        <button class="gwide go" onclick="rcAskAnswer(${i},'send','${p}')">Yes, email the receipt</button>
+        ${a.email ? `<div class="r2" style="text-align:center">Goes to ${esc(a.email)}</div>` : ''}
+        <div class="gact"><button onclick="rcAskAnswer(${i},'yes','${p}')">Yes, no receipt</button><button onclick="rcAskNo(${i},'${p}')">Not this one</button></div>
+      </div></div>`;
+  return `<div style="padding:.6rem 0;border-top:1px solid var(--paper3)" id="${p}RcAsk${i}">
+      <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap">
+        <div><strong>${fmtDate(a.date)}</strong> · e-transfer from <strong>${esc(who)}</strong>${a.memo ? ' · “' + esc(a.memo) + '”' : ''}
+          <div style="margin-top:.15rem">${ask} <span style="font-size:.78rem;color:var(--ink3)">Invoice $${fmtMoney(a.total)} · ${after}</span></div></div>
+        <div style="font-family:var(--mono);font-weight:600;white-space:nowrap">$${fmtMoney(a.amount)}</div></div>
+      <div id="${p}RcAct${i}" style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;margin-top:.4rem">
+        ${a.email ? '' : `<input type="email" id="${p}RcEmail${i}" placeholder="Customer's email (none on the order)" autocomplete="off" style="font-size:.8rem;padding:.3rem .5rem;min-width:240px">`}
+        <button class="btn btn-green btn-sm" onclick="rcAskAnswer(${i},'send','${p}')">Yes, email the receipt${a.email ? ' to ' + esc(a.email) : ''}</button>
+        <button class="btn btn-outline btn-sm" onclick="rcAskAnswer(${i},'yes','${p}')">Yes, no receipt</button>
+        <button class="btn btn-outline btn-sm" onclick="rcAskNo(${i},'${p}')">Not this one</button>
+      </div></div>`;
+}
+function rcAskDraw(){
+  const asks = (rcAsk && rcAsk.asks) || [];
+  const go = document.getElementById('goAsks'), rp = document.getElementById('rcAsks');
+  if (go) go.innerHTML = asks.map((a, i) => rcAskCard(a, i, true)).join('');
+  if (rp) rp.innerHTML = asks.length ? `<div class="card" style="padding:1rem 1.25rem;border-left:4px solid #f5c518">
+      <div style="font-family:var(--serif);font-size:1.1rem">E-transfer${asks.length === 1 ? '' : 's'} in: is this the right invoice?</div>
+      <div style="font-size:.8rem;color:var(--ink3);margin:.2rem 0 .3rem">The books matched ${asks.length === 1 ? 'this e-transfer' : 'these e-transfers'} to an order by the name, the amount or the message. The customer is told nothing until you say so. “Yes, email the receipt” sends the normal PC Tires receipt; “Not this one” takes the money off that invoice and puts it under “Money in with no invoice”.</div>
+      ${asks.map((a, i) => rcAskCard(a, i, false)).join('')}</div>` : '';
+}
+// "Not this one" takes money off an invoice, so it asks once more before it does
+function rcAskNo(i, p){
+  const a = rcAsk && rcAsk.asks[i], box = document.getElementById(p + 'RcAct' + i); if (!a || !box) return;
+  const msg = `Take the $${fmtMoney(a.amount)} off #${esc(a.invoice)} ${esc(a.customer)}? The invoice will show as owing again, and the e-transfer goes under “Money with no invoice” so you can put it on the right one.`;
+  box.innerHTML = p === 'g'
+    ? `<div class="r2" style="margin-top:.7rem">${msg}</div><div class="gact"><button onclick="rcAskAnswer(${i},'no','${p}')">Yes, take it off</button><button onclick="rcAskDraw()">Cancel</button></div>`
+    : `<span style="font-size:.82rem">${msg}</span> <button class="btn btn-outline btn-sm" onclick="rcAskAnswer(${i},'no','${p}')">Yes, take it off</button> <button class="btn btn-outline btn-sm" onclick="rcAskDraw()">Cancel</button>`;
+}
+async function rcAskAnswer(i, answer, p){
+  const a = rcAsk && rcAsk.asks[i]; if (!a) return;
+  const body = { id: a.id, answer, from: GO_MODE ? 'phone' : 'app' };
+  if (answer === 'send' && !a.email) {
+    const el = document.getElementById(p + 'RcEmail' + i), v = el ? el.value.trim() : '';
+    if (!v) { toast("Type the customer's email first, or tap “Yes, no receipt”.", 5000); if (el) el.focus(); return; }
+    body.email = v;
+  }
+  const card = document.getElementById(p + 'RcAsk' + i);
+  if (card) card.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    const out = await saleApi('/money/receipt', body);
+    toast(answer === 'send' ? `Receipt emailed to ${out.to}` : answer === 'no' ? `Taken off ${out.label}. It is now under “Money with no invoice”.` : 'Saved. No receipt was sent.', 7000);
+    if (answer === 'no') { goNi = null; goData = null; }
+    await rcAskLoad();
+    if (answer === 'no') { if (GO_MODE) goTotals(); else { try { arapLoad(); reportsReloadKeep(); } catch (e) {} } }
+  } catch (e) { toast(e.message, 8000); rcAskDraw(); }
 }
 // Money in the bank this quarter with no invoice (GET /api/money/unbilled)
 let goNi = null, goNiAt = 0;
@@ -4557,6 +4645,7 @@ let reportsData = null;
 function booksSheetLinks(){ const u = (typeof USER_CONFIG !== 'undefined' && USER_CONFIG && USER_CONFIG.sheetUrl) || ''; document.querySelectorAll('.books-sheet-link').forEach(a => { if (u) { a.href = u; a.style.display = ''; } }); }
 function reportsInit(){
   booksSheetLinks();
+  rcAskLoad();
   if (reportsInitialized) return;
   reportsInitialized = true;
   reportsPeriodChanged();

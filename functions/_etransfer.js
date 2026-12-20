@@ -139,6 +139,14 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     const j = findJob(lk.job_key), amt = Math.round(parseFloat(String(src).split('|')[2]) * 100);
     if (j && amt > 0) handDep.set(j, (handDep.get(j) || 0) + amt);
   }
+  // "Not this one": someone looked at a match the books made and said the e-transfer is not for that sale
+  // (receipt_asks, status 'no'). It is never put on that sale again; another sale, or none, may still take it.
+  const nots = new Map();
+  for (const n of (byHand && byHand.nots) || []) {
+    const j = findJob(n.job_key);
+    if (j) { if (!nots.has(n.et_id)) nots.set(n.et_id, new Set()); nots.get(n.et_id).add(j); }
+  }
+  const notThis = (j, e) => { const s = nots.get(e.id); return !!s && s.has(j); };
   const rows = [];
   const byPct = new Map(jobs.map(j => [String(j.pct || '').toUpperCase(), j]));
   const bySeq = new Map();
@@ -152,7 +160,7 @@ export function matchEtransfers(jobs, etransfers, byHand) {
   // Pays the balance: equal, or rounded up by up to $5 (customers round: $1,200.00 for $1,199.94)
   const pays = (j, e) => cents(e.amount) >= j.balance && cents(e.amount) - j.balance <= 500;
   const attach = (row, job, e, how) => {
-    job.payments.push({ date: e.et_date, bankDate: e.et_date, method: 'E-transfer', amount: cents(e.amount), fee: 0, source: 'etransfer', etRef: e.ref, note: e.memo || '' });
+    job.payments.push({ date: e.et_date, bankDate: e.et_date, method: 'E-transfer', amount: cents(e.amount), fee: 0, source: 'etransfer', etRef: e.ref, note: e.memo || '', from: e.name || '', how });
     job.balance -= cents(e.amount);
     touched.add(job);
     row.kind = 'sale'; row.job = job; row.note = `${job.pct || job.key} ${job.name || ''} (${how})`.trim();
@@ -220,7 +228,7 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     // money in, but not the shop's and not a sale, so it is never matched to one.
     if (lk && !lk.job_key && /^tip\b/i.test(lk.reason || '')) { row.kind = 'tip'; row.note = 'A tip for whoever did the work: not a sale, no HST'; continue; }
     const tied = lk && lk.job_key ? findJob(lk.job_key) : null;
-    if (tied) {
+    if (tied && !notThis(tied, e)) {
       const p = tied.payments.find(p => recorded(p) && covers(p, e)) || tied.payments.find(p => typedCash(p) && covers(p, e));
       if (p) { if (typedCash(p)) { p.note = ((p.note || '') + ' (typed as cash; came by e-transfer)').trim(); p.method = 'E-transfer'; } linkPay(row, tied, p, e, 'tied by hand'); }
       else attach(row, tied, e, 'tied by hand');
@@ -257,9 +265,9 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     const pm = /PCT-[A-Z0-9]{4,}/i.exec(e.memo || '');
     const im = /#?\b(5\d{3})\b/.exec(e.memo || '');
     const byMemo = (pm && byPct.get(pm[0].toUpperCase())) || (im && bySeq.get(im[1]));
-    if (byMemo) { attach(row, byMemo, e, 'memo'); continue; }
+    if (byMemo && !notThis(byMemo, e)) { attach(row, byMemo, e, 'memo'); continue; }
     // 2. Pays a sale's whole balance, name matches (last name at least)
-    const full = open().filter(j => inWindow(j, e) && pays(j, e)).map(j => ({ j, sc: nameScore(j.name, e.name) }))
+    const full = open().filter(j => inWindow(j, e) && pays(j, e) && !notThis(j, e)).map(j => ({ j, sc: nameScore(j.name, e.name) }))
       .filter(x => x.sc >= 2).sort((a, b) => b.sc - a.sc)[0];
     if (full) { attach(row, full.j, e, 'name + amount'); continue; }
     // 2b. The invoice was made, and the e-transfer typed onto it, well after the money came (Andrea, Dec 15:
@@ -281,7 +289,7 @@ export function matchEtransfers(jobs, etransfers, byHand) {
     // Bank deposits tied to a sale by hand are applied after e-transfers (matchDeposits), so take them off the
     // balance here: Louis Magee's $60 was guessed onto #5073 as a part payment while its two cash deposits
     // ($785 + $160, tied by hand) were still to come, and the sale showed overpaid (Dec 17).
-    const cands = open().filter(j => inWindow(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance - (handDep.get(j) || 0));
+    const cands = open().filter(j => inWindow(j, e) && !notThis(j, e) && nameScore(j.name, e.name) >= 3 && cents(e.amount) < j.balance - (handDep.get(j) || 0));
     if (cands.length === 1) { attach(row, cands[0], e, 'name, part payment'); continue; }
     row.kind = 'unmatched-in';
     row.note = (cands.length > 1 ? 'Could be ' + cands.map(j => j.pct || j.key).join(' or ') : 'Not matched to a sale')

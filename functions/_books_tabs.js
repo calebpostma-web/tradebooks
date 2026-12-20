@@ -12,6 +12,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 import { mirrorPayments, mirrorPrices } from './_site_sync.js';
+import { syncReceiptAsks } from './_receipt_asks.js';
 import { quarterOf, localDate, stripeTabValues, openSheets, writeTab, STRIPE_TAB_OPTS } from './_stripe.js';
 import { loadBooksData, buildJobs, jobsForQuarter, salesTabValues, tdgTabValues } from './_jobs.js';
 import { etransferTabValues, ETRANSFER_TAB_OPTS } from './_etransfer.js';
@@ -44,6 +45,8 @@ export async function writeBooksTabs(env, userId, dates) {
     const on = await env.DB.prepare("SELECT value FROM app_settings WHERE key = 'site_sync'").first();
     if (on && on.value === 'on') { await mirrorPayments(env, jobs); await mirrorPrices(env); }
   } catch (e) { console.warn('site sync', e.message); }
+  // E-transfers the books put on an order by themselves: a question for Caleb / Andrea before any receipt goes out
+  try { await syncReceiptAsks(env, jobs, today); } catch (e) { console.warn('receipt asks', e.message); }
 
   let sheets;
   try { sheets = await openSheets(env, userId); }

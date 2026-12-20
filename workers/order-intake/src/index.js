@@ -33,6 +33,7 @@ import { parseReceiptEmail, receiptFilename, receiptFiles, receiptFromPdfLines }
 import { isBooksReply, replyText, isYes, isNo, REPLY_TAG, REPLY_SENDERS, proposalText } from '../../../functions/_email_reply.js';
 import { emailHtml, emailPlain } from '../../../functions/_email_format.js';
 import { readTdgPdf, fillTdgPdfFields } from '../../../functions/_tdg_pdf.js';
+import { receiptAsksToTell, markReceiptAsksTold, receiptAskEmail } from '../../../functions/_receipt_asks.js';
 
 const ORDER_SENDERS = /@pctires\.ca$/i;
 const STRIPE_CRON = '15 */4 * * *';   // must match wrangler.toml
@@ -333,6 +334,9 @@ export default {
         return;
       }
       const saved = await saveEtransfer(env, et, /^fwd?:/i.test(subject) ? 'forward' : 'email');
+      // Money that just moved: rebuild at the next 15-minute check (not the 4-hourly one), so the sale shows paid,
+      // the reader agrees, and the "is this the e-transfer? send the receipt" question reaches the phone app soon.
+      if (saved && et.done) await env.DB.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('sync_again', '1')").run().catch(() => null);
       await logIntake(env, { userId, to, from: headerFrom, subject, kind: 'etransfer', status: saved ? 'booked' : 'error',
         detail: `${et.direction === 'in' ? 'In' : 'Out'} $${et.amount.toFixed(2)} ${et.direction === 'in' ? 'from' : 'to'} ${et.name}${et.done ? '' : ' (notice only)'}`, payload: et });
       return;
@@ -533,6 +537,12 @@ async function stripeJobLocked(env, alsoDate) {
       const dates = [undefined, new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)];
       if (alsoDate) dates.push(alsoDate);
       out.tabs = await writeBooksTabs(env, userId, dates);
+      // E-transfers the books just matched to an order: one email to the books inbox asking "is this the one?"
+      // (the yes / no is tapped in the app; nothing goes to a customer from here)
+      try {
+        const tell = await receiptAsksToTell(env);
+        if (tell.length) { await sendAlert(env, receiptAskEmail(tell)); await markReceiptAsksTold(env, tell); out.receiptAsks = tell.length; }
+      } catch (e) { console.error('receipt ask email failed', e.message); }
     }
   }
   try { await env.DB.prepare('INSERT INTO stripe_sync_runs (result) VALUES (?)').bind(JSON.stringify(out)).run(); } catch (e) { /* table missing */ }

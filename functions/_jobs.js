@@ -109,6 +109,9 @@ export async function loadBooksData(env, from, to) {
     const [n1, n2] = await env.DB.batch([env.DB.prepare('SELECT * FROM job_notes ORDER BY created_at, id'), env.DB.prepare('SELECT * FROM money_links')]);
     jobNotes = n1.results || []; moneyLinks = n2.results || [];
   } catch (e) { /* job_notes / money_links not migrated yet */ }
+  // E-transfers someone said are NOT for the sale the books matched them to (migration 0033, functions/_receipt_asks.js)
+  let receiptNos = [];
+  try { receiptNos = (await env.DB.prepare("SELECT et_id, job_key FROM receipt_asks WHERE status = 'no'").all()).results || []; } catch (e) { /* migration 0033 */ }
   let bookFacts = [];
   try { bookFacts = (await env.DB.prepare('SELECT * FROM book_facts ORDER BY created_at, id').all()).results || []; } catch (e) { /* migration 0025 */ }
   // Deposits typed from the BMO app before the statement, and deposits split across several sales (migration 0026)
@@ -118,7 +121,7 @@ export async function loadBooksData(env, from, to) {
     bankDeposits = d1.results || []; depositParts = d2.results || [];
   } catch (e) { /* migration 0026 */ }
   return {
-    jobNotes, moneyLinks, bookFacts, bankDeposits, depositParts,
+    jobNotes, moneyLinks, receiptNos, bookFacts, bankDeposits, depositParts,
     payouts: ps.results || [], lines: ls.results || [], webOrders: wo.results || [],
     tdgDocs: (td && td.results) || [], etransfers, invoices, payments, websiteOk, statements, statementLines, lineChoices, adjustments, tdgLinks, manualPayments, tdgStatement, tdgDeposits, cardBalance, receipts, lineReceipts,
   };
@@ -266,7 +269,7 @@ export function buildJobs(data) {
   // Money tied by hand to the sale it paid ("make the invoice" / "it's this invoice")
   const links = new Map((data.moneyLinks || []).map(l => [l.source, l]));
   const all = [];
-  const byHand = { links, findJob: k => findJobIn(all, k) };
+  const byHand = { links, findJob: k => findJobIn(all, k), nots: data.receiptNos || [] };
   // 7. Finish each job: totals, tax, balance, status, HST per Stripe payment
   const hstByLine = new Map();
   for (const j of jobs.values()) finishJob(j, hstByLine);

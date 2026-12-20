@@ -2405,13 +2405,21 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
             <label>Employee</label>
             <select id="pr_employeeId" style="width:100%;padding:.55rem .75rem;border:1px solid var(--rule);border-radius:var(--radius);font-size:.88rem;background:white" onchange="prReset()"></select>
           </div>
+          <div class="field">
+            <label>What kind of pay?</label>
+            <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+              <button type="button" class="btn btn-green btn-sm" id="pr_kindHours" onclick="prKind('hours')">Hours worked</button>
+              <button type="button" class="btn btn-outline btn-sm" id="pr_kindSalary" onclick="prKind('salary')">Salary (a set amount)</button>
+            </div>
+            <div id="pr_kindHint" style="display:none;font-size:.78rem;color:var(--ink2);line-height:1.45;margin-top:.45rem;padding:.55rem .7rem;background:#f1f8f3;border:1px solid #b9d9c3;border-radius:var(--radius)"></div>
+          </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem">
             <div class="field"><label>Period start</label><input type="date" id="pr_periodStart" onchange="prReset()"></div>
             <div class="field"><label>Period end</label><input type="date" id="pr_periodEnd" onchange="prReset()"></div>
           </div>
-          <div class="field"><label>Pay date (when kid gets the money)</label><input type="date" id="pr_payDate" onchange="prReset()"></div>
-          <div class="field"><label>Adjustment <small style="color:var(--ink3);font-weight:400">— bonus or extra pay on top of the hours. Not for hours: log those in the Work Log.</small></label><input type="number" step="0.01" id="pr_adjustment" placeholder="0.00" onchange="prReset()"></div>
-          <label style="display:flex;gap:.45rem;align-items:flex-start;font-size:.78rem;color:var(--ink2);line-height:1.4"><input type="checkbox" id="pr_isBonus" onchange="prReset()" style="margin-top:.15rem"> <span>This pay is <b>only</b> a bonus / extra pay, with no hours behind it</span></label>
+          <div class="field"><label>Pay date (the day the money leaves the bank)</label><input type="date" id="pr_payDate" onchange="prReset();prSalaryYear()"></div>
+          <div class="field"><label id="pr_adjLabel">Adjustment <small style="color:var(--ink3);font-weight:400">— bonus or extra pay on top of the hours. Not for hours: log those in the Work Log.</small></label><input type="number" step="0.01" id="pr_adjustment" placeholder="0.00" onchange="prReset()"></div>
+          <label id="pr_bonusRow" style="display:flex;gap:.45rem;align-items:flex-start;font-size:.78rem;color:var(--ink2);line-height:1.4"><input type="checkbox" id="pr_isBonus" onchange="prReset()" style="margin-top:.15rem"> <span>This pay is <b>only</b> a bonus / extra pay, with no hours behind it</span></label>
           <div class="field">
             <label>Paid from account</label>
             <select id="pr_account" style="width:100%;padding:.55rem .75rem;border:1px solid var(--rule);border-radius:var(--radius);font-size:.88rem;background:white">
@@ -10893,6 +10901,35 @@ function prErrorHtml(d, fallback){
   </div>`;
 }
 
+// "Salary (a set amount)": pay with no hours behind it, such as the owner's salary for the year (Andrea, Dec 19:
+// "not sure how to add a salary number in the wages section"). Before this it had to go in as an "Adjustment"
+// ticked as a bonus, and the period had to be set to the whole year by hand or CPP and tax came out as if the
+// whole amount were one month's pay.
+let _prKind = 'hours';
+const PR_ADJ_LABEL = 'Adjustment <small style="color:var(--ink3);font-weight:400">— bonus or extra pay on top of the hours. Not for hours: log those in the Work Log.</small>';
+function prKind(kind){
+  _prKind = kind === 'salary' ? 'salary' : 'hours';
+  const sal = _prKind === 'salary';
+  document.getElementById('pr_kindHours').className = 'btn btn-sm ' + (sal ? 'btn-outline' : 'btn-green');
+  document.getElementById('pr_kindSalary').className = 'btn btn-sm ' + (sal ? 'btn-green' : 'btn-outline');
+  document.getElementById('pr_adjLabel').innerHTML = sal ? 'Salary amount <small style="color:var(--ink3);font-weight:400">— before deductions, for the whole period</small>' : PR_ADJ_LABEL;
+  document.getElementById('pr_bonusRow').style.display = sal ? 'none' : 'flex';
+  if (sal) document.getElementById('pr_isBonus').checked = false;
+  const hint = document.getElementById('pr_kindHint');
+  hint.style.display = sal ? '' : 'none';
+  hint.innerHTML = sal ? '<b>A set amount, no hours.</b> 1. Pick the person. 2. Put in the day the money leaves the bank. 3. Type the salary amount. 4. Preview shows what to hold back and what to pay out.<br>The period is set to the <b>whole year</b> for you (Jan 1 to Dec 31). Leave it: that is what makes the CPP and tax come out right for a salary paid once a year.' : '';
+  if (sal) prSalaryYear(true);
+  prReset();
+}
+// In salary mode the period follows the year of the pay date (this year when there is none yet)
+function prSalaryYear(force){
+  if (_prKind !== 'salary') return;
+  const s = document.getElementById('pr_periodStart'), e = document.getElementById('pr_periodEnd');
+  const y = (document.getElementById('pr_payDate').value || '').slice(0, 4) || String(new Date().getFullYear());
+  const whole = /-01-01$/.test(s.value) && /-12-31$/.test(e.value) && s.value.slice(0, 4) === e.value.slice(0, 4);
+  if (force || whole || !s.value || !e.value) { s.value = y + '-01-01'; e.value = y + '-12-31'; }
+}
+
 async function prPreview(){
   const token = localStorage.getItem(AUTH_KEY);
   if(!token){ toast('Please sign in first'); return; }
@@ -10923,7 +10960,7 @@ async function prPreview(){
     _prLastPreview = { ...payload, result: d };
     const btn = document.getElementById('prCommitBtn');
     const blocked = (d.workLog.alreadyPaid || []).length > 0;
-    const needsBonus = d.needsBonusConfirm && !payload.isBonus;
+    const needsBonus = d.needsBonusConfirm && !payload.isBonus && !payload.workNote;
     if(blocked){
       status.textContent = '⚠ Some of these hours were already paid — see the red box. Commit is off until the period is fixed.';
       status.style.color = 'var(--red)';
@@ -11049,6 +11086,12 @@ function prReadForm(){
   if(!payDate){ status.textContent = '❌ Pay date is required'; status.style.color = 'var(--red)'; return null; }
   if(periodEnd < periodStart){ status.textContent = '❌ Period end is before period start'; status.style.color = 'var(--red)'; return null; }
 
+  if (_prKind === 'salary') {
+    if (!(adjustment > 0)) { status.textContent = '❌ Type the salary amount'; status.style.color = 'var(--red)'; return null; }
+    const year = periodStart.slice(0, 4), whole = periodStart === year + '-01-01' && periodEnd === year + '-12-31';
+    return { employeeId, periodStart, periodEnd, payDate, adjustment, isBonus: false, salary: true,
+      workNote: whole ? `Salary for ${year}: a set amount, no hours` : `Salary for ${periodStart} to ${periodEnd}: a set amount, no hours` };
+  }
   const isBonus = !!document.getElementById('pr_isBonus')?.checked;
   return { employeeId, periodStart, periodEnd, payDate, adjustment, isBonus };
 }
@@ -11103,7 +11146,10 @@ function prPeriodWarningsHtml(d){
       `<b>Hours just outside this period that haven't been paid yet:</b><br>${rows}<br>` +
       `If they belong in this pay, either widen the period to include them, or fix their date (Work Log → ✎ Edit) and Preview again. If they're for a later pay, leave them.`));
   }
-  if(d.needsBonusConfirm){
+  if(d.needsBonusConfirm && _prKind === 'salary'){
+    out.push(box('#f1f8f3', '#7fb894', '#1d4d2c',
+      `<b>Salary: a set amount with no hours.</b> Nothing to log in the Work Log. Check the numbers below, move the take-home amount from the bank on the pay date, then Commit.`));
+  } else if(d.needsBonusConfirm){
     out.push(box('#fff8e1', '#e0a040', '#6b3d00',
       `<b>No Work Log hours in this period</b> — this pay is only the Adjustment amount. If it's for hours worked, log them in the Work Log dated inside the period so the pay stub shows the hours. ` +
       `If it really is a bonus with no hours, tick <b>"only a bonus / extra pay"</b> on the left before you commit.`));
@@ -11153,7 +11199,7 @@ function prRenderBreakdown(d){
         </tr></thead>
         <tbody>${wlRows}</tbody>
       </table>
-      ${wl.adjustment ? `<div style="font-size:.8rem;margin-bottom:.8rem">+ Adjustment: <strong>$${wl.adjustment.toFixed(2)}</strong></div>` : ''}
+      ${wl.adjustment ? `<div style="font-size:.8rem;margin-bottom:.8rem">+ ${_prKind === 'salary' ? 'Salary' : 'Adjustment'}: <strong>$${wl.adjustment.toFixed(2)}</strong></div>` : ''}
       ${prPeriodWarningsHtml(d)}
 
       <div style="font-family:var(--mono);font-size:.6rem;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;margin-bottom:.3rem">Deductions (2026 CRA rates)</div>

@@ -1785,3 +1785,21 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Together $1,725.06 of the $1,685.52 gap above; the other $39.54 is a charge since Dec 15 not seen yet. Every other
   Dec 14 line on the screen is already in the books. Not typed in by hand: the next Amex CSV brings both lines.
   Chris Bond's deposit CD83735 $887.55 (Oct 28) has NOT been seen refunded.
+
+## Salary pay runs; Darren Hogan's receipt sent (2026-12-19, 8 pm)
+
+- **First live "Yes, email the receipt"**: tapped on the phone at 7:42 pm. #5067's receipt went to the address on
+  Darren Hogan's order; the shop copy came back through the intake ("Website receipt copy"), `receipt_asks` = sent.
+- Andrea (through Caleb): "not sure how to add a salary number in the wages section of the app". It was not
+  straightforward: a salary had to go in as an "Adjustment" ticked "only a bonus", and the period had to be set to
+  the whole year by hand or CPP / tax came out as if it were one month's pay ($577.65 CPP and a large tax on $10,000).
+- Payroll → Pay Runs now starts with **What kind of pay? Hours worked / Salary (a set amount)** (`prKind`,
+  `prSalaryYear`, `_prKind`). Salary: the period is set to Jan 1 – Dec 31 of the pay date's year, the amount box
+  reads "Salary amount", the bonus tick is hidden, the run carries `workNote` "Salary for 2026: a set amount, no
+  hours" (run.js already saves that as the Work Description), and the no-hours warning is replaced by a green note.
+  Hours mode is unchanged.
+- Caleb's $10,000 run is still NOT entered (no transfer date yet). Either Andrea does it this way or Claude does
+  when told the date: Caleb Postma, Salary, pay date = the day the money leaves BMO (by Dec 31), 10000 →
+  CPP $386.75, tax $0, take-home $9,613.25, remittance $773.50.
+- The Links of Kent $95.53 (Amex, Dec 18, Andrea's card) = a business lunch (Caleb) → Meals; `book_facts` id 6.
+  The restaurant emailed the receipt to postmacontracting@; no Gmail filter forwards it, so it is not filed yet.

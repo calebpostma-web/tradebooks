@@ -1878,3 +1878,11 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   split the line (Andrea Loan + Interest & Bank charges) so the T2 gets the interest expense.
 - Tested: /tmp/t_owner.mjs (groups, quarter rounding, low point, opening known / dipping), headless phone + desktop
   (/home/claude/work/owner/shot.py). bench2 unchanged.
+
+## Restaurant tips on receipts (2026-12-21)
+
+- Andrea scanned Central Tavern's bill ($72.32, HST $8.32, Nov 26) without the card slip ($10.85 tip, $83.17 charged on the
+  Amex), so it linked to nothing. Receipt 34 corrected by hand to $83.17. Business dinner (Caleb).
+- `billPlusTip` (`_bank.js`): a Meals receipt also links to a charge from the same place, −1…+4 days, up to 30% above the
+  bill; exact amounts are matched first; HST stays the bill's (none on a tip) and the note says how much was tip. A
+  pending receipt line drops out the same way. Scanner prompt: bill + card slip in one photo = one purchase, total after tip.

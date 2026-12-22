@@ -7788,12 +7788,12 @@ Return ONLY a JSON object with these exact fields:
 {
   "date": "YYYY-MM-DD or empty string",
   "vendor": "merchant/store name",
-  "total": "the amount paid, tax included, as number string e.g. 45.18 (if the photo shows more than one receipt, read the biggest, clearest one)",
-  "hst": "total sales tax on the receipt. In Ontario that is 13% HST. Gas stations (Petro-Canada, Esso, Shell…) often print it in two parts, federal and provincial (FHST + PHST, or GST + PST portion): ADD the parts together. If no tax is printed, calculate total/1.13*0.13. Round to 2 decimals.",
+  "total": "the amount paid, tax included, as number string e.g. 45.18 (if the photo shows more than one receipt, read the biggest, clearest one). RESTAURANTS: a tip, printed or handwritten, is part of the amount paid, so use the final total after the tip. A restaurant bill and its card slip (AMOUNT / TIP / TOTAL) side by side are ONE purchase: use the card slip's TOTAL",
+  "hst": "total sales tax on the receipt. In Ontario that is 13% HST. Gas stations (Petro-Canada, Esso, Shell…) often print it in two parts, federal and provincial (FHST + PHST, or GST + PST portion): ADD the parts together. A tip has no tax on it: take the HST printed on the bill. If no tax is printed, calculate it as (total minus any tip)/1.13*0.13. Round to 2 decimals.",
   "net": "total minus hst, rounded to 2 decimal places",
   "category": "exactly one of: ${getExpCats().join(', ')}",
   "confidence": "High, Medium, or Low",
-  "notes": "brief description of what was purchased"
+  "notes": "brief description of what was purchased; if there is a tip, end with: includes $X tip"
 }
 
 No other text, just the JSON.`;

@@ -587,26 +587,39 @@ export function attachMarks(rows, marks) {
 /** True when a Bank row is an e-transfer sent to the vendor a receipt names (first word of the vendor's name). */
 const firstWord = v => (String(v || '').toLowerCase().match(/[a-z0-9]{3,}/) || [''])[0];
 const paidLaterTo = (rowName, vendor) => { const w = firstWord(vendor); return !!w && /^e-?transfer to /i.test(String(rowName || '')) && String(rowName).toLowerCase().includes(w); };
+/** A restaurant bill scanned without the card slip: the charge is the bill plus a tip (up to 30%), same place, same days. */
+function billPlusTip(x, name, mag, date) {
+  if (!x.rcpt_date || !(x.total > 0) || receiptCatKey(x.category) !== 'meals') return false;
+  if (!(mag > x.total + 0.011 && mag <= x.total * 1.3 + 0.005)) return false;
+  const d = dayDiff(x.rcpt_date, date);
+  if (!(d >= -1 && d <= 4)) return false;
+  const words = String(x.vendor || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the', 'and', 'restaurant'].includes(w)).slice(0, 2);
+  const n = String(name || '').toLowerCase();
+  return words.length > 0 && words.every(w => n.includes(w));
+}
+
 export function attachReceipts(rows, layout, receipts) {
   if (!receipts || !receipts.length) return rows;
   const used = new Set();
   for (const r of rows) if (r.fromReceipt) used.add(r.fromReceipt.id);
   const colOf = k => CATS[k] && CATS[k][layout === 'bank' ? 1 : 2];
-  for (const r of rows) {
-    if (r.fromReceipt) continue;
+  // Exact amounts first, over every line; then restaurant bills whose charge has a tip on top
+  for (const withTip of [false, true]) for (const r of rows) {
+    if (r.fromReceipt || r.receipt) continue;
     if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
     const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
     if (!(mag > 0)) continue;
     // A supplier's bill is scanned when it comes and paid by e-transfer days or weeks later (Prema): for an
     // e-transfer sent to the vendor named on the receipt, the receipt may be up to 45 days older than the payment.
     const billLater = x => /^email/.test(x.source || '') || paidLaterTo(r.cells[1], x.vendor);
-    const cand = receipts.filter(x => !used.has(x.id) && Math.abs(x.total - mag) < 0.011 && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (billLater(x) ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (billLater(x) ? 45 : 7))))
+    const cand = receipts.filter(x => !used.has(x.id) && (withTip ? billPlusTip(x, r.cells[1], mag, r.date) : Math.abs(x.total - mag) < 0.011) && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (billLater(x) ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (billLater(x) ? 45 : 7))))
       .sort((a, b) => Math.abs(dayDiff(a.rcpt_date || r.date, r.date)) - Math.abs(dayDiff(b.rcpt_date || r.date, r.date)))[0];
     if (!cand) continue;
     used.add(cand.id);
     r.receipt = cand;
     r.cells[3] = cand.drive_url ? `=HYPERLINK("${String(cand.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
     const notes = ['Receipt' + (cand.vendor ? ' from ' + cand.vendor : '') + (cand.rcpt_date ? ' (' + cand.rcpt_date + ')' : '') + '.'];
+    if (withTip) notes.push(`Bill $${cand.total.toFixed(2)} + $${(mag - cand.total).toFixed(2)} tip (no HST on the tip).`);
     // The receipt's category settles a line the app couldn't place
     let cat = r.cat;
     const rk = receiptCatKey(cand.category);
@@ -686,6 +699,7 @@ function receiptLines(data, account, sl, etransfers) {
     if (account !== 'CASH') {
       if (end && x.rcpt_date <= addDaysYmd(end, -3)) continue;          // its statement is in: the receipt goes on its line there
       if (sl.some(l => Math.abs(Math.abs(l.amount) - x.total) < 0.011 && dayDiff(x.rcpt_date, l.line_date) >= -2 && dayDiff(x.rcpt_date, l.line_date) <= 7)) continue;
+      if (sl.some(l => billPlusTip(x, l.description, account === 'AMEX' ? l.amount : -l.amount, l.line_date))) continue;   // charged with a tip on top
       // paid later by e-transfer to the vendor on the receipt (same amount, up to 45 days after the bill)
       const w = firstWord(x.vendor);
       if (w && (etransfers || []).some(e => e.done && e.direction === 'out' && Math.abs(e.amount - x.total) < 0.011 && String(e.name || '').toLowerCase().includes(w)

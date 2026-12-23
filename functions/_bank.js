@@ -608,17 +608,19 @@ export function attachReceipts(rows, layout, receipts) {
     if (r.fromReceipt || r.receipt) continue;
     if (!r.lineId || !r.cells[0] || r.source === 'stripe' || r.cat === 'hstSalesSplit' || ['amexPay', 'craTax', 'andreaLoan', 'shareholder'].includes(r.cat)) continue;
     const mag = layout === 'bank' ? -r.cells[2] : r.cells[2];
-    if (!(mag > 0)) continue;
+    // A return slip (receipts.total below zero) goes only on money coming back; on the bank side it must name the
+    // same place, so a refund never lands on a customer's payment of the same amount.
+    if (!mag || (mag < 0 && r.cat === 'hstSalesSplit')) continue;
     // A supplier's bill is scanned when it comes and paid by e-transfer days or weeks later (Prema): for an
     // e-transfer sent to the vendor named on the receipt, the receipt may be up to 45 days older than the payment.
     const billLater = x => /^email/.test(x.source || '') || paidLaterTo(r.cells[1], x.vendor);
-    const cand = receipts.filter(x => !used.has(x.id) && (withTip ? billPlusTip(x, r.cells[1], mag, r.date) : Math.abs(x.total - mag) < 0.011) && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (billLater(x) ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (billLater(x) ? 45 : 7))))
+    const cand = receipts.filter(x => !used.has(x.id) && (withTip ? billPlusTip(x, r.cells[1], mag, r.date) : Math.abs(x.total - mag) < 0.011) && (mag > 0 || layout === 'amex' || (firstWord(x.vendor) && String(r.cells[1] || '').toLowerCase().includes(firstWord(x.vendor)))) && (!x.rcpt_date || (dayDiff(x.rcpt_date, r.date) >= (billLater(x) ? -5 : -2) && dayDiff(x.rcpt_date, r.date) <= (billLater(x) ? 45 : 7))))
       .sort((a, b) => Math.abs(dayDiff(a.rcpt_date || r.date, r.date)) - Math.abs(dayDiff(b.rcpt_date || r.date, r.date)))[0];
     if (!cand) continue;
     used.add(cand.id);
     r.receipt = cand;
     r.cells[3] = cand.drive_url ? `=HYPERLINK("${String(cand.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
-    const notes = ['Receipt' + (cand.vendor ? ' from ' + cand.vendor : '') + (cand.rcpt_date ? ' (' + cand.rcpt_date + ')' : '') + '.'];
+    const notes = [(cand.total < 0 ? 'Return slip' : 'Receipt') + (cand.vendor ? ' from ' + cand.vendor : '') + (cand.rcpt_date ? ' (' + cand.rcpt_date + ')' : '') + '.'];
     if (withTip) notes.push(`Bill $${cand.total.toFixed(2)} + $${(mag - cand.total).toFixed(2)} tip (no HST on the tip).`);
     // The receipt's category settles a line the app couldn't place
     let cat = r.cat;
@@ -628,7 +630,7 @@ export function attachReceipts(rows, layout, receipts) {
       cat = rk; r.cat = rk; r.pick = false; r.note = ''; notes.push('Category from the receipt: ' + CATS[rk][0] + '.');
     }
     // The receipt's HST replaces the 13/113 estimate
-    if (cat && colOf(cat) != null && cand.hst != null && cand.hst >= 0 && cand.hst < mag) {
+    if (cat && colOf(cat) != null && cand.hst != null && cand.hst * mag >= 0 && Math.abs(cand.hst) < Math.abs(mag)) {
       const h = colOf('hstPaid');
       r.cells[h] = cand.hst || '';
       r.cells[colOf(cat)] = Math.round((mag - cand.hst) * 100) / 100;
@@ -691,14 +693,14 @@ export function withPendingAmex(sl, data) {
 const lastEnd = (data, acct) => (data.statements || []).filter(s => s.account === acct).map(s => s.period_end).sort().slice(-1)[0] || null;
 const accountOf = a => /cash/i.test(a || '') ? 'CASH' : /amex|american express/i.test(a || '') ? 'AMEX' : /bmo|debit|bank|chequ/i.test(a || '') ? 'BMO' : null;
 function receiptLines(data, account, sl, etransfers) {
-  const recs = (data.receipts || []).filter(x => x.total > 0 && x.rcpt_date && accountOf(x.account) === account);
+  const recs = (data.receipts || []).filter(x => x.total && x.rcpt_date && accountOf(x.account) === account);
   if (!recs.length) return [];
   const end = account === 'CASH' ? null : lastEnd(data, account);
   const out = [];
   for (const x of recs) {
     if (account !== 'CASH') {
       if (end && x.rcpt_date <= addDaysYmd(end, -3)) continue;          // its statement is in: the receipt goes on its line there
-      if (sl.some(l => Math.abs(Math.abs(l.amount) - x.total) < 0.011 && dayDiff(x.rcpt_date, l.line_date) >= -2 && dayDiff(x.rcpt_date, l.line_date) <= 7)) continue;
+      if (sl.some(l => Math.abs((account === 'AMEX' ? l.amount : -l.amount) - x.total) < 0.011 && (x.total > 0 || account === 'AMEX' || String(l.description || '').toLowerCase().includes(firstWord(x.vendor))) && dayDiff(x.rcpt_date, l.line_date) >= -2 && dayDiff(x.rcpt_date, l.line_date) <= 7)) continue;
       if (sl.some(l => billPlusTip(x, l.description, account === 'AMEX' ? l.amount : -l.amount, l.line_date))) continue;   // charged with a tip on top
       // paid later by e-transfer to the vendor on the receipt (same amount, up to 45 days after the bill)
       const w = firstWord(x.vendor);
@@ -722,8 +724,8 @@ function receiptRow(layout, l, ctx) {
   let hst;
   if (choice && choice.hst_mode === 'none') hst = 0;
   else if (choice && choice.hst_mode && choice.hst_mode !== 'auto' && !isNaN(+choice.hst_mode)) hst = +choice.hst_mode;
-  else if (x.hst != null && x.hst >= 0 && x.hst < x.total) hst = x.hst;
-  const name = ((choice && choice.name) || x.vendor || 'Receipt') + (l.cash ? ' (paid in cash)' : '');
+  else if (x.hst != null && x.hst * x.total >= 0 && Math.abs(x.hst) < Math.abs(x.total)) hst = x.hst;
+  const name = ((choice && choice.name) || x.vendor || 'Receipt') + (x.total < 0 ? ' refund' : '') + (l.cash ? (x.total < 0 ? ' (cash back)' : ' (paid in cash)') : '');
   const amt = l.cash ? -x.total : l.amount;               // cash is built as money out, then moved off the bank below
   const r = rowFor(layout, l.line_date, name, amt, cat, { hst, pick: !cat, note: cat ? '' : 'Pick a category for this receipt.' });
   r.cells[3] = x.drive_url ? `=HYPERLINK("${String(x.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
@@ -733,8 +735,9 @@ function receiptRow(layout, l, ctx) {
     r.cells[2] = 0;
     r.cells[CATS.andreaLoan[1]] = r2(-x.total);          // owed back to whoever paid it (same column as money lent to the company)
     r.cash = true; r.cashTotal = r2(x.total);
-    r.note = `Paid in cash ($${x.total.toFixed(2)}): not through BMO, so it is $0 here. The expense and its HST count; the company owes it back to whoever paid (Andrea Loan).` + (r.note ? ' ' + r.note : '');
-  } else r.note = 'Scanned receipt.' + (r.note ? ' ' + r.note : '');
+    if (x.total < 0) r.note = `Refunded in cash ($${(-x.total).toFixed(2)}): not through BMO, so it is $0 here. It comes off the expense and its HST, and off what the company owes whoever kept the cash (Andrea Loan).` + (r.note ? ' ' + r.note : '');
+    else r.note = `Paid in cash ($${x.total.toFixed(2)}): not through BMO, so it is $0 here. The expense and its HST count; the company owes it back to whoever paid (Andrea Loan).` + (r.note ? ' ' + r.note : '');
+  } else r.note = (x.total < 0 ? 'Scanned return slip: comes off the expense and its HST.' : 'Scanned receipt.') + (r.note ? ' ' + r.note : '');
   return r;
 }
 

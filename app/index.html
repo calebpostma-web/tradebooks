@@ -7791,6 +7791,7 @@ Return ONLY a JSON object with these exact fields:
   "total": "the amount paid, tax included, as number string e.g. 45.18 (if the photo shows more than one receipt, read the biggest, clearest one). RESTAURANTS: a tip, printed or handwritten, is part of the amount paid, so use the final total after the tip. A restaurant bill and its card slip (AMOUNT / TIP / TOTAL) side by side are ONE purchase: use the card slip's TOTAL",
   "hst": "total sales tax on the receipt. In Ontario that is 13% HST. Gas stations (Petro-Canada, Esso, Shell…) often print it in two parts, federal and provincial (FHST + PHST, or GST + PST portion): ADD the parts together. A tip has no tax on it: take the HST printed on the bill. If no tax is printed, calculate it as (total minus any tip)/1.13*0.13. Round to 2 decimals.",
   "net": "total minus hst, rounded to 2 decimal places",
+  "refund": true or false. true ONLY when money comes back to the buyer: a return, refund or credit memo. Then give "total", "hst" and "net" as positive amounts, use the date of the refund, and pick the category of the thing returned,
   "category": "exactly one of: ${getExpCats().join(', ')}",
   "confidence": "High, Medium, or Low",
   "notes": "brief description of what was purchased; if there is a tip, end with: includes $X tip"
@@ -7798,23 +7799,26 @@ Return ONLY a JSON object with these exact fields:
 
 No other text, just the JSON.`;
 
+  const ask=()=>rcptMediaType==='application/pdf' ? callClaudeWithPDF(prompt, rcptB64, 1000) : callClaudeWithImage(prompt, rcptB64, rcptMediaType);
+  // Safari "Load failed" / Chrome "Failed to fetch": the phone lost its connection, the photo is fine
+  const dropped=e=>e instanceof TypeError && /load failed|failed to fetch|network/i.test(e.message||'');
   try{
     let raw;
-    if(rcptMediaType==='application/pdf'){
-      raw = await callClaudeWithPDF(prompt, rcptB64, 1000);
-    } else {
-      raw = await callClaudeWithImage(prompt, rcptB64, rcptMediaType);
-    }
+    try{ raw=await ask(); }
+    catch(e){ if(!dropped(e)) throw e; await new Promise(r=>setTimeout(r,2000)); raw=await ask(); }
     if(!String(raw||'').trim()){
       // Empty reply: try once more before giving up.
-      raw = rcptMediaType==='application/pdf' ? await callClaudeWithPDF(prompt, rcptB64, 1000) : await callClaudeWithImage(prompt, rcptB64, rcptMediaType);
+      raw = await ask();
     }
     rcptResult=parseJsonReply(raw);
+    rcptResult.refund = rcptResult.refund===true || rcptResult.refund==='true' || parseFloat(rcptResult.total)<0;
+    for(const k of ['total','hst','net']) if(parseFloat(rcptResult[k])<0) rcptResult[k]=String(Math.abs(parseFloat(rcptResult[k])));
     rcptShowResult();
   } catch(e){
     console.error('Receipt scan failed:',e);
     const why = /JSON/i.test(e.message) ? 'the AI reply was not in the expected format' : (e.message||'unknown error');
-    document.getElementById('rcptResultContent').innerHTML=`<div style="color:var(--red);font-size:.85rem;padding:1rem">Could not read receipt — ${esc(String(why))}.<br><span style="color:var(--ink3)">Try again, or a clearer photo.</span></div>`;
+    if(dropped(e)) document.getElementById('rcptResultContent').innerHTML=`<div style="font-size:.95rem;padding:1rem;line-height:1.5"><strong>The connection dropped.</strong> Your photo is fine and still here.<br><button class="btn btn-primary" style="margin-top:.8rem;width:100%" onclick="rcptAnalyze()">Try again</button></div>`;
+    else document.getElementById('rcptResultContent').innerHTML=`<div style="color:var(--red);font-size:.85rem;padding:1rem">Could not read receipt — ${esc(String(why))}.<br><span style="color:var(--ink3)">Try again, or a clearer photo.</span></div>`;
   }
   btn.textContent='Scan receipt with AI →';
   document.getElementById('rcptAnalyzeBtn').disabled=false;
@@ -7855,11 +7859,12 @@ function rcptShowResult(){
   document.getElementById('rcptBadge').style.display='inline-block';
   const r=rcptResult;
   document.getElementById('rcptResultContent').innerHTML=`
+    ${r.refund?`<div style="background:var(--greenlt,#e8f3ec);border:1px solid var(--green);border-radius:var(--radius);padding:.7rem .9rem;margin-bottom:.9rem;font-size:.92rem;line-height:1.45"><strong>↩️ This is a return.</strong> $${fmtMoney(r.total||0)} comes back to you and off the expense.</div>`:''}
     <div class="result-grid">
       <div class="result-box"><div class="result-lbl">Vendor</div><div class="result-val">${esc(r.vendor||'Unknown')}</div></div>
       <div class="result-box"><div class="result-lbl">Date</div><div class="result-val">${r.date?fmtDate(r.date):'Not found'}</div></div>
-      <div class="result-box"><div class="result-lbl">Total charged</div><div class="result-val" style="color:var(--red)">$${fmtMoney(r.total||0)}</div></div>
-      <div class="result-box"><div class="result-lbl">HST paid</div><div class="result-val" style="color:var(--amber)">$${fmtMoney(r.hst||0)}</div></div>
+      <div class="result-box"><div class="result-lbl">${r.refund?'Refunded':'Total charged'}</div><div class="result-val" style="color:var(--${r.refund?'green':'red'})">$${fmtMoney(r.total||0)}</div></div>
+      <div class="result-box"><div class="result-lbl">${r.refund?'HST refunded':'HST paid'}</div><div class="result-val" style="color:var(--amber)">$${fmtMoney(r.hst||0)}</div></div>
       <div class="result-box"><div class="result-lbl">Net (excl HST)</div><div class="result-val">$${fmtMoney(r.net||0)}</div></div>
       <div class="result-box"><div class="result-lbl">Confidence</div><div class="result-val">${r.confidence==='High'?'🟢':r.confidence==='Medium'?'🟡':'🔴'} ${r.confidence||'—'}</div></div>
     </div>
@@ -7870,9 +7875,10 @@ function rcptShowResult(){
       </select>`}
     </div>
     <div style="margin-top:1rem">
-      <label style="font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;display:block;margin-bottom:.4rem">Paid with</label>
+      <label style="font-family:var(--mono);font-size:.62rem;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;display:block;margin-bottom:.4rem">${r.refund?'Refunded to':'Paid with'}</label>
       ${rcptAccountPicker()}
     </div>
+    <div style="margin-top:.7rem"><button type="button" style="background:none;border:0;padding:.3rem 0;text-decoration:underline;color:var(--ink3);font-size:.88rem" onclick="rcptResult.refund=!rcptResult.refund;rcptShowResult()">${r.refund?'Not a return? Make it a purchase':'Is this a return? Tap here'}</button></div>
     ${r.notes?`<div style="margin-top:.75rem;font-size:.82rem;color:var(--ink3);line-height:1.5">${esc(r.notes)}</div>`:''}`;
   document.getElementById('rcptExportWrap').classList.remove('hidden');
   if (GO_MODE) { const b = document.getElementById('rcptSheetsBtn'); if (b && !b.disabled) b.textContent = '✓ Save this receipt'; }
@@ -7957,8 +7963,11 @@ async function rcptSendToSheets(){
       }
     }
 
-    // Step 2: write the expense row to the ledger
-    const resp = await fetch('/api/import/statement', {
+    // Step 2: write the expense row to the ledger. A return goes only to the books' receipts (below zero): the old
+    // ledger import would read money in as a customer paying an invoice.
+    const receiptRow = { date: r.date || '', vendor: r.vendor || '', total: parseFloat(r.total) || 0, hst: r.hst, category: cat, account, driveUrl: driveUrl || '', refund: !!r.refund };
+    const resp = r.refund ? await fetch('/api/receipts/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify(receiptRow) })
+      : await fetch('/api/import/statement', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -7969,8 +7978,8 @@ async function rcptSendToSheets(){
     const d = await resp.json();
     // Record the receipt for the books, so the matching BMO / Amex statement line gets it
     // (Receipt column, exact HST, category). Best-effort: never blocks the scanner.
-    if (d.ok && !(d.duplicatesBlocked > 0)) fetch('/api/receipts/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-      body: JSON.stringify({ date: r.date || '', vendor: r.vendor || '', total: parseFloat(r.total) || 0, hst: r.hst, category: cat, account, driveUrl: driveUrl || '' }) }).catch(() => {});
+    if (!r.refund && d.ok && !(d.duplicatesBlocked > 0)) fetch('/api/receipts/log', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+      body: JSON.stringify(receiptRow) }).catch(() => {});
     if (driveUrl) d.receiptDriveUrl = driveUrl; // existing success-branch code reads this
     if (driveErr) d.receiptDriveError = driveErr;
  
@@ -7983,6 +7992,9 @@ async function rcptSendToSheets(){
         btn.textContent = '⚠️ Already exists';
         btn.style.background = 'var(--amber)';
         msg = `<div style="background:var(--amberlt);border:1px solid #e6c97a;border-radius:var(--radius);padding:.6rem .85rem;font-size:.82rem;color:var(--amber);line-height:1.5"><strong>⚠️ This receipt is already in your books.</strong><br>A matching transaction ($${fmtMoney(Math.abs(parseFloat(r.total)||0))} on ${r.date||'unknown date'}) was found in your Google Sheet. It was not added again.</div>`;
+      } else if(r.refund){
+        btn.style.background = 'var(--green)';
+        msg = `✅ <strong>Return saved.</strong> $${fmtMoney(r.total||0)} comes off ${esc(cat)}, and its HST comes off what you claim.`;
       } else if(d.merged > 0){
         const m = (d.mergedDetails||[])[0] || {};
         btn.style.background = 'var(--green)';

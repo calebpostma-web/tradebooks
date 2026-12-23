@@ -1886,3 +1886,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - `billPlusTip` (`_bank.js`): a Meals receipt also links to a charge from the same place, −1…+4 days, up to 30% above the
   bill; exact amounts are matched first; HST stays the bill's (none on a tip) and the note says how much was tip. A
   pending receipt line drops out the same way. Scanner prompt: bill + card slip in one photo = one purchase, total after tip.
+
+## Returns, and "Load failed" on the scanner (2026-12-23)
+
+- Caleb scanned an APC credit memo (CM220478, brake pads + rotors, $277.83 incl. $31.96 HST, back on the Amex Dec 23; original
+  INV1105865). The scanner said "Load failed" = the phone's connection dropped, not the return. It would have saved a return
+  as a purchase, though. Now: network drop → one automatic retry, then "The connection dropped" + Try again (photo kept).
+- Returns: the prompt reads `refund`; the screen says "This is a return" (tap to flip either way); `/api/receipts/log {refund}`
+  stores total and HST below zero (same slip twice refused). NOT sent to `/api/import/statement` (money in there can match a
+  customer invoice). `_bank.js`: a negative receipt is a pending "… refund" line (negative expense + negative HST), then goes
+  on the card's credit line; on the BMO side only on a line naming the same place, never on a sale. Cash back: off Andrea Loan.

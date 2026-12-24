@@ -1896,3 +1896,12 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   stores total and HST below zero (same slip twice refused). NOT sent to `/api/import/statement` (money in there can match a
   customer invoice). `_bank.js`: a negative receipt is a pending "… refund" line (negative expense + negative HST), then goes
   on the card's credit line; on the BMO side only on a line naming the same place, never on a sale. Cash back: off Andrea Loan.
+
+## Old stock sold to Jonah (2026-12-24)
+
+- Misordered tires with no buyer: 4 Kumho HT51 255/65R17 (TDG INV558359, Aug 20, PO "Mike", $720.08) → invoice **#5082** to Jonah
+  Postma, $50 each + HST = $226, unpaid when made. Low price backed by about four months listed with no buyer (Caleb).
+  Family pays a real market price (ITA 69(1)(b), ETA 155): do not price family sales below what the thing would fetch.
+- Bezaire #5059: the 265/60R20 Michelins (INV738200, $863.32) were the wrong size again and are spare stock; the right
+  265/50R20s are INV750678 ($737.64), tied by hand to PCT-9N2RVC. Both bills show on #5059 (the 60s attach by their PO).
+  WHEN THE 60s SELL: tie INV738200 to that sale (`/api/jobs/tdg-link`), which takes it off #5059.

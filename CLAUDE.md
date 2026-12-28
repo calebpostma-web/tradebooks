@@ -1919,3 +1919,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Ask box: "How many tires have I sold this year" used all 3,000 output tokens thinking and answered nothing. max_tokens 10,000; a plain message
   if it still runs out; tires bought per month from the TDG invoices (`tiresByMonth`) added to its data. 2026: 706 bought, 19 returned.
 - Scanner: a date a year too old whose same day this year was in the last six weeks is moved to this year.
+- Dec 28, 12:17 pm (Caleb): Ezra paid Dover Duds with his own cash (Caleb had forgotten his wallet); the Dec 15 "my cash" was a slip.
+  `book_facts` id 2 says so. Andrea wants to close Q3. State then: 0 ❓, no money without an invoice; missing BMO Dec 17–31 and Amex
+  Dec 16–31 (CSV after Dec 31); home office Q3 has 11 bills, no mortgage interest / internet, household statements end late Nov / Dec 7.
+  HST so far: sales $117,765.70, 103 $15,308.64, 106 $9,041.34, owing $6,267.30 (106 rises once the late-December TDG charges are in).

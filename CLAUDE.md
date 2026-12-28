@@ -1927,3 +1927,8 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   socket sets, maybe Meta glasses for shop videos. Told him: $130 HST back per $1,000; tools under $500 each = class 12 (100%); $500 or more =
   class 8 → add to `fixed_assets` when the charge shows. The Productivity Mega Deduction (100% first year, acquired on/after Sep 15 2026) was
   still draft legislation on Dec 28: `_cca.js` keeps 30% first year until it is law; check before the T2. He never pays cash (only Ezra's Dover Duds).
+- Dec 28, 12:30 pm: status email sent to Andrea (calebpostma@ → postmacontracting@, "Closing Oct–Dec: where things stand and what's left").
+  Her sheet's HST tab still stops at Dec 16 ($4,120.58) and still claims $102.11 HST on Bond's TDG deposit; she was told to file from the app.
+- Chris Bond's TDG order SO656229 (deposit CD83735 $887.55) was NEVER cancelled at TDG: Simone McCalla said Dec 16 it is on backorder,
+  ETA Jan 17 2027; Caleb's "that was cancelled I thought" got no answer. Dec 28: asked Simone (cc tdgcsr@, postmacontracting@, Andrea's Gmail)
+  in that thread to cancel it, not ship, and refund the $887.55 to the Amex. Watch for her reply and the credit.

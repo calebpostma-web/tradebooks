@@ -1923,3 +1923,7 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   `book_facts` id 2 says so. Andrea wants to close Q3. State then: 0 ❓, no money without an invoice; missing BMO Dec 17–31 and Amex
   Dec 16–31 (CSV after Dec 31); home office Q3 has 11 bills, no mortgage interest / internet, household statements end late Nov / Dec 7.
   HST so far: sales $117,765.70, 103 $15,308.64, 106 $9,041.34, owing $6,267.30 (106 rises once the late-December TDG charges are in).
+- Dec 28 (Caleb): plans to buy by Dec 31, on the business card: a replacement air compressor (the old one died), a backup impact gun,
+  socket sets, maybe Meta glasses for shop videos. Told him: $130 HST back per $1,000; tools under $500 each = class 12 (100%); $500 or more =
+  class 8 → add to `fixed_assets` when the charge shows. The Productivity Mega Deduction (100% first year, acquired on/after Sep 15 2026) was
+  still draft legislation on Dec 28: `_cca.js` keeps 30% first year until it is law; check before the T2. He never pays cash (only Ezra's Dover Duds).

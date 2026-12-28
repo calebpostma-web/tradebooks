@@ -1942,3 +1942,6 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Dover Duds: she typed HST $25.32 from the receipt she has → line_choices hst_mode 25.32 (was the 13/113 estimate 25.31).
 - APC Dec 22 $360.31 and the Dec 23 return −$277.83: the app has both as Vehicle Repairs (as scanned); her sheet has the purchase under
   Supplies for Tire Shop and the return under Parts. Asked Caleb which. No HST effect.
+- Dec 28, 1:25 pm (Caleb): Ethan Grimmer's $20 "was definitely a tip"; he thinks Andrea treats a tip and Keep the Change as the same
+  thing. Emailed her the difference (Keep the Change = shop's money, revenue; tip = his personally, under Andrea Loan), Ethan's $20 and
+  Sedlacek's $46.21 to move on her sheet, and the Central Tavern fix (Meals 74.85). The app already had both tips right.

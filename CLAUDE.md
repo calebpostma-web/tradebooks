@@ -1932,3 +1932,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Chris Bond's TDG order SO656229 (deposit CD83735 $887.55) was NEVER cancelled at TDG: Simone McCalla said Dec 16 it is on backorder,
   ETA Jan 17 2027; Caleb's "that was cancelled I thought" got no answer. Dec 28: asked Simone (cc tdgcsr@, postmacontracting@, Andrea's Gmail)
   in that thread to cancel it, not ship, and refund the $887.55 to the Amex. Watch for her reply and the credit.
+- Dec 28, 1:18 pm save of her sheet (copy in /home/claude/work/q3dec15/d28b): she is still filling in categories. 12 Bank rows and
+  14 Amex rows filled since the morning, all add up except Amex row 155 Central Tavern (HST changed to the bill's 8.32, meals left at
+  73.60: adds to 81.92, should be 74.85 + 8.32 = 83.17). Still blank: 3 Bank rows (Grand East Home, Dec 21 Stripe payout $2,934.90,
+  Best Buy) and 14 late-December Amex rows incl. the −$1,007.42 McElroy refund. Her HST tab: sales 109,302.87, collected 14,199.84,
+  paid 9,736.46, payable 4,463.38. App cash basis the same minute: sales 110,292.29, collected 14,337.09. The difference is exactly:
+  the Dec 21 Stripe payout she has not filled in (sales 2,683.73, HST 348.88), the #5079 cheque whose BMO line the app does not have
+  yet (1,628.08 / 211.65), Ethan Grimmer's $20 tip (hers: Keep the Change; app: not shop money), the $46.21 Sedlacek tip, 2 cents.
+- Dover Duds: she typed HST $25.32 from the receipt she has → line_choices hst_mode 25.32 (was the 13/113 estimate 25.31).
+- APC Dec 22 $360.31 and the Dec 23 return −$277.83: the app has both as Vehicle Repairs (as scanned); her sheet has the purchase under
+  Supplies for Tire Shop and the return under Parts. Asked Caleb which. No HST effect.

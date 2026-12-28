@@ -7812,6 +7812,8 @@ No other text, just the JSON.`;
     }
     rcptResult=parseJsonReply(raw);
     rcptResult.refund = rcptResult.refund===true || rcptResult.refund==='true' || parseFloat(rcptResult.total)<0;
+    // A receipt read as last year when the same day this year was within the last six weeks: the year was misread
+    { const m=/^(\d{4})(-\d{2}-\d{2})$/.exec(rcptResult.date||''); if(m){ const up=(+m[1]+1)+m[2], days=(Date.now()-Date.parse(up+'T12:00:00'))/864e5; if(days>-1 && days<45) rcptResult.date=up; } }
     for(const k of ['total','hst','net']) if(parseFloat(rcptResult[k])<0) rcptResult[k]=String(Math.abs(parseFloat(rcptResult[k])));
     rcptShowResult();
   } catch(e){

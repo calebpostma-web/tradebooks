@@ -132,3 +132,23 @@ export function matchTdg(jobs, docs, today, links, findJob) {
   for (const d of docs) d.job = docJob.get(d.number) || null;
   return { docs, purchases: invoices.filter(d => !docJob.has(d.number)), credits };
 }
+
+/** Tires in one TDG document's item text ("4 225/65R17 … + 4 17x7.5 … MF5"): wheels, nut kits and rings left out. */
+export function tireCount(items) {
+  return String(items || '').replace(/^\s*\d+ tires:\s*/i, '').split(' + ').reduce((n, p) => {
+    const m = p.match(/^\s*(\d+)\s+(.*)/);
+    return m && !/wheel|nut kit|lug|hub|ring|sensor|\bMF\d|\bJA\d|conical|cone seat|\(flat\)/i.test(m[2]) ? n + Number(m[1]) : n;
+  }, 0);
+}
+
+/** Tires bought from TDG per month (returns taken off), for the Ask box: { months: [[ym, bought, returned]], bought, returned }. */
+export function tiresByMonth(rows) {
+  const by = new Map(); let bought = 0, returned = 0;
+  for (const d of rows || []) {
+    const n = tireCount(d.items); if (!n) continue;
+    const k = String(d.doc_date).slice(0, 7), m = by.get(k) || [0, 0];
+    if (d.kind === 'credit') { m[1] += n; returned += n; } else { m[0] += n; bought += n; }
+    by.set(k, m);
+  }
+  return { months: [...by].sort().map(([k, m]) => [k, m[0], m[1]]), bought, returned };
+}

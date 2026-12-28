@@ -18,6 +18,7 @@ import { findInvoice } from '../_invoices.js';
 import { draftFromOrder } from '../_invoice_draft.js';
 import { nextInvoiceNumber } from '../_invnum.js';
 import { loadOwnerInputs, ownerYearStart } from '../_owner.js';
+import { tiresByMonth } from '../_tdg.js';
 
 // The one thing the Ask box may do: put up line-sorting changes for the person to confirm.
 const TOOLS = [{
@@ -212,8 +213,13 @@ export async function runAsk(env, userId, question, historyIn) {
 
 `;
     try { data.owner = await loadOwnerInputs(env, ownerYearStart(today)); } catch (e) { /* extra */ }
+    let tires = '';
+    try {
+      const y = today.slice(0, 4), t = tiresByMonth((await env.DB.prepare('SELECT kind, doc_date, items FROM tdg_docs WHERE doc_date >= ?1').bind(y + '-01-01').all()).results || []);
+      tires = `\n\nTIRES BOUGHT FROM TDG IN ${y} (counted from every TDG invoice on file since late February; wheels, nut kits and rings left out): ${t.bought} bought, ${t.returned} returned, ${t.bought - t.returned} net. By month: ${t.months.map(m => `${m[0]} ${m[1]}${m[2] ? ' (-' + m[2] + ' returned)' : ''}`).join(', ')}. This is the best answer to "how many tires have we sold this year": the shop orders per job and keeps little stock, so tires sold is about this number less what is still in the shop and the company's own vehicles. The sales journal's own tires column is too low (sales from before late September and invoices made in the app carry no count), so never add that column up as the total.`;
+    } catch (e) { /* extra */ }
     booksData = data;
-    ctx = where + booksContext(data, from, today) + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
+    ctx = where + booksContext(data, from, today) + tires + (data.websiteOk === false ? '\n\nNOTE: the website invoice database could not be read just now, so walk-in invoices and website-recorded payments are missing.' : '');
   } catch (e) {
     return { status: 500, body: { error: 'Could not load the books: ' + e.message } };
   }
@@ -230,7 +236,7 @@ export async function runAsk(env, userId, question, historyIn) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: m, max_tokens: 3000, system, tools: TOOLS, messages: [...history, { role: 'user', content: question }] }),
+      body: JSON.stringify({ model: m, max_tokens: 10000, system, tools: TOOLS, messages: [...history, { role: 'user', content: question }] }),
     });
     const d = await r.json().catch(() => ({}));
     if (r.ok) { out = d; model = m; break; }
@@ -299,6 +305,6 @@ export async function runAsk(env, userId, question, historyIn) {
     await env.DB.prepare(`INSERT INTO ask_log (user_id, question, answer, model, input_tokens, cached_tokens, output_tokens, error) VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`)
       .bind(userId, question, answer, model, (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), u.cache_read_input_tokens || 0, u.output_tokens || 0, answer ? null : err).run();
   } catch (e) { /* the log is a nice-to-have */ }
-  if (!answer) return { status: 502, body: { error: err || 'No answer' } };
+  if (!answer) return { status: 502, body: { error: err || 'That one ran out of room before it got to an answer. Ask it again, or ask for a smaller piece of it.' } };
   return { status: 200, body: { answer, proposal, from, to: today } };
 }

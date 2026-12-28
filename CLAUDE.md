@@ -1905,3 +1905,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Bezaire #5059: the 265/60R20 Michelins (INV738200, $863.32) were the wrong size again and are spare stock; the right
   265/50R20s are INV750678 ($737.64), tied by hand to PCT-9N2RVC. Both bills show on #5059 (the 60s attach by their PO).
   WHEN THE 60s SELL: tie INV738200 to that sale (`/api/jobs/tdg-link`), which takes it off #5059.
+
+## Andrea's sheet, Dec 28; Ask box went blank; receipt read as last year (2026-12-28)
+
+- Her Q3 file (saved 11:26 am): 19 new Bank rows (Dec 16–29) and 27 new Amex rows (Dec 14–26), amounts only, no columns filled in.
+  Balances: BMO $60,383.56, Amex $28,261.49. Bank rows add up exactly from the Dec 16 CSV balance. She types them from the bank apps;
+  the app already had every e-transfer, payout and scanned receipt, sorted. Missing until the next CSVs: BMO Grand East Home −10.08 and the
+  $1,839.73 cheque's bank line (#5079; the payment is on the sale); Amex TDG charges and the two Dec 14 credits (−1,007.42, −717.64), a second
+  Amazon $39.54 (explains the Dec 19 gap to the cent), Best Buy $28.24, TSI $107.29, "Ontario Ltd" $100.35, Bell $176.28, Suds $52.44, Anthropic.
+- Fixed by hand: receipt 40 Best Buy $67.78 was scanned as Amex, it is on BMO; receipt 49 Prema $565 read as 2025-12-26; order #5084 PCT-SBJVQ8
+  came in named "Customer" = Robert Kulik (his $50 e-transfer, same email name). Dover Duds $220: Ezra paid, repaid Dec 28 by BMO e-transfer →
+  Uniforms; `book_facts` id 2 rewritten (was "owed to Caleb"). HST is 13/113 until the receipt is seen.
+- Ask box: "How many tires have I sold this year" used all 3,000 output tokens thinking and answered nothing. max_tokens 10,000; a plain message
+  if it still runs out; tires bought per month from the TDG invoices (`tiresByMonth`) added to its data. 2026: 706 bought, 19 returned.
+- Scanner: a date a year too old whose same day this year was in the last six weeks is moved to this year.

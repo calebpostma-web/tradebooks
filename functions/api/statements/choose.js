@@ -22,8 +22,14 @@ export async function onRequestPost({ request, env, waitUntil }) {
   let mode = b.hstMode === 'none' || b.hstMode === 'auto' ? b.hstMode : (isFinite(+b.hstMode) ? String(+b.hstMode) : 'auto');
   let parts = null;
   if (Array.isArray(b.parts) && b.parts.length) {
-    const line = await env.DB.prepare('SELECT id, account, amount FROM statement_lines WHERE id = ?1').bind(b.lineId).first();
-    if (!line) return json({ error: 'Only a line from an uploaded statement can be split.' }, 400);
+    let line = await env.DB.prepare('SELECT id, account, amount FROM statement_lines WHERE id = ?1').bind(b.lineId).first();
+    // A scanned receipt that is a line of its own until the statement comes can be split too
+    const rm = /^PENDING\|RCPT\|(\d+)$/.exec(b.lineId);
+    if (!line && rm) {
+      const x = await env.DB.prepare('SELECT id, total, account FROM receipts WHERE id = ?1').bind(+rm[1]).first();
+      if (x && x.total > 0) { const amex = /amex|american express/i.test(x.account || ''); line = { id: b.lineId, account: amex ? 'AMEX' : 'BMO', amount: amex ? x.total : -x.total }; }
+    }
+    if (!line) return json({ error: 'Only a line from an uploaded statement, or a scanned receipt, can be split.' }, 400);
     const c = checkParts(line, b.parts, mode);
     if (!c.ok) return json({ error: c.error }, 400);
     parts = c.parts; b.category = parts[0].category; mode = String(c.hst); b.remember = false;

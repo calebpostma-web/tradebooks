@@ -7,11 +7,30 @@
 // ════════════════════════════════════════════════════════════════════
 import { authenticateRequest, json, options } from '../../_shared.js';
 import { rebuildTabs } from '../../_statements.js';
+import { carryPicks } from '../../_bank.js';
 
 const r2 = n => Math.round(n * 100) / 100;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
 
 export const onRequestOptions = () => options();
+
+// A category, HST or split picked on a line before its statement came (a scanned receipt's line, an e-transfer
+// or payout known from its email) is copied onto the statement line that takes its place. Never over a pick the
+// statement line already has. Returns the statements to add to the upload's batch.
+async function carriedPicks(env, account, rows) {
+  try {
+    const picks = (await env.DB.prepare(`SELECT * FROM line_choices WHERE line_id LIKE 'PENDING|%'`).all()).results || [];
+    if (!picks.length) return [];
+    const ids = picks.map(p => /^PENDING\|RCPT\|(\d+)$/.exec(p.line_id)).filter(Boolean).map(m => +m[1]).slice(0, 90);
+    const receipts = ids.length ? (await env.DB.prepare(`SELECT id, rcpt_date, total, account FROM receipts WHERE id IN (${ids.map((_, i) => '?' + (i + 1)).join(',')})`).bind(...ids).all()).results || [] : [];
+    const by = new Map(picks.map(p => [p.line_id, p]));
+    return carryPicks(account, rows.map(r => ({ id: r.id, date: r.l.date, posted: r.l.posted, amount: r.l.amount })), picks, receipts).map(({ from, to }) => {
+      const p = by.get(from);
+      return env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note, parts) VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(line_id) DO NOTHING`)
+        .bind(to, p.category, p.hst_mode, p.name || null, p.note || null, p.parts || null);
+    });
+  } catch (e) { return []; }
+}
 
 export async function onRequestPost({ request, env, waitUntil }) {
   const auth = await authenticateRequest(request, env);
@@ -74,6 +93,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     stmts.push(env.DB.prepare(`DELETE FROM statement_lines WHERE statement_id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
     stmts.push(env.DB.prepare(`DELETE FROM statements WHERE id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
   }
+  stmts.push(...await carriedPicks(env, account, rows));
   // D1 batches are transactions: all or nothing
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   rebuildTabs({ waitUntil }, st.periodEnd);
@@ -142,6 +162,7 @@ async function provisional(env, body, waitUntil) {
     stmts.push(env.DB.prepare(`INSERT OR REPLACE INTO statement_lines (id, statement_id, account, line_date, posted, description, amount, balance, card, seq)
       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(lid, id, account, l.date, l.posted || null, String(l.desc).slice(0, 300), l.amount, balance, l.card || null, i));
   }
+  stmts.push(...await carriedPicks(env, account, rows));
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   rebuildTabs({ waitUntil }, periodEnd);
   return json({ ok: true, provisional: true, id, account, periodStart, periodEnd, lines: keep.length, dropped: lines.length - keep.length, opening, closing, debits, credits });

@@ -180,7 +180,7 @@ function applyChoice(layout, line, choice, fallbackName) {
   if (Array.isArray(parts) && parts.length > 1) {
     const r = rowFor(layout, line.line_date, choice.name || fallbackName, total, parts[0].category, { hst, parts });
     r.note = 'Andrea split it: ' + partsLabel(parts) + (choice.note ? '. ' + choice.note : '');
-    r.chosen = true;
+    r.chosen = true; r.hstByHand = hst != null;
     return r;
   }
   const isSale = ['tireSales', 'consulting', 'lawn', 'keepChange'].includes(cat) && ((layout === 'bank' && total > 0) || (layout === 'amex' && total < 0));
@@ -188,7 +188,7 @@ function applyChoice(layout, line, choice, fallbackName) {
     ? rowFor(layout, line.line_date, choice.name || fallbackName, total, 'hstSalesSplit', { revCat: cat, hst })
     : rowFor(layout, line.line_date, choice.name || fallbackName, total, cat, { hst });
   r.note = 'Andrea picked: ' + (CATS[cat] ? CATS[cat][0] : cat) + (choice.note ? '. ' + choice.note : '');
-  r.chosen = true;
+  r.chosen = true; r.hstByHand = hst != null;
   return r;
 }
 
@@ -629,8 +629,9 @@ export function attachReceipts(rows, layout, receipts) {
       if (cat && colOf(cat) != null) r.cells[colOf(cat)] = '';
       cat = rk; r.cat = rk; r.pick = false; r.note = ''; notes.push('Category from the receipt: ' + CATS[rk][0] + '.');
     }
-    // The receipt's HST replaces the 13/113 estimate
-    if (cat && colOf(cat) != null && cand.hst != null && cand.hst * mag >= 0 && Math.abs(cand.hst) < Math.abs(mag)) {
+    // The receipt's HST replaces the 13/113 estimate. Not on a line split across columns (its parts and HST were
+    // set by hand and add up to the line), and not over an HST typed by hand.
+    if (!r.parts && !r.hstByHand && cat && colOf(cat) != null && cand.hst != null && cand.hst * mag >= 0 && Math.abs(cand.hst) < Math.abs(mag)) {
       const h = colOf('hstPaid');
       r.cells[h] = cand.hst || '';
       r.cells[colOf(cat)] = Math.round((mag - cand.hst) * 100) / 100;
@@ -680,6 +681,35 @@ export function withPendingBmo(sl, data, today) {
   return [...bmo, ...[...out, ...rc].sort((a, b) => a.line_date.localeCompare(b.line_date))];
 }
 
+/**
+ * Picks made on a line before its statement came (a scanned receipt's own line, an e-transfer or Stripe payout
+ * known from its email) belong to the statement line that replaces it. Pure: returns [{ from, to }] (line ids).
+ * rows: the new statement's lines [{ id, date, posted?, amount }]. picks: line_choices rows whose id starts
+ * PENDING|. receipts: [{ id, rcpt_date, total, account }]. Same amount to the cent; each new line used once.
+ */
+export function carryPicks(account, rows, picks, receipts) {
+  const rc = new Map((receipts || []).map(x => [String(x.id), x]));
+  const used = new Set(), out = [];
+  for (const p of picks || []) {
+    let amount, date, lo, hi;
+    const m = /^PENDING\|RCPT\|(\d+)$/.exec(p.line_id || '');
+    if (m) {
+      const x = rc.get(m[1]);
+      if (!x || !x.rcpt_date || accountOf(x.account) !== account) continue;
+      amount = account === 'AMEX' ? x.total : -x.total; date = x.rcpt_date; lo = -2; hi = 7;
+    } else {
+      const t = /^PENDING\|(ET|STRIPE)\|(\d{4}-\d{2}-\d{2})\|(-?\d+\.\d{2})\|\d+$/.exec(p.line_id || '');
+      if (!t || account !== 'BMO') continue;
+      amount = +t[3]; date = t[2]; lo = -3; hi = 5;
+    }
+    const gap = l => [l.date, l.posted].filter(Boolean).map(d => dayDiff(date, d)).filter(n => n >= lo && n <= hi).map(Math.abs).sort((a, b) => a - b)[0];
+    const best = (rows || []).filter(l => !used.has(l.id) && Math.abs(l.amount - amount) < 0.005 && gap(l) != null).sort((a, b) => gap(a) - gap(b))[0];
+    if (!best) continue;
+    used.add(best.id); out.push({ from: p.line_id, to: best.id });
+  }
+  return out;
+}
+
 /** Amex statement lines, plus card receipts scanned after the last Amex statement. */
 export function withPendingAmex(sl, data) {
   return [...sl.filter(l => l.account === 'AMEX'), ...receiptLines(data, 'AMEX', sl)];
@@ -727,7 +757,12 @@ function receiptRow(layout, l, ctx) {
   else if (x.hst != null && x.hst * x.total >= 0 && Math.abs(x.hst) < Math.abs(x.total)) hst = x.hst;
   const name = ((choice && choice.name) || x.vendor || 'Receipt') + (x.total < 0 ? ' refund' : '') + (l.cash ? (x.total < 0 ? ' (cash back)' : ' (paid in cash)') : '');
   const amt = l.cash ? -x.total : l.amount;               // cash is built as money out, then moved off the bank below
-  const r = rowFor(layout, l.line_date, name, amt, cat, { hst, pick: !cat, note: cat ? '' : 'Pick a category for this receipt.' });
+  let parts = null;
+  try { parts = choice && choice.parts ? JSON.parse(choice.parts) : null; } catch (e) { parts = null; }
+  if (!(Array.isArray(parts) && parts.length > 1 && x.total > 0)) parts = null;
+  const r = parts ? rowFor(layout, l.line_date, name, amt, parts[0].category, { hst, parts })
+    : rowFor(layout, l.line_date, name, amt, cat, { hst, pick: !cat, note: cat ? '' : 'Pick a category for this receipt.' });
+  if (parts) r.note = 'Split: ' + partsLabel(parts) + (choice.note ? '. ' + choice.note : '') + '.';
   r.cells[3] = x.drive_url ? `=HYPERLINK("${String(x.drive_url).replace(/"/g, '')}","Receipt")` : 'Receipt';
   r.fromReceipt = x; r.receipt = x;
   if (choice) r.chosen = true;

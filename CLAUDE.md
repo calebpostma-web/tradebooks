@@ -1945,3 +1945,19 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Dec 28, 1:25 pm (Caleb): Ethan Grimmer's $20 "was definitely a tip"; he thinks Andrea treats a tip and Keep the Change as the same
   thing. Emailed her the difference (Keep the Change = shop's money, revenue; tip = his personally, under Andrea Loan), Ethan's $20 and
   Sedlacek's $46.21 to move on her sheet, and the Central Tavern fix (Meals 74.85). The app already had both tips right.
+
+## Splits on scanned receipts; picks follow the line onto its statement (2026-12-28)
+
+- APC Dec 22 $360.31 (Amex, receipt 37) = brake pads + rotors $245.87 (returned Dec 23, receipt 42, −$277.83) + a tool Caleb kept
+  $72.99, HST $41.45. Caleb: "The APC return was for a vehicle repair that I didnt need to do. I kept the tool."
+  → split vehicle 245.87 + smallTools 72.99 on `PENDING|RCPT|37`; the return stays Vehicle Repairs, so vehicle nets to $0.
+- Gaps this showed, fixed:
+  - A scanned receipt's own line (`PENDING|RCPT|<id>`) could not be split (`receiptRow` ignored `parts`; `/api/statements/choose`
+    refused anything not in `statement_lines`). Both take it now (purchases only).
+  - A pick made on a pending line (receipt, e-transfer, Stripe payout) was LOST when the statement came: the statement line has a
+    different id. `carryPicks` (_bank.js, pure) + `carriedPicks` (upload.js, both the PDF and the CSV path): same amount, receipt
+    −2…+7 days / e-transfer or payout −3…+5 days, each new line once → the pick is COPIED onto the statement line
+    (`ON CONFLICT DO NOTHING`: never over a pick already there). Typed deposits (`PENDING|DEP`) have their own carry.
+  - `attachReceipts` wrote "HST from the receipt" into the first column of a split row (the whole amount in one column, parts
+    double-counted) and over an HST typed by hand. Rows now carry `hstByHand`; a split or a hand HST is linked, not rewritten.
+- Test: /tmp/t_split/t.mjs (before the statement, the carry, after the statement with and without the pick).

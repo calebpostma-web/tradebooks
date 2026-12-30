@@ -1961,3 +1961,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   - `attachReceipts` wrote "HST from the receipt" into the first column of a split row (the whole amount in one column, parts
     double-counted) and over an HST typed by hand. Rows now carry `hstByHand`; a split or a hand HST is linked, not rewritten.
 - Test: /tmp/t_split/t.mjs (before the statement, the carry, after the statement with and without the pick).
+
+## Household income for the benefit lines, Dec 30 (2026-12-30)
+
+- Andrea (through Caleb): "year to date net income is 14,424, your net income is 9613 which equals $24,037 ... we have two days to
+  move money". Those are take-home figures. The benefit lines use net income (line 23600): Caleb $10,000 + Andrea PCI $12,000 (T4 box
+  14, `/api/payroll/t4`) + hospital to the Nov 19 stub $3,202 (gross less pension and union dues) − CPP enhanced deduction about $194
+  = $25,008; December hospital pays guessed at $1,200 → about $26,200 against the $26,865 Ontario Child Benefit line. The Apr 27 loan
+  interest (maybe $894) would put them about $250 over (about $20 of benefit). Emailed to her 12:52 pm (calebpostma@ →
+  postmacontracting@, "Our 2026 income for the benefits, and what (if anything) to move by Dec 31") with three choices: stop; another
+  $7,000 to Caleb by Dec 31 (take-home $6,583.50, CPP $416.50 each side, live preview); or pay in January. Asked her for the latest
+  hospital stub and the interest part of the $12,071.01. Caleb's $9,613.25 left BMO Dec 20 (e-transfer "Caleb payroll").
+- Caleb asked for an hour's watch on her replies with NO alerts to him. GOTCHA: a `send_later` check-in ends a turn in this chat and
+  pings his phone every time. For a silent watch, stay in ONE turn: `sleep 285` in the shell between checks, one reply at the end.
+  12:53 – 1:53 pm: no email from her and no Ask box question.

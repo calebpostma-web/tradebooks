@@ -1980,3 +1980,6 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   Ontario part drops 8¢ per dollar above it; the federal part is full to $39,231 (the first threshold for the Jul 2027 – Jun 2028
   year, which is the year 2026 income sets; it was $38,237 for 2026–27). Ontario's 2027–28 line was not found published, so $26,865
   is the safe number. Earlier notes that compare 2026 income to $38,237 should read $39,231.
+- Dec 30, 2:47 pm, Andrea: "At what age does the Ontario child benefit stop?" Answered: under 18; last payment is the month of the
+  18th birthday (CRA's example is for the federal benefit; Ontario's rides in the same deposit). For them: Ezra's last month is
+  Dec 2027, Avienda's Feb 2029; Jonah is already off.

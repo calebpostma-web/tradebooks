@@ -1983,3 +1983,11 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Dec 30, 2:47 pm, Andrea: "At what age does the Ontario child benefit stop?" Answered: under 18; last payment is the month of the
   18th birthday (CRA's example is for the federal benefit; Ontario's rides in the same deposit). For them: Ezra's last month is
   Dec 2027, Avienda's Feb 2029; Jonah is already off.
+- Dec 30, 2:50 pm, Caleb: "You know how many kids I have etc. Don't give generic advice please." RULE: answers about benefits,
+  tax or payroll are worked out for THIS family (the roster in `profiles.employees` has every birth date), not stated as the
+  general rule. Sent Andrea the family version (same thread, 2:52 pm). Five under 18: Ezra (18 in Dec 2027), Avienda
+  (Feb 2029), Akiya (Aug 2030), Eve (Oct 2035), Ada (Nov 2036); last payment = the birthday month. All five are 6-17:
+  $573.58 federal + $146.66 Ontario = $720 a month each (Jul 2026 - Jun 2027 rates), $3,601 now, $2,881 from Jan 2028,
+  $2,161 from Mar 2029, $1,440 from Sep 2030, $720 from Nov 2035, ends after Nov 2036. 2026 income sets Jul 2027 - Jun 2028
+  (five kids for six months, four for six): about $39,700 at the maximum (federal $588.50 a child from Jul 2027; Ontario's
+  2027-28 rate not published, this year's used). Federal reduction is 23% with four or more children, 19% with three.

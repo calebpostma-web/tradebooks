@@ -1975,3 +1975,8 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - Caleb asked for an hour's watch on her replies with NO alerts to him. GOTCHA: a `send_later` check-in ends a turn in this chat and
   pings his phone every time. For a silent watch, stay in ONE turn: `sleep 285` in the shell between checks, one reply at the end.
   12:53 – 1:53 pm: no email from her and no Ask box question.
+- Dec 30, 2:44 pm, Andrea replied: "What is the maximum amount of net income we can have in order to have max amount of child tax
+  benefit dollars?" Answered by email 2:47 pm (same thread): $26,865 combined net income (line 23600 ×2) keeps the whole deposit;
+  Ontario part drops 8¢ per dollar above it; the federal part is full to $39,231 (the first threshold for the Jul 2027 – Jun 2028
+  year, which is the year 2026 income sets; it was $38,237 for 2026–27). Ontario's 2027–28 line was not found published, so $26,865
+  is the safe number. Earlier notes that compare 2026 income to $38,237 should read $39,231.

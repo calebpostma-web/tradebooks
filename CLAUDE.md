@@ -2112,3 +2112,42 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   copied over); everything else stays, and the download's row is deleted if empty or restarted from the statement's
   closing balance. Test /home/claude/work/jan1/s/real.mjs (past-the-end download, re-dropped Amex statement, fully
   covered download).
+
+## Receipts she already has as files: the folder drop box (2027-01-01, 9:10 – 10 pm)
+
+- Andrea worries about a CRA audit and wants the receipts findable, not only ticked "I have it" (495 ticks, none with a
+  file). Caleb: "If it's a once off, then she has them on a jump drive". Built so SHE does it: 🏦 Statements, second box,
+  "📂 Receipts you already have as files": Choose the folder… (or drag the folder, or single files).
+- In the page (`rf*` functions in app/index.html, `app/js/receipt-match.js`, pure and tested in node): every PDF / photo on
+  the drive → SHA-256 → already kept? skip → read (PDF words with pdf.js; a photo, a scanned page, or a PDF whose words
+  settle nothing → ONE AI read through /claude-proxy, never repeated for a kept file) → `matchDoc` against the purchases
+  with no receipt FILE (from `/api/statements/review`, two years back; a tick alone does not count) → sent one at a time.
+  - Sure = the total on it equals the purchase AND (the name agrees and the charge is 5 days before to 45 days after the
+    receipt's date, or no name but charged within −3…+10 days, or no date and it is the only purchase of that amount).
+    Anything less is NOT tied: it goes on "To look at" with "It goes with…" (search by amount / name / month).
+  - A bank or card statement on the drive (`readStatement` ok) is left out and named. A receipt whose purchase already
+    has a file (scanned, emailed, TDG) = "spare copy". Every date on it before the first statement = "older than the
+    books". Over 12 MB, or not a PDF / photo: left on the drive and counted.
+- `POST /api/receipts/file` (`functions/api/receipts/file.js`): the file itself is the request body (no base64: the Free
+  plan's CPU), details in the `X-Receipt` header. Kept in Drive at `AI Bookkeeper Receipts / <year> / From your files /
+  <purchase date> <amount> <her file name>` (folder id remembered in `app_settings.receipt_folder:<user>:<year>`), NOT
+  link-shared. Tables `receipt_files` (hash unique; status open | tied | have | old | skip | removed) and `receipt_ties`
+  (line → file; a file may cover several lines), migration 0036 (run). JSON actions: `{id, lineId}` tie by hand,
+  `{id, untie}`, `{id, skip}`, `{skipAll}`, `{id, remove}` (Drive TRASH, 30 days, never a hard delete), `{done}` (one
+  tabs rebuild per batch). `GET` lists.
+- A tie changes NO amounts (unlike a scanned receipt, whose HST replaces the estimate): it only sets
+  `line_receipts.drive_url`, which the Bank / Amex tabs, 📎 Receipts tab, Statements, Expenses and the weekly email
+  already read. Her own tick stays hers (`had_tick`); "not right" takes the file off and removes a tick the file made.
+- `upload.js`: when a statement takes over a date-shifted download line, her tick and a file tie now move with it
+  (before, only the category pick moved; a tick on such a line was silently lost).
+- Tests (`/home/claude/work/rfiles`): `match.mjs` 25 rule checks; `real.mjs` real TDG / Google Ads PDFs against the
+  Dec 15 statement lines (4 of 4 TDG invoices with a charge tied right, the rest asked or left); `route.mjs` 30 checks on
+  a stand-in database and Drive; `shot.py` the whole box in headless Chrome (folder picker, a failed upload retried by
+  dropping again, no second AI read, the picker); `drop.py` a drop. Live, in Caleb's Chrome: a made-up one-page PDF went
+  through the real path in 5 s (pdf.js from cdnjs, AI read, Drive upload, list), search worked, then "take it out" put it
+  in Drive's trash (row 1 = removed). Live numbers: 442 purchases with no receipt file, 236 with one.
+- NOT run on a real thing: a real folder DRAG (the folder-entry walk; "Choose the folder…" was run), a HEIC photo
+  (kept, but the browser may not open it to read: it lands on "To look at"), and a real tie on live data.
+  First thing to check after her drop: `receipt_files` by status, `upload_problems` (page `receipt-files`), and a few
+  ties by eye (`receipt_ties` join `statement_lines`).
+- Ask box knows the box exists (WHERE THINGS ARE → RECEIPTS). The Receipt Scanner page links to it.

@@ -2084,3 +2084,31 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   "last quarter" to see October-December.
 - Caleb: now and then he charges an older customer in a hard spot his cost. That is his call; the books take it as a
   price change with the reason noted.
+
+## Where the receipts are; statement PDFs kept; a statement no longer wipes a download (2027-01-01, 9 pm)
+
+- Andrea asked the Ask box (id 77) "how do i look at the amex statements you have saved"; it listed the statement LINES.
+  Caleb: "She is asking for the receipts. What Google Drive are they in?" Answer: the Google Drive of
+  postmacontracting@gmail.com (the app's own account) > My Drive > `AI Bookkeeper Receipts` > `<year>`: scanned photos
+  right in the year folder (named `Receipt_<number>.jpg`, hard to browse), `From email`, `TDG`. The folder of the same
+  name in calebpostma@'s Drive (Sept 18) is the old test account's: not the books. Fastest way to one receipt is the
+  app ("Open the receipt" on the line).
+- GAP: the app never kept a statement PDF, only the lines read from it, so her own file was the only copy. Now
+  (dd6ec20): `POST /api/statements/file { id, pdf: { base64 } }` (`functions/api/statements/file.js`, migration 0035
+  `statements.drive_url`, run) files the PDF at `AI Bookkeeper Year-End / FY2027 / Statements / AMEX_2026-12.pdf`
+  (the Year-End page's own folder and name, so its checklist sees the month). NOT link-shared (a bank statement).
+  The Statements page calls it after a PDF saves (`stmKeepPdf`, never blocks, never shows red), shows "📄 PDF kept in
+  Drive" on the card, and the statements named in the status line become links. Same file dropped twice is filed once
+  (looked up by name; `INSERT OR REPLACE` on re-upload clears `drive_url`, the route puts it back).
+  Tested on a stand-in Drive with her real Amex PDF (/home/claude/work/jan1/s/file.mjs) and live for the refusals.
+  NOT run live for real: her next PDF drop is the first. Nothing on file yet: Mar-Nov (loaded by Claude from her
+  emails) and the Amex to Dec 28 have no PDF in Drive until she drops them again (which changes nothing else).
+- Ask box WHERE THINGS ARE now has RECEIPTS (the Drive account, folders, a Drive search link, and "Open the receipt")
+  and STATEMENT PDFs (which are kept, which are not, links to the ones on file).
+- LATENT BUG fixed on the way (upload.js, real-statement path): a real statement deleted EVERY bank-download
+  (provisional) statement it overlapped, so a CSV that ran past the statement's end (Dec 1 - Jan 5, then the December
+  PDF) would have lost the January lines. Now only the download lines the statement covers go: same id = moved (as
+  before); a leftover line goes when the statement has an unclaimed line of the same amount within 3 days (its pick is
+  copied over); everything else stays, and the download's row is deleted if empty or restarted from the statement's
+  closing balance. Test /home/claude/work/jan1/s/real.mjs (past-the-end download, re-dropped Amex statement, fully
+  covered download).

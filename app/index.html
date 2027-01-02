@@ -689,14 +689,13 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
 
 <div class="tabs">
   <button class="tab active" onclick="showTab('home')"><span class="tab-icon">🏠</span>What happened today?</button>
-  <button class="tab" onclick="showTab('importer')"><span class="tab-icon">📥</span>Statement Importer</button>
+  <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('invoice')"><span class="tab-icon">🧾</span>Invoice Wizard</button>
   <button class="tab" onclick="showTab('receipt')"><span class="tab-icon">📷</span>Receipt Scanner</button>
   <button class="tab" onclick="showTab('taxfiling')"><span class="tab-icon">🗂</span>CRA Tax Filing</button>
   <button class="tab" onclick="showTab('payroll')"><span class="tab-icon">👥</span>Payroll</button>
   <button class="tab" onclick="showTab('yearend')"><span class="tab-icon">📦</span>Year-End Package</button>
   <button class="tab" onclick="showTab('taxai')"><span class="tab-icon">🧠</span>Tax Intelligence</button>
-  <button class="tab" onclick="showTab('statements')"><span class="tab-icon">🏦</span>Statements</button>
   <button class="tab" onclick="showTab('reports')"><span class="tab-icon">📈</span>Reports</button>
   <button class="tab" onclick="showTab('expenses')"><span class="tab-icon">💸</span>Expenses</button>
   <button class="tab" onclick="showTab('customers')"><span class="tab-icon">👤</span>Customers</button>
@@ -785,7 +784,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     </div>
     <div class="guide-steps" id="steps-bought-csv">
       <div class="step-row"><div class="step-num">1</div><div class="step-body"><div class="step-title">Download your statement (PDF or CSV)</div><div class="step-detail"><strong>AMEX:</strong> americanexpress.com → Statements → Download → PDF or CSV.<br><strong>BMO:</strong> bmo.com → Accounts → Download transactions → CSV.<br>Save to Desktop or Downloads.</div></div></div>
-      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Open Statement Importer and select your bank</div><div class="step-detail">Click <strong>📥 Statement Importer</strong> above. Choose <em>AMEX Credit Card</em> or <em>BMO Bank Account</em> to match the statement you downloaded.</div><button class="step-action" onclick="showTrackerFor('bought-csv')">Open Statement Importer →</button></div></div>
+      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Open Statements and drop the file in</div><div class="step-detail">Click <strong>🏦 Statements</strong> above and drop the PDF statement (or the CSV download) in the box. The app can tell BMO from Amex by itself.</div><button class="step-action" onclick="showTrackerFor('bought-csv')">Open Statements →</button></div></div>
       <div class="step-row"><div class="step-num">3</div><div class="step-body"><div class="step-title">Upload the CSV and click Analyze with AI</div><div class="step-detail">Drag your CSV file into the upload box, or click to browse. Then click <strong>Analyze with AI →</strong>. The AI reads every transaction, assigns a category (Fuel, Supplies, Professional Fees, etc.), and extracts the HST automatically. This takes about 10–30 seconds.</div></div></div>
       <div class="step-row"><div class="step-num">4</div><div class="step-body"><div class="step-title">Review the categories</div><div class="step-detail">Scan through the results. The AI is right about 90% of the time. For anything wrong, click the dropdown in the <strong>Category</strong> column and fix it. Click <strong>✕</strong> on any row that isn't a business expense (personal purchases, credit card payments, transfers between accounts).</div></div></div>
       <div class="step-row"><div class="step-num">5</div><div class="step-body"><div class="step-title">Export to Google Sheets</div><div class="step-detail">Click <strong>📊 Send to Google Sheets</strong>. Rows go directly into your sheet automatically — no copy-paste needed.</div></div></div>
@@ -850,7 +849,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     </div>
     <div class="guide-steps" id="steps-tax-hst">
       <div class="step-row"><div class="step-num">1</div><div class="step-body"><div class="step-title">Know your due dates</div><div class="step-detail">Your HST quarters align with your April 1 fiscal year:<br>• <strong>Q1</strong> Apr–Jun → due <strong>Jul 31</strong><br>• <strong>Q2</strong> Jul–Sep → due <strong>Oct 31</strong><br>• <strong>Q3</strong> Oct–Dec → due <strong>Jan 31</strong><br>• <strong>Q4</strong> Jan–Mar → due <strong>Apr 30</strong></div></div></div>
-      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Import all statements for the quarter first</div><div class="step-detail">Before filling the HST form, make sure all your AMEX and BMO transactions for the quarter are imported in the Statement Importer. This gives you accurate expense HST (ITC) totals.</div><button class="step-action" onclick="showTrackerFor('bought-csv')">Open Statement Importer →</button></div></div>
+      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Import all statements for the quarter first</div><div class="step-detail">Before filling the HST form, make sure every BMO and Amex statement for the quarter is loaded on the 🏦 Statements tab. The HST report says which months are still missing.</div><button class="step-action" onclick="showTrackerFor('bought-csv')">Open Statements →</button></div></div>
       <div class="step-row"><div class="step-num">3</div><div class="step-body"><div class="step-title">Open the HST Return form</div><div class="step-detail">Go to <strong>🗂 CRA Tax Filing → HST Return (GST34)</strong>. Click <strong>⬇ Auto-Fill from Importer</strong> to pull your totals automatically, or enter them manually from your Google Sheet.</div><button class="step-action" onclick="showTrackerFor('hst')">Open HST Return →</button></div></div>
       <div class="step-row"><div class="step-num">4</div><div class="step-body"><div class="step-title">Copy the numbers into CRA My Business Account</div><div class="step-detail">Click <strong>📋 Copy summary</strong> in the HST form. Then log in to <a href="https://www.canada.ca/en/revenue-agency/services/e-services/e-services-businesses/business-account.html" target="_blank" style="color:var(--green)">CRA My Business Account ↗</a> → GST/HST → File a Return. Enter the line numbers exactly as shown.</div></div></div>
       <div class="step-row"><div class="step-num">5</div><div class="step-body"><div class="step-title">Pay the amount owing via BMO</div><div class="step-detail">Log in to BMO online banking. Add payee <strong>"Receiver General for Canada"</strong> (or "CRA – GST/HST"). Your account number is your HST number: <strong><span data-dynamic="hstNumber"></span></strong>. Pay the amount shown on Line 112.</div></div></div>
@@ -880,7 +879,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     </div>
     <div class="guide-steps" id="steps-statement-main">
       <div class="step-row"><div class="step-num">1</div><div class="step-body"><div class="step-title">Download your statement (PDF or CSV) file</div><div class="step-detail"><strong>AMEX:</strong> Log in at americanexpress.com → Statements &amp; Activity → Download → choose date range → CSV format.<br><strong>BMO:</strong> Log in at bmo.com → My Accounts → select account → Download transactions → CSV format.<br>Save to a place you can find it (Desktop).</div></div></div>
-      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Open Statement Importer and pick your bank</div><div class="step-detail">Click <strong>📥 Statement Importer</strong> above. Click <em>AMEX Credit Card</em> or <em>BMO Bank Account</em> to match your file. The format hint on the right shows you what the CSV should look like.</div><button class="step-action" onclick="showTrackerFor('statement')">Open Statement Importer →</button></div></div>
+      <div class="step-row"><div class="step-num">2</div><div class="step-body"><div class="step-title">Open Statements and drop the file in</div><div class="step-detail">Click <strong>🏦 Statements</strong> above and drop the PDF statement (or the CSV download) in the box. The app can tell BMO from Amex by itself.</div><button class="step-action" onclick="showTrackerFor('statement')">Open Statements →</button></div></div>
       <div class="step-row"><div class="step-num">3</div><div class="step-body"><div class="step-title">Upload the CSV and let AI analyze it</div><div class="step-detail">Drag the CSV into the upload box. Click <strong>Analyze with AI →</strong>. The AI processes your transactions in batches. A progress bar shows how far along it is — takes about 10–30 seconds for a typical month.</div></div></div>
       <div class="step-row"><div class="step-num">4</div><div class="step-body"><div class="step-title">Review, fix any wrong categories, exclude personal items</div><div class="step-detail">Scan the results. Fix any wrong categories using the dropdown. Click <strong>✕</strong> on personal purchases, credit card payments, and transfers between your own accounts — these are not business expenses.</div></div></div>
       <div class="step-row"><div class="step-num">5</div><div class="step-body"><div class="step-title">Export to Google Sheets</div><div class="step-detail">Click <strong>📊 Send to Google Sheets</strong>. Rows go directly into your sheet automatically — no copy-paste needed.</div></div></div>
@@ -3036,14 +3035,12 @@ const TRACKERS = {
     ]
   },
   'bought-csv': {
-    tab: 'importer',
-    title: 'Importing statement — Statement Importer',
+    tab: 'statements',
+    title: 'Loading a statement — Statements',
     steps: [
-      'Download CSV from AMEX / BMO',
-      'Select your bank & upload CSV',
-      'Click Analyze with AI',
-      'Review & fix categories',
-      'Export to Google Sheets',
+      'Download the PDF statement (or the CSV) from BMO / Amex',
+      'Drop it in the box on 🏦 Statements',
+      'Pick a category for any ❓ line',
     ]
   },
   'bought-manual': {
@@ -3102,14 +3099,12 @@ const TRACKERS = {
     ]
   },
   'statement': {
-    tab: 'importer',
-    title: 'Monthly statement — Importer',
+    tab: 'statements',
+    title: 'Monthly statement — Statements',
     steps: [
-      'Download CSV from AMEX / BMO',
-      'Upload & select bank',
-      'Analyze with AI',
-      'Review categories',
-      'Export to Google Sheets',
+      'Download the PDF statement (or the CSV) from BMO / Amex',
+      'Drop it in the box on 🏦 Statements',
+      'Pick a category for any ❓ line',
     ]
   },
 };
@@ -4058,7 +4053,10 @@ document.addEventListener('DOMContentLoaded', () => initAuth());
 // SHARED UTILITIES
 // ════════════════════════════════════════════════════════════
 function showTab(t){
-  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','importer','invoice','receipt','taxfiling','payroll','yearend','taxai','statements','reports','expenses','customers','household'][i]===t));
+  // The old "Statement Importer" (AI reads the file, rows go to the old Transactions tab) is retired: the books are
+  // built from 🏦 Statements. Andrea dropped her December Amex PDF on the old one (Jan 1 2027) and it failed.
+  if (t === 'importer') t = 'statements';
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['home','statements','invoice','receipt','taxfiling','payroll','yearend','taxai','reports','expenses','customers','household'][i]===t));
   document.querySelectorAll('.panel').forEach(el=>el.classList.remove('active'));
   document.getElementById('panel-'+t).classList.add('active');
   // Lazy load on first open
@@ -5733,7 +5731,7 @@ async function stmFiles(files){
       await stmLibs(true);
       const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
       const st = stmReader.readStatement(lines);
-      if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. If it's from another bank, use the Statement Importer tab.</div>`; continue; }
+      if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. The app reads BMO business and American Express statements. If this is one of those, tell Caleb: the reason has been written down.</div>`; continue; }
       if (st.personal) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">This is a PERSONAL BMO statement. It goes on the 🏡 Household page, not in the company books. Nothing was saved.</div>`; continue; }
       const c = st.checks;
       const sum = st.account === 'BMO'
@@ -9063,7 +9061,7 @@ function craSetPeriod(q){
 
 // HST auto-fill from importer
 function craAutoFillHST(){
-  if(!impTxns||!impTxns.length){toast('Run the Statement Importer first, then come back here to auto-fill');return}
+  if(!impTxns||!impTxns.length){toast('The HST boxes fill themselves from the statements on the 🏦 Statements tab');return}
   const active=impTxns.filter(tx=>!tx.excluded&&tx.category!=='SKIP — not a business expense');
   const totalRevIncHST=active.filter(tx=>tx.amount>0).reduce((s,tx)=>s+tx.amount,0);
   const _rate = USER_CONFIG?.taxRate || 0.13;

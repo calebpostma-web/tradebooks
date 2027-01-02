@@ -4977,6 +4977,46 @@ function salePayForm(i, k){
     send({ remove: true }, 'Payment taken off');
   };
 }
+// "Change the price…" under a sale's total (Andrea, Jan 1: Randy Ives was charged $175, the order email said $276.19,
+// and she had no way to say so). One sale, one number: the price is corrected in place, with the reason kept as a note.
+function salePriceForm(i){
+  const r = reportsData && reportsData.sales[i], box = document.getElementById('rpTot' + i);
+  if (!r || !r.canPrice || !box || box.querySelector('input')) return;
+  const name = r.invoice || r.order || 'this sale';
+  box.style.whiteSpace = 'normal'; box.style.textAlign = 'left';
+  box.innerHTML = `<div class="rp-noprint" style="border:1px solid var(--paper3);border-radius:8px;padding:.45rem;min-width:230px">
+      <div style="font-size:.75rem;margin-bottom:.3rem"><b>What was ${esc(r.customer || name)} really charged?</b><br><span style="color:var(--ink3)">The whole amount, HST included. ${esc(name)} keeps its number; no new invoice is needed.</span></div>
+      <div>$<input type="number" step="0.01" inputmode="decimal" value="${(+r.total).toFixed(2)}" style="width:110px;font-size:.85rem;padding:.25rem" data-f="amount"></div>
+      <div style="margin-top:.3rem"><input type="text" maxlength="200" placeholder="Why? (for example: charged cost, $100 off)" style="width:100%;font-size:.78rem;padding:.25rem" data-f="why"></div>
+      <div data-f="sum" style="font-size:.72rem;color:var(--ink3);margin-top:.25rem"></div>
+      <div style="display:flex;gap:.3rem;margin-top:.35rem">
+        <button class="btn btn-green btn-sm" style="font-size:.72rem;padding:.2rem .6rem" data-a="save">Save the new price</button>
+        <button class="btn btn-outline btn-sm" style="font-size:.72rem;padding:.2rem .6rem" data-a="cancel">Cancel</button>
+      </div><div data-f="msg" style="font-size:.72rem;color:var(--red);margin-top:.2rem"></div></div>`;
+  const q = sel => box.querySelector(sel), msg = q('[data-f="msg"]'), amt = q('[data-f="amount"]'), why = q('[data-f="why"]'), sum = q('[data-f="sum"]');
+  const val = () => Math.round(parseFloat(amt.value) * 100) / 100;
+  const show = () => {
+    const v = val(); if (!(v > 0)) { sum.textContent = ''; return; }
+    const hst = Math.round(v * 13 / 113 * 100) / 100, owe = Math.round((v - (r.paid || 0)) * 100) / 100;
+    sum.textContent = `${fmtMoney(v - hst)} + ${fmtMoney(hst)} HST. ` + (owe > 0.004 ? `${fmtMoney(owe)} would still be owing.` : owe < -0.004 ? `${fmtMoney(r.paid)} is recorded as paid, which is ${fmtMoney(-owe)} more than this: fix the payment too (Fix… beside it).` : 'Paid in full.');
+  };
+  amt.oninput = show; show();
+  q('[data-a="cancel"]').onclick = () => reportsReloadKeep();
+  q('[data-a="save"]').onclick = async () => {
+    const v = val(), reason = why.value.trim();
+    if (!(v > 0)) { msg.textContent = 'Type the amount they were charged'; amt.focus(); return; }
+    if (Math.abs(v - r.total) < 0.005) { msg.textContent = 'That is the price it already has'; return; }
+    if (!reason) { msg.textContent = 'Say why in a few words, so the reason stays with the sale'; why.focus(); return; }
+    box.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await saleApi('/jobs/adjust', { key: r.key, action: 'price', kept: v, note: reason });
+      try { await saleApi('/jobs/note', { key: r.key, note: `Price changed from ${fmtMoney(r.total)} to ${fmtMoney(v)}: ${reason}` }); } catch (e) {}
+      toast('Price changed on ' + name);
+      await reportsReloadKeep(); if (typeof arapLoad === 'function') arapLoad();
+    } catch (e) { msg.textContent = e.message; box.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  amt.focus(); amt.select();
+}
 function saleNotesHtml(r, i){
   const day = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : '';
   return `<div id="rpNote${i}" style="max-width:300px;margin-top:.15rem">${(r.notes || []).map(n => `<div style="margin-bottom:.15rem">📝 ${esc(n.note)} <span style="color:var(--ink3);white-space:nowrap">(${day(n.date)})</span> <a href="#" class="rp-noprint" title="Remove this note" style="color:var(--ink3);text-decoration:none" onclick="saleNoteAskRemove(this, ${+n.id});return false">×</a></div>`).join('')}
@@ -5335,7 +5375,7 @@ function reportsRender(d){
       ${td(esc(r.tdgInvoices || '') + (r.tdgSo ? `<div style="color:var(--ink3);font-size:.72rem">${esc(r.tdgSo)}</div>` : ''), 'white-space:nowrap')}
       ${td(fmtMoney(r.subtotal), R)}
       ${td(fmtMoney(r.hst) + (r.hstBasis === 'assumed' ? '<sup title="No sale record: HST taken as 13/113 of what was paid">*</sup>' : ''), R)}
-      ${td(fmtMoney(r.total), R)}
+      ${td(`<div id="rpTot${i}">${fmtMoney(r.total)}${r.orderTotal ? `<div style="color:var(--ink3);font-size:.72rem" title="What the order or invoice first said">was ${fmtMoney(r.orderTotal)}</div>` : ''}${r.canPrice ? `<div><a href="#" class="rp-noprint" style="font-size:.72rem" title="The customer was charged a different amount than the order says" onclick="salePriceForm(${i});return false">Change the price…</a></div>` : ''}</div>`, R)}
       ${td(r.deposit ? fmtMoney(r.deposit) : '', R)}
       ${td(r.payments.map((p, k) => `<div style="white-space:nowrap" id="rpPay${i}_${k}">${shortD(p.date)} · ${esc(p.method)} · ${fmtMoney(p.amount)}${p.mid ? ` <a href="#" class="rp-noprint" style="font-size:.72rem" title="Typed in the app: change it or take it off" onclick="salePayForm(${i}, ${k});return false">Fix…</a>` : ''}</div>`).join(''))}
       ${td(r.balance > 0 ? '<span style="color:var(--red)">Owing ' + fmtMoney(r.balance) + '</span>' : (r.paidDate ? 'Paid ' + shortD(r.paidDate) : ''), 'white-space:nowrap')}

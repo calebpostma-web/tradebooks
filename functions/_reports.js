@@ -84,6 +84,10 @@ export function salesLog(jobs, from, to) {
         stripeFee: d(j.stripeFee),
         profit: d(j.profit),
         status: j.status || '',
+        // "Change the price…" in the sales list (Andrea, Jan 1: "How do we modify this to say he paid $175 cash?").
+        // Not for a sale that was moved, cancelled or voided, and not for an invoice made in the app (that one is edited in the Invoice Wizard).
+        canPrice: !!(jobKeyOf(j) && j.total > 0 && !j.moved && !j.cancelled && !j.voided && !(j.invoice && (j.invoice.kind === 'books' || j.invoice.kind === 'consulting'))),
+        orderTotal: j.adjust && j.adjust.action === 'price' && j.orderTotal != null && j.orderTotal !== j.total ? d(j.orderTotal) : 0,
         // What a person wrote on this sale, and what was changed at the counter (the website's own note)
         key: jobKeyOf(j),
         notes: (j.userNotes || []).map(n => ({ id: n.id, date: n.date, note: n.note, by: n.author || '' })),

@@ -4089,12 +4089,15 @@ function hhTok(){ return localStorage.getItem(AUTH_KEY); }
 async function hhFiles(files){
   const box = document.getElementById('hhRead');
   if (!files || !files.length) return;
-  try { await stmLibs(); } catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">Could not load the PDF reader: ${esc(String(e.message||e))}</div>`; return; }
+  try { await stmLibs(false); } catch(e) { box.innerHTML = `<div class="card" id="hhLibErr"><span style="color:var(--red)">The page could not load its statement reader (${esc(String(e.message||e))}). Reload the page and try again.</span></div>`; stmReport('household', files[0], document.getElementById('hhLibErr')); return; }
   for (const f of files) {
     const id = 'hh' + Math.random().toString(36).slice(2, 8);
     box.insertAdjacentHTML('afterbegin', `<div class="card" id="${id}" style="padding:1rem 1.25rem"><strong>${esc(f.name)}</strong> · reading…</div>`);
     const card = document.getElementById(id);
     try {
+    if (stmKind(f) !== 'pdf') { card.innerHTML = stmWrongFile(f, false); continue; }
+    try {
+      await stmLibs(true);
       const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
       const st = stmReader.readStatement(lines);
       if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.8rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. The app doesn't know this statement's layout yet: send the PDF to Caleb so a reader can be added for it.</div>`; continue; }
@@ -4111,6 +4114,7 @@ async function hhFiles(files){
     } catch (e) {
       card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this PDF: ${esc(String(e.message || e))}</div>`;
     }
+    } finally { stmReport('household', f, card); }
   }
   setTimeout(hhLoad, 1200);
 }
@@ -5684,21 +5688,49 @@ let stmInitialized = false, stmData = null, stmPdfjs = null, stmReader = null;
 
 function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialized = true; stmLoad(); }
 
-async function stmLibs(){
-  if (!stmPdfjs) { stmPdfjs = await import(PDFJS_URL); stmPdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+// The older-browser build of the same pdf.js, from a second host: used when the browser is a few years old
+// (no Promise.withResolvers: an iPad or Mac that hasn't been updated) or when the first host can't be reached.
+const PDFJS_OLD = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.min.mjs';
+const PDFJS_OLD_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/legacy/build/pdf.worker.min.mjs';
+async function stmLibs(needPdf){
   if (!stmReader) stmReader = await import('/app/js/statements.js?v=5');
+  if (needPdf === false || stmPdfjs) return;          // a CSV needs no PDF reader
+  const old = async () => { const m = await import(PDFJS_OLD); m.GlobalWorkerOptions.workerSrc = PDFJS_OLD_WORKER; return m; };
+  if (typeof Promise.withResolvers !== 'function') { stmPdfjs = await old(); return; }
+  try { const m = await import(PDFJS_URL); m.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; stmPdfjs = m; }
+  catch (e) { stmPdfjs = await old(); }
 }
+// Every upload that ends in a red message is written down (table upload_problems), with the message she saw,
+// so the cause can be fixed without her having to describe it. For a CSV the column-heading rows go along
+// (long numbers masked); never the transactions.
+async function stmReport(page, f, card){
+  try {
+    const red = card && card.querySelector('[style*="--red"]');
+    if (!red) return;
+    let head = '';
+    if (f && (/\.csv$/i.test(f.name) || /csv|text/i.test(f.type || ''))) {
+      try { head = (await f.slice(0, 4000).text()).split(/\r?\n/).filter(x => x.trim()).filter(x => !/\d{1,3}[.,]\d{2}\b/.test(x)).slice(0, 4).join(' ⏎ ').replace(/\d{6,}/g, '#').slice(0, 500); } catch (e) {}
+    }
+    fetch(`${API_BASE}/statements/problem`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) },
+      body: JSON.stringify({ page, file: f ? f.name : '', size: f ? f.size : null, type: f ? f.type : '', message: red.textContent.replace(/\s+/g, ' ').trim().slice(0, 700), head }) }).catch(() => {});
+  } catch (e) {}
+}
+const stmKind = f => /\.csv$/i.test(f.name) || /csv/i.test(f.type || '') ? 'csv' : /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : '';
+const stmWrongFile = (f, csvToo) => `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">This isn't a ${csvToo ? 'PDF or CSV' : 'PDF'} file, so the app can't read it.</div><div style="font-size:.8rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. Use the PDF statement${csvToo ? ", or on the bank's website choose Download and pick CSV (not Excel, Quicken or QuickBooks)" : ''}.</div>`;
 
 async function stmFiles(files){
   const box = document.getElementById('stmRead');
   if (!files || !files.length) return;
-  try { await stmLibs(); } catch(e) { box.innerHTML = `<div class="card" style="color:var(--red)">Could not load the PDF reader: ${esc(String(e.message||e))}</div>`; return; }
+  try { await stmLibs(false); } catch(e) { box.innerHTML = `<div class="card" id="stmLibErr"><span style="color:var(--red)">The page could not load its statement reader (${esc(String(e.message||e))}). Reload the page and try again.</span></div>`; stmReport('statements', files[0], document.getElementById('stmLibErr')); return; }
   for (const f of files) {
     const id = 'stm' + Math.random().toString(36).slice(2, 8);
     box.insertAdjacentHTML('afterbegin', `<div class="card" id="${id}" style="padding:1rem 1.25rem"><strong>${esc(f.name)}</strong> · reading…</div>`);
     const card = document.getElementById(id);
-    if (/\.csv$/i.test(f.name) || /csv/i.test(f.type || '')) { await stmCsv(f, card); continue; }
     try {
+    if (!stmKind(f)) { card.innerHTML = stmWrongFile(f, true); continue; }
+    if (stmKind(f) === 'csv') { await stmCsv(f, card); continue; }
+    try {
+      await stmLibs(true);
       const lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(await f.arrayBuffer()));
       const st = stmReader.readStatement(lines);
       if (!st.ok) { card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">${esc(st.error || 'Could not read this statement.')}</div><div style="font-size:.78rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. If it's from another bank, use the Statement Importer tab.</div>`; continue; }
@@ -5721,6 +5753,7 @@ async function stmFiles(files){
     } catch (e) {
       card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this PDF: ${esc(String(e.message || e))}</div>`;
     }
+    } finally { stmReport('statements', f, card); }
   }
   setTimeout(stmLoad, 800);
 }

@@ -2044,3 +2044,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   $728.35 and $948.34, and **−$887.55 from TDG, pending = Chris Bond's deposit CD83735 coming back** (asked for Dec 28).
   Dec 31: TDG $940.43 pending (Srokosz PCT-MZ5S2N). Dec 28: Circle K $20, Shell $82.97. Not typed into the app by Claude
   (the card-balance box is theirs; a write there from Claude was blocked). The next Amex CSV brings Dec 29-31.
+- Jan 1, 8:02 pm: Andrea saved her own Q3 workbook again (copy in /home/claude/work/q3dec15/j01) and loaded an Amex CSV
+  "activity (2).csv" herself at 7:56 pm (`AMEX|2026-12-30`, Dec 28-30, 5 lines, $1,779.66 = the card). Both closing balances
+  on her sheet now equal the app to the cent: BMO $38,134.38, Amex $1,779.66. Only Dec 31 is missing on each account.
+  Her HST tab: sales 119,756.94, collected 15,558.86, paid 10,082.61, owing 5,476.25. App: 120,880.42 / 15,713.55 /
+  9,980.50 / 5,733.05. The whole gap:
+  - Collected +$154.67 in the app = three sales invoiced in the quarter and not in the bank (she does count the three
+    waiting in Stripe): Mike St Pierre #5085 balance (HST 114.17), Randy Ives PCT-QJWOHZ cash typed Dec 7, never
+    banked (31.77), John Kerr's last $75.85 (8.73).
+  - Paid: she still claims $102.11 HST on Chris Bond's TDG deposit (Oct 28, $887.55; refund pending on the card Dec 29).
+  - Adopted from her sheet (she has the receipts): Links of Kent Dec 18 HST 9.16 (app had 0), Suds Dec 26 HST 5.85
+    (app had 13/113 = 6.03; same pick needed every month: the Suds receipt email is NOT arriving through her Gmail
+    filter, and TekSavvy's arrives with no amount read, receipt 44).
+  - Her slips: Bell Dec 24 $176.28 has Telephone 158.00 (should be 156.00); about a dozen late-December rows on both
+    tabs are dated 2027 instead of 2026; the two tips (Grimmer $20, Sedlacek $46.21) are still under Keep the Change.

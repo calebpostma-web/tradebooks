@@ -1991,3 +1991,20 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   $2,161 from Mar 2029, $1,440 from Sep 2030, $720 from Nov 2035, ends after Nov 2036. 2026 income sets Jul 2027 - Jun 2028
   (five kids for six months, four for six): about $39,700 at the maximum (federal $588.50 a child from Jul 2027; Ontario's
   2027-28 rate not published, this year's used). Federal reduction is 23% with four or more children, 19% with three.
+
+## Andrea's statement upload failed and nothing said why (2027-01-01)
+
+- Caleb, Jan 1 evening: "Andrea is trying load the BMO and AMex stuff. It is failing." and "I want to make sure she can do
+  it" (loading her files for her from here is only OK as a way to find the fault; it has to work for HER next time).
+- What was checked: no new row in `statements` since Dec 16, so it failed before the save. Live from Caleb's Chrome: the
+  review route, the upload route and both libraries answer; the app's CSV reader reads the Dec 16 BMO and Amex files.
+  Her files were not in calebpostma@ mail or on Caleb's laptop, so the real cause was NOT found that evening.
+- GOTCHA found on the way: every statement Andrea "uploaded" before this was loaded by Claude (script / dashboard
+  console). The drop zone on 🏦 Statements had never been run in HER browser on a real file.
+- Fixed (7f4169c): a CSV no longer waits on pdf.js (`stmLibs(false)`; before, a pdf.js load failure blocked CSVs too);
+  pdf.js falls back to the legacy build on jsDelivr when the browser has no `Promise.withResolvers` or cdnjs can't be
+  reached (cdnjs has no legacy build of 4.10.38); a file that is neither PDF nor CSV says so in plain words.
+- **`upload_problems`** (migration 0034, run; `POST /api/statements/problem`; `stmReport` in app/index.html): every
+  upload on Statements or Household that ends in a red message is saved with the message she saw, the file name and
+  size, the browser, and for a CSV its heading rows (long numbers masked, no transactions). READ THIS TABLE FIRST when
+  she says an upload did not work. Checked live with two made-up files (rows deleted after).

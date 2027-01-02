@@ -1198,6 +1198,7 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
   <div class="page-header">
     <h1 class="page-title">Receipt Scanner</h1>
     <p class="page-sub">Upload a photo of a receipt — AI reads the merchant, amount, date and suggests a category.</p>
+    <p class="page-sub" style="margin-top:.3rem">Have a whole folder of receipts already saved as files? <a href="#" onclick="showTab('statements');setTimeout(()=>document.getElementById('rfCard')?.scrollIntoView({behavior:'smooth',block:'center'}),400);return false">Drop the folder in on the Statements page</a> instead of scanning them one by one.</p>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start">
     <div>
@@ -2687,6 +2688,21 @@ kbd{background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padd
     <input type="file" id="stmFile" accept="application/pdf,.pdf,.csv,text/csv" multiple style="display:none" onchange="stmFiles(this.files);this.value=''">
   </div>
   <div id="stmRead"></div>
+
+  <div class="card" id="rfCard" style="padding:1rem 1.25rem;border:2px dashed transparent"
+       ondragover="event.preventDefault();this.style.borderColor='var(--green)'" ondragleave="this.style.borderColor='transparent'"
+       ondrop="event.preventDefault();event.stopPropagation();this.style.borderColor='transparent';rfDrop(event)">
+    <div style="display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;align-items:center">
+      <div style="flex:1;min-width:260px"><strong>📂 Receipts you already have as files</strong>
+        <div style="font-size:.82rem;color:var(--ink3);margin-top:.2rem">Plug in the drive and drop the whole folder here (PDFs and photos, folders inside folders are fine). Each file is kept in the books' Google Drive and put on its purchase, so it is one click away if the CRA ever asks. No numbers change. Dropping the same folder twice is fine: nothing is kept twice.</div></div>
+      <div style="white-space:nowrap"><button class="btn btn-green btn-sm" onclick="document.getElementById('rfDir').click()">Choose the folder…</button>
+        <button class="btn btn-outline btn-sm" onclick="document.getElementById('rfPick').click()">or single files</button></div>
+    </div>
+    <input type="file" id="rfDir" webkitdirectory multiple style="display:none" onchange="rfChosen(this)">
+    <input type="file" id="rfPick" accept="application/pdf,.pdf,image/*" multiple style="display:none" onchange="rfChosen(this)">
+    <div id="rfProgress"></div>
+    <div id="rfResult"></div>
+  </div>
 
   <div class="card" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;padding:1rem 1.25rem">
     <div class="field" style="margin:0"><label>Show</label>
@@ -5725,7 +5741,7 @@ const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min
 const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
 let stmInitialized = false, stmData = null, stmPdfjs = null, stmReader = null;
 
-function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialized = true; stmLoad(); }
+function stmInit(){ booksSheetLinks(); if (stmInitialized) return; stmInitialized = true; stmLoad(); rfList(); }
 
 // The older-browser build of the same pdf.js, from a second host: used when the browser is a few years old
 // (no Promise.withResolvers: an iPad or Mac that hasn't been updated) or when the first host can't be reached.
@@ -5808,6 +5824,276 @@ async function stmFiles(files){
     } finally { stmReport('statements', f, card); }
   }
   setTimeout(stmLoad, 800);
+}
+
+
+// ════════════════════════════════════════════════════════════
+// RECEIPTS SHE ALREADY HAS AS FILES  (a folder on a jump drive, Jan 1 2027)
+// Andrea keeps her receipts as PDFs and photos and ticked "I have the receipt" on the lines. For an audit she
+// wants them findable. She drops the folder; each file is read here in the page (PDF text, or the AI for a photo
+// or a scanned page), matched to its purchase (app/js/receipt-match.js), kept in the books' Google Drive and put
+// on the line. API: /api/receipts/file. No amounts change.
+// ════════════════════════════════════════════════════════════
+let rfM = null;
+const rfS = { files: [], ties: [], purchases: null, withFile: [], first: null, busy: false, stop: false, asks: {}, open: {} };
+const rfE = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const rfAuth = () => ({ Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) });
+const RF_MAX = 12 * 1024 * 1024, RF_AI_MAX = 4.5 * 1024 * 1024;
+const RF_PROMPT = `This is a receipt, an invoice or a bill kept for a Canadian business's books. Return ONLY a JSON object:
+{"date":"the date on it as YYYY-MM-DD, or empty","vendor":"who it is from","total":"the amount paid, tax and any tip included, e.g. 45.18","hst":"the sales tax on it, or empty","refund":true or false,"notes":"a few words on what was bought"}
+If it holds several receipts, read the biggest, clearest one. No other text.`;
+async function rfApi(body){
+  const res = await fetch(`${API_BASE}/receipts/file`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...rfAuth() }, body: JSON.stringify(body) });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || 'That did not save');
+  return out;
+}
+async function rfList(){
+  try {
+    const res = await fetch(`${API_BASE}/receipts/file`, { headers: rfAuth() });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || res.status);
+    rfS.files = d.files || []; rfS.ties = d.ties || [];
+    rfDraw();
+  } catch (e) { /* the card still works; the list shows after the first drop */ }
+}
+// Purchases that have no receipt FILE yet (a tick alone does not count: the point is the file)
+async function rfPurchases(force){
+  if (rfS.purchases && !force) return rfS.purchases;
+  const from = new Date(); from.setFullYear(from.getFullYear() - 2);
+  const res = await fetch(`${API_BASE}/statements/review?from=${rpYmd(from)}&to=${rpYmd(new Date())}`, { headers: rfAuth() });
+  const d = await res.json();
+  if (!res.ok) throw new Error(d.error || 'Could not load the purchases');
+  const tied = new Set(rfS.ties.map(t => t.line_id));
+  rfS.first = (d.statements || []).map(s => s.period_start).filter(Boolean).sort()[0] || (d.lines || []).map(l => l.date).sort()[0] || null;
+  rfS.purchases = (d.lines || []).filter(l => /^(BMO|AMEX)\|\d{4}-/.test(l.lineId || '') && (l.account === 'AMEX' ? l.total > 0 : l.total < 0) && !l.receiptUrl && !tied.has(l.lineId)
+      && !['amexPay', 'wages', 'andreaLoan', 'shareholder'].includes(l.category))
+    .map(l => ({ lineId: l.lineId, account: l.account, date: l.date, amount: Math.round(Math.abs(l.total) * 100) / 100, name: l.name || '', description: l.description || '' }));
+  // purchases that already have their receipt as a file (scanned, emailed, a TDG invoice, or tied before): her own
+  // copy of the same receipt is recognised as a spare, not put on the "to look at" list
+  rfS.withFile = (d.lines || []).filter(l => /^(BMO|AMEX)\|\d{4}-/.test(l.lineId || '') && (l.account === 'AMEX' ? l.total > 0 : l.total < 0) && (l.receiptUrl || tied.has(l.lineId)))
+    .map(l => ({ lineId: l.lineId, account: l.account, date: l.date, amount: Math.round(Math.abs(l.total) * 100) / 100, name: l.name || '', description: l.description || '' }));
+  return rfS.purchases;
+}
+const rfLabel = l => (l.date || l.line_date) ? `${fmtDate(l.date || l.line_date)} · ${l.account === 'BMO' ? 'BMO' : 'Amex'} · ${rfE(l.name || l.description || '')} · $${fmtMoney(Math.abs(l.amount))}` : 'a purchase no longer in the books';
+
+function rfChosen(inp){
+  const list = [...inp.files].map(f => ({ f, path: (f.webkitRelativePath || '').split('/').slice(0, -1).join('/') }));
+  inp.value = '';
+  rfRun(list);
+}
+function rfDrop(ev){
+  const dt = ev.dataTransfer;
+  // the folder entries have to be taken out of the drop before anything waits
+  const entries = [...(dt.items || [])].map(i => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+  const plain = [...(dt.files || [])];
+  (async () => {
+    if (!entries.length) return rfRun(plain.map(f => ({ f, path: '' })));
+    const out = [];
+    const walk = async (e, path) => {
+      if (e.isFile) { const f = await new Promise(ok => e.file(ok, () => ok(null))); if (f) out.push({ f, path }); }
+      else if (e.isDirectory) {
+        const rd = e.createReader(), here = path ? path + '/' + e.name : e.name;
+        for (;;) { const batch = await new Promise(ok => rd.readEntries(ok, () => ok([]))); if (!batch.length) break; for (const c of batch) await walk(c, here); }
+      }
+    };
+    document.getElementById('rfProgress').innerHTML = '<div style="font-size:.85rem;color:var(--ink3);margin-top:.7rem">Looking through the folder…</div>';
+    for (const e of entries) await walk(e, '');
+    rfRun(out);
+  })();
+}
+async function rfHash(buf){ return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+const rfB64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',').pop()); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+async function rfAi(f, kind){
+  try {
+    let raw;
+    if (kind === 'pdf') raw = await callClaudeWithPDF(RF_PROMPT, await rfB64(f), 600);
+    else { const url = await rcptShrinkImage(f); raw = await callClaudeWithImage(RF_PROMPT, url.split(',')[1], 'image/jpeg'); }
+    return parseJsonReply(raw);
+  } catch (e) { return null; }
+}
+// Read one file and say which purchase it is for: { doc, m } with m.line when sure, m.choices when a person
+// should pick; { spare } when the purchase it belongs to already has its receipt; { old } when it is from before
+// the books; { statement } for a bank statement. `known` = the file is already kept (dropped before) and still
+// has no purchase: it is read again for free, but the AI is not asked twice.
+async function rfRead(f, kind, buf, today, known){
+  const spareOf = d => { const m = rfM.matchDoc(d, rfS.withFile); return !!(m && m.line); };
+  const stored = known && known.read_by === 'ai' ? { date: known.doc_date, vendor: known.vendor, total: known.total } : null;
+  let doc = null, m = null, hasText = false;
+  if (kind === 'pdf') {
+    let lines = [];
+    try { await stmLibs(true); lines = await stmReader.pdfLines(stmPdfjs, new Uint8Array(buf.slice(0))); } catch (e) { lines = []; }
+    hasText = lines.join('').replace(/\s/g, '').length > 40;
+    // a bank or card statement on the drive is not a receipt: it goes in the statements box, not here
+    try { const st = hasText && stmReader.readStatement(lines); if (st && st.ok) return { statement: true }; } catch (e) {}
+    doc = rfM.readText(lines, f.name, today);
+    if (rfM.olderThan(doc, rfS.first)) return { doc, m: null, old: true };
+    m = rfM.matchDoc(doc, rfS.purchases);
+    if (m && m.line) return { doc, m };
+    if (!m && spareOf(doc)) return { doc, m: null, spare: true };
+  } else doc = rfM.readText([], f.name, today);
+  // A photo, a scanned page, or a PDF whose words did not settle it: the AI reads it (once per file, ever)
+  const ai = stored || (!known && f.size <= RF_AI_MAX ? await rfAi(f, kind) : null);
+  if (ai) {
+    const d2 = rfM.docFromAi(ai, f.name, today);
+    d2.text += '\n' + (doc.text || '');
+    d2.weak = [...new Set([...d2.weak, ...doc.strong, ...doc.weak])].filter(a => !d2.strong.includes(a));
+    if (!d2.dates.length) d2.dates = doc.dates;
+    if (rfM.olderThan(d2, rfS.first)) return { doc: d2, m: null, old: true };
+    const m2 = rfM.matchDoc(d2, rfS.purchases);
+    if (m2 && m2.line) return { doc: d2, m: m2 };
+    if (!m && !m2 && spareOf(d2)) return { doc: d2, m: null, spare: true };
+    return { doc: d2, m: m2 || m };
+  }
+  return { doc, m };
+}
+async function rfSend(x, meta, buf){
+  const go = () => fetch(`${API_BASE}/receipts/file`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Receipt': encodeURIComponent(JSON.stringify(meta)), ...rfAuth() }, body: buf });
+  let res;
+  try { res = await go(); } catch (e) { await new Promise(r => setTimeout(r, 2500)); res = await go(); }   // the connection dropped: once more
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(out.error || ('Could not keep it (' + res.status + ')'));
+  return out;
+}
+async function rfRun(list){
+  const box = document.getElementById('rfProgress');
+  if (rfS.busy) { toast('Still working on the last batch'); return; }
+  list = (list || []).filter(x => x.f);
+  if (!list.length) { box.innerHTML = ''; return; }
+  rfS.busy = true; rfS.stop = false;
+  const c = { n: 0, of: 0, tied: 0, ask: 0, open: 0, old: 0, have: 0, already: 0, big: [], stm: [], other: 0, failed: [] };
+  const show = (now) => { box.innerHTML = `<div style="margin-top:.8rem;font-size:.88rem">
+      <div style="height:8px;background:var(--paper3);border-radius:4px;overflow:hidden"><div style="height:8px;width:${c.of ? Math.round(100 * c.n / c.of) : 0}%;background:var(--green)"></div></div>
+      <div style="margin-top:.45rem"><strong>${c.n} of ${c.of}</strong> · ${c.tied} put on their purchase · ${c.ask + c.open} to look at${c.old ? ' · ' + c.old + ' older than the books' : ''}${c.have ? ' · ' + c.have + ' spare copies' : ''}${c.already ? ' · ' + c.already + ' already here' : ''}${c.failed.length ? ' · <span style="color:var(--red)">' + c.failed.length + ' not kept</span>' : ''}
+        ${rfS.busy ? '<button class="btn btn-outline btn-sm" style="margin-left:.5rem" onclick="rfS.stop=true;this.disabled=true;this.textContent=\'Stopping after this one…\'">Stop</button>' : ''}</div>
+      <div style="font-size:.78rem;color:var(--ink3);margin-top:.2rem">${now ? rfE(now) : ''}${rfS.busy ? ' Keep this tab open until it finishes.' : ''}</div></div>`; };
+  const leave = e => { e.preventDefault(); e.returnValue = ''; };
+  window.addEventListener('beforeunload', leave);
+  try {
+    box.innerHTML = '<div style="font-size:.85rem;color:var(--ink3);margin-top:.7rem">Getting ready…</div>';
+    if (!rfM) rfM = await import('/app/js/receipt-match.js?v=1');
+    await stmLibs(false);
+    await rfList();
+    await rfPurchases(true);
+    const today = rpYmd(new Date());
+    const work = [];
+    for (const x of list) { const kind = rfM.fileKind(x.f.name, x.f.type); if (!kind || !x.f.size) { if (!/^(\.|~\$)|^thumbs\.db$|^desktop\.ini$/i.test(x.f.name)) c.other++; continue; } if (x.f.size > RF_MAX) { c.big.push(x.f.name); continue; } work.push({ ...x, kind }); }
+    c.of = work.length;
+    const byHash = new Map(rfS.files.map(f => [f.hash, f]));
+    for (const x of work) {
+      if (rfS.stop) break;
+      show(x.f.name);
+      try {
+        const buf = await x.f.arrayBuffer();
+        const hash = await rfHash(buf);
+        const known = byHash.get(hash);
+        if (known && known.status !== 'open') { c.already++; c.n++; continue; }
+        const r = await rfRead(x.f, x.kind, buf, today, known);
+        if (r.statement) { c.stm.push(x.f.name); c.n++; continue; }
+        const line = r.m && r.m.line, spare = !!r.spare;
+        if (known && !line) { c.already++; c.n++; if (r.m && r.m.choices) rfS.asks[known.id] = r.m.choices.map(l => l.lineId); continue; }   // still no purchase for it: nothing to send again
+        const total = line ? line.amount : (r.doc.strong.length ? Math.max(...r.doc.strong) : null);
+        const date = r.doc.dates.length ? (line ? r.doc.dates.slice().sort((a, b) => Math.abs(rfM.dayGap(a, line.date)) - Math.abs(rfM.dayGap(b, line.date)))[0] : r.doc.dates[r.doc.dates.length - 1]) : null;
+        const out = await rfSend(x, { name: x.f.name, folder: x.path, hash, lineId: line ? line.lineId : null, old: !!r.old, have: spare,
+          read: { vendor: r.doc.vendor || '', date, total, hst: null, by: r.doc.readBy } }, buf);
+        byHash.set(hash, { id: out.id, hash, status: out.status, read_by: r.doc.readBy, doc_date: date, vendor: r.doc.vendor || '', total });
+        if (out.tied) { c.tied++; rfS.purchases = rfS.purchases.filter(p => p.lineId !== out.tied); }
+        else if (out.already) c.already++;
+        else if (out.status === 'old') c.old++;
+        else if (out.status === 'have') c.have++;
+        else if (r.m && r.m.choices) { c.ask++; rfS.asks[out.id] = r.m.choices.map(l => l.lineId); }
+        else c.open++;
+      } catch (e) { c.failed.push({ name: x.f.name, why: String(e.message || e) }); }
+      c.n++;
+    }
+    rfS.busy = false;
+    if (c.tied) rfApi({ done: true }).catch(() => {});
+    await rfList();
+    show(rfS.stop ? 'Stopped. Drop the folder again to carry on: what is already here is skipped.' : 'Done.');
+    const extra = [];
+    if (c.failed.length) extra.push(`<div style="color:var(--red);margin-top:.4rem"><strong>${c.failed.length} could not be kept.</strong> ${c.failed.slice(0, 8).map(x => rfE(x.name) + ' (' + rfE(x.why) + ')').join('; ')}${c.failed.length > 8 ? '…' : ''}<br>Drop the folder again to retry just these.</div>`);
+    if (c.big.length) extra.push(`<div style="margin-top:.4rem">${c.big.length} file${c.big.length === 1 ? ' is' : 's are'} over 12 MB and stayed on the drive: ${c.big.slice(0, 6).map(rfE).join(', ')}${c.big.length > 6 ? '…' : ''}</div>`);
+    if (c.stm.length) extra.push(`<div style="margin-top:.4rem">${c.stm.length} bank or card statement${c.stm.length === 1 ? ' was' : 's were'} on the drive and left out here (${c.stm.slice(0, 4).map(rfE).join(', ')}${c.stm.length > 4 ? '…' : ''}). Statements go in the box above; personal ones on the 🏡 Household page.</div>`);
+    if (c.other) extra.push(`<div style="margin-top:.4rem;color:var(--ink3)">${c.other} other file${c.other === 1 ? '' : 's'} (not a PDF or a photo) left alone.</div>`);
+    if (extra.length) box.insertAdjacentHTML('beforeend', `<div style="font-size:.82rem">${extra.join('')}</div>`);
+    if (c.failed.length) fetch(`${API_BASE}/statements/problem`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...rfAuth() },
+      body: JSON.stringify({ page: 'receipt-files', file: c.failed[0].name, size: null, type: '', message: `${c.failed.length} of ${c.of} receipt files not kept. First: ${c.failed[0].why}`.slice(0, 700), head: '' }) }).catch(() => {});
+    if (c.tied) setTimeout(stmLoad, 1500);
+  } catch (e) {
+    rfS.busy = false;
+    box.innerHTML = `<div style="color:var(--red);font-size:.88rem;margin-top:.7rem">Could not start: ${rfE(String(e.message || e))}. Nothing was changed. Reload the page and try again.</div>`;
+    fetch(`${API_BASE}/statements/problem`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...rfAuth() }, body: JSON.stringify({ page: 'receipt-files', file: '', size: null, type: '', message: ('Could not start: ' + String(e.message || e)).slice(0, 700), head: '' }) }).catch(() => {});
+  } finally { rfS.busy = false; window.removeEventListener('beforeunload', leave); }
+}
+
+function rfDraw(){
+  const box = document.getElementById('rfResult'); if (!box) return;
+  const F = rfS.files;
+  if (!F.length) { box.innerHTML = ''; return; }
+  const tiesOf = id => rfS.ties.filter(t => t.file_id === id);
+  const open = F.filter(f => f.status === 'open'), tied = F.filter(f => f.status === 'tied'), old = F.filter(f => f.status === 'old'), skip = F.filter(f => f.status === 'skip'), have = F.filter(f => f.status === 'have');
+  const link = f => `<a href="${rfE(f.drive_url)}" target="_blank" rel="noopener">📄 ${rfE(f.name)}</a>`;
+  const readOf = f => [f.vendor, f.doc_date ? fmtDate(f.doc_date) : '', f.total != null ? '$' + fmtMoney(f.total) : ''].filter(Boolean).map(rfE).join(' · ') || 'could not read an amount off it';
+  const sec = (key, title, inner, startOpen) => { const o = rfS.open[key] != null ? rfS.open[key] : !!startOpen;
+    return `<div style="margin-top:.7rem"><a href="#" onclick="rfS.open['${key}']=${!o};rfDraw();return false" style="font-weight:600;font-size:.86rem">${o ? '▾' : '▸'} ${title}</a>${o ? `<div style="margin-top:.35rem">${inner}</div>` : ''}</div>`; };
+  const row = inner => `<div style="padding:.45rem 0;border-bottom:1px solid var(--paper3);font-size:.82rem">${inner}</div>`;
+  const openRows = open.map(f => row(`${link(f)} <span style="color:var(--ink3)">· ${readOf(f)}</span>
+      <div style="margin-top:.3rem"><button class="btn btn-green btn-sm" onclick="rfPickOpen(${f.id})">It goes with…</button>
+        <button class="btn btn-outline btn-sm" onclick="rfAct(${f.id},{skip:true})">Not for a purchase: set it aside</button>
+        <button class="btn btn-outline btn-sm" onclick="rfRemove(${f.id})">Take it out</button></div>
+      <div id="rfPick${f.id}"></div>`)).join('');
+  const tiedRows = tied.map(f => row(`${link(f)}${tiesOf(f.id).map(t => `<div style="margin-top:.15rem">→ ${rfLabel(t)} <a href="#" onclick="rfAct(${f.id},{untie:'${rfE(t.line_id)}'});return false" style="font-size:.74rem;margin-left:.4rem">not right</a></div>`).join('')}
+      <div style="margin-top:.15rem"><a href="#" onclick="rfPickOpen(${f.id});return false" style="font-size:.74rem">it covers another purchase too…</a></div><div id="rfPick${f.id}"></div>`)).join('');
+  box.innerHTML = `<div style="margin-top:.9rem;padding-top:.7rem;border-top:1px solid var(--rule);font-size:.88rem">
+      <strong>${F.length}</strong> receipt file${F.length === 1 ? '' : 's'} kept in Google Drive · <strong>${tied.length}</strong> on ${tied.length === 1 ? 'its purchase' : 'their purchases'}${open.length ? ` · <strong style="color:var(--red)">${open.length} to look at</strong>` : ''}${have.length ? ` · ${have.length} spare ${have.length === 1 ? 'copy' : 'copies'}` : ''}${old.length ? ` · ${old.length} older than the books` : ''}${skip.length ? ` · ${skip.length} set aside` : ''}
+      ${open.length ? sec('open', `To look at (${open.length}): the app could not tell which purchase these are for`, (open.length > 3 ? `<div style="font-size:.78rem;margin-bottom:.2rem"><a href="#" onclick="rfSkipAll();return false">None of these are for a purchase: set all ${open.length} aside</a></div>` : '') + openRows, true) : ''}
+      ${tied.length ? sec('tied', `On their purchases (${tied.length})`, tiedRows, false) : ''}
+      ${have.length ? sec('have', `Spare copies (${have.length}): the purchase already had its receipt on file`, have.map(f => row(`${link(f)} <span style="color:var(--ink3)">· ${readOf(f)}</span>`)).join(''), false) : ''}
+      ${old.length ? sec('old', `Older than the books (${old.length}): kept, nothing to do`, old.map(f => row(`${link(f)} <span style="color:var(--ink3)">· ${readOf(f)}</span>`)).join(''), false) : ''}
+      ${skip.length ? sec('skip', `Set aside (${skip.length}): not business receipts`, skip.map(f => row(`${link(f)} <a href="#" onclick="rfAct(${f.id},{skip:false});return false" style="font-size:.74rem;margin-left:.4rem">put it back</a>`)).join(''), false) : ''}
+    </div>`;
+}
+async function rfAct(id, body){
+  try {
+    await rfApi({ id, ...body }); await rfList();
+    if (body.lineId && rfS.purchases) rfS.purchases = rfS.purchases.filter(p => p.lineId !== body.lineId); else rfS.purchases = null;
+    if (body.lineId || body.untie || body.remove) setTimeout(stmLoad, 1500);
+  } catch (e) { toast(String(e.message || e)); }
+}
+async function rfSkipAll(){
+  const n = rfS.files.filter(f => f.status === 'open').length;
+  if (!n || !confirm(`Set all ${n} aside? They stay in Google Drive and under "Set aside" here, where each can be put back.`)) return;
+  try { await rfApi({ skipAll: true }); await rfList(); } catch (e) { toast(String(e.message || e)); }
+}
+async function rfRemove(id){
+  const f = rfS.files.find(x => x.id === id); if (!f) return;
+  if (!confirm(`Take "${f.name}" out? It goes to the trash in Google Drive (kept there 30 days) and leaves this list.`)) return;
+  rfAct(id, { remove: true });
+}
+// "It goes with…": pick the purchase by hand. Starts from the amount read off the file, or the ones the app was unsure between.
+async function rfPickOpen(id){
+  const box = document.getElementById('rfPick' + id), f = rfS.files.find(x => x.id === id);
+  if (!box || !f) return;
+  if (box.innerHTML) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div style="font-size:.8rem;color:var(--ink3);margin-top:.4rem">Loading the purchases…</div>';
+  try { await rfPurchases(); } catch (e) { box.innerHTML = `<div style="color:var(--red);font-size:.8rem">${rfE(String(e.message || e))}</div>`; return; }
+  const start = f.status === 'open' && f.total != null ? Number(f.total).toFixed(2) : '';
+  box.innerHTML = `<div style="margin-top:.45rem;padding:.6rem;background:var(--paper2);border-radius:6px">
+      <input type="text" id="rfQ${id}" value="${rfE(start)}" placeholder="Type an amount, a name or a month (45.67, amazon, oct)" oninput="rfPickDraw(${id})" style="width:100%;max-width:420px;font-size:.85rem;padding:.35rem .5rem">
+      <div id="rfHits${id}" style="margin-top:.4rem"></div></div>`;
+  rfPickDraw(id);
+}
+function rfPickDraw(id){
+  const q = (document.getElementById('rfQ' + id)?.value || '').toLowerCase().trim(), box = document.getElementById('rfHits' + id);
+  if (!box) return;
+  const P = rfS.purchases || [], asked = rfS.asks[id] || [];
+  const hay = l => `${l.date} ${fmtDate(l.date)} ${l.name} ${l.description} ${l.amount.toFixed(2)} ${l.account === 'BMO' ? 'bmo' : 'amex'}`.toLowerCase();
+  let hits = q ? P.filter(l => q.split(/\s+/).every(w => hay(l).includes(w))) : P.filter(l => asked.includes(l.lineId));
+  if (!q && !hits.length) { box.innerHTML = '<div style="font-size:.78rem;color:var(--ink3)">Type to find the purchase. Only purchases with no receipt file yet are listed.</div>'; return; }
+  hits = hits.slice().sort((a, b) => b.date.localeCompare(a.date));
+  box.innerHTML = (hits.length ? hits.slice(0, 12).map(l => `<button class="btn btn-outline btn-sm" style="display:block;margin:.2rem 0;text-align:left" onclick="rfAct(${id},{lineId:'${rfE(l.lineId)}'})">${rfLabel(l)}</button>`).join('')
+      + (hits.length > 12 ? `<div style="font-size:.74rem;color:var(--ink3)">${hits.length - 12} more: type a little more to narrow it down.</div>` : '')
+    : '<div style="font-size:.78rem;color:var(--ink3)">No purchase without a receipt file matches that. It may be a personal purchase, one from before the books, or one whose statement is not loaded yet.</div>');
 }
 
 async function stmLoad(){

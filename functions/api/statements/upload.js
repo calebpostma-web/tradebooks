@@ -104,6 +104,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
       used.add(k);
       stmts.push(env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note, parts)
           SELECT ?2, category, hst_mode, name, note, parts FROM line_choices WHERE line_id = ?1 ON CONFLICT(line_id) DO NOTHING`).bind(o.id, free[k].id));
+      // her "I have the receipt" tick and a receipt file tied to the line move with it too
+      stmts.push(env.DB.prepare(`INSERT INTO line_receipts (line_id, mark, drive_url) SELECT ?2, mark, drive_url FROM line_receipts WHERE line_id = ?1 ON CONFLICT(line_id) DO NOTHING`).bind(o.id, free[k].id));
+      stmts.push(env.DB.prepare('UPDATE OR IGNORE receipt_ties SET line_id = ?2 WHERE line_id = ?1').bind(o.id, free[k].id));
       stmts.push(env.DB.prepare('DELETE FROM statement_lines WHERE id = ?1').bind(o.id));
     }
   }

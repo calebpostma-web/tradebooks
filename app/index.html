@@ -4983,6 +4983,7 @@ function salePriceForm(i){
   const r = reportsData && reportsData.sales[i], box = document.getElementById('rpTot' + i);
   if (!r || !r.canPrice || !box || box.querySelector('input')) return;
   const name = r.invoice || r.order || 'this sale';
+  const M = n => { const t = String(fmtMoney(n)); return t.includes('$') ? t : '$' + t; };
   box.style.whiteSpace = 'normal'; box.style.textAlign = 'left';
   box.innerHTML = `<div class="rp-noprint" style="border:1px solid var(--paper3);border-radius:8px;padding:.45rem;min-width:230px">
       <div style="font-size:.75rem;margin-bottom:.3rem"><b>What was ${esc(r.customer || name)} really charged?</b><br><span style="color:var(--ink3)">The whole amount, HST included. ${esc(name)} keeps its number; no new invoice is needed.</span></div>
@@ -4998,7 +4999,7 @@ function salePriceForm(i){
   const show = () => {
     const v = val(); if (!(v > 0)) { sum.textContent = ''; return; }
     const hst = Math.round(v * 13 / 113 * 100) / 100, owe = Math.round((v - (r.paid || 0)) * 100) / 100;
-    sum.textContent = `${fmtMoney(v - hst)} + ${fmtMoney(hst)} HST. ` + (owe > 0.004 ? `${fmtMoney(owe)} would still be owing.` : owe < -0.004 ? `${fmtMoney(r.paid)} is recorded as paid, which is ${fmtMoney(-owe)} more than this: fix the payment too (Fix… beside it).` : 'Paid in full.');
+    sum.textContent = `${M(v - hst)} + ${M(hst)} HST. ` + (owe > 0.004 ? `${M(owe)} would still be owing.` : owe < -0.004 ? `${M(r.paid)} is recorded as paid, which is ${M(-owe)} more than this: fix the payment too (Fix… beside it).` : 'Paid in full.');
   };
   amt.oninput = show; show();
   q('[data-a="cancel"]').onclick = () => reportsReloadKeep();
@@ -5010,7 +5011,7 @@ function salePriceForm(i){
     box.querySelectorAll('button').forEach(b => b.disabled = true);
     try {
       await saleApi('/jobs/adjust', { key: r.key, action: 'price', kept: v, note: reason });
-      try { await saleApi('/jobs/note', { key: r.key, note: `Price changed from ${fmtMoney(r.total)} to ${fmtMoney(v)}: ${reason}` }); } catch (e) {}
+      try { await saleApi('/jobs/note', { key: r.key, note: `Price changed from ${M(r.total)} to ${M(v)}: ${reason}` }); } catch (e) {}
       toast('Price changed on ' + name);
       await reportsReloadKeep(); if (typeof arapLoad === 'function') arapLoad();
     } catch (e) { msg.textContent = e.message; box.querySelectorAll('button').forEach(b => b.disabled = false); }

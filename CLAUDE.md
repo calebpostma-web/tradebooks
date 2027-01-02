@@ -2070,3 +2070,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   120,789.48, line 103 15,701.73, line 106 9,980.50, owing 5,721.23. Emailed Andrea (add that one sale to her sheet).
   Caleb said "I think" about the amount, and where the $173.43 cash is was not answered: if he kept it, it is money
   taken out of the company (Andrea Loan), not a missing deposit.
+- 8:47 pm: Andrea forwarded Randy's order email to Caleb: "How do we modify this to say he paid $175 cash?" So the
+  number is **$175** (not $173.43): `price` 175 on PCT-QJWOHZ ($154.87 + HST $20.13), manual_payments id 11 = 175, note
+  id 23 (22 removed). Q3 owing $5,721.41. Answered in her thread. Caleb asked "Am I supposed to make a new one?" No:
+  the order email is only how it came in; one sale, one number, corrected in place.
+- GAP that question showed: she had NO way to change a sale's price herself unless it still owed money (AR card) or had
+  a 5000 number (Invoice Wizard). **"Change the price…"** under every Total in the Reports sales list (`salePriceForm`,
+  655c56c): the whole amount HST included + a required reason → `/api/jobs/adjust` `price` + a note "Price changed from
+  $X to $Y: reason"; shows the HST split and whether the recorded payment is now too much ("Fix… beside it"). Rows
+  carry `canPrice` (not moved / cancelled / void, not an invoice made in the app: those are edited in the Invoice
+  Wizard) and `orderTotal` (shown as "was $276.19"). Checked live on Randy's row (form, refusals, cancel); a real save
+  from the button has not been run. Reports opens on "this quarter", which on Jan 1 holds one sale: she has to pick
+  "last quarter" to see October-December.
+- Caleb: now and then he charges an older customer in a hard spot his cost. That is his call; the books take it as a
+  price change with the reason noted.

@@ -134,6 +134,20 @@ async function provisional(env, body, waitUntil) {
     if (hits >= 3 && hits >= keep.length / 2) return json({ error: 'This looks like a PERSONAL account (its lines are in the household books). Nothing was saved.' }, 409);
   } catch (e) { /* no household tables */ }
 
+  // A later download often covers only the newest days (Jan 1 2027: Andrea's second BMO file ran Dec 16-30 and the
+  // first one's Dec 1-15 lines were thrown away with the statement it replaced). So the lines already loaded since
+  // the last real statement STAY, and the new file only adds what they don't have (same day and amount, each once).
+  const old = ((await env.DB.prepare(`SELECT l.line_date AS date, l.posted, l.description AS desc, l.amount, l.card FROM statement_lines l
+      JOIN statements s ON s.id = l.statement_id WHERE l.account = ?1 AND s.filename LIKE 'provisional:%' ORDER BY l.line_date, l.seq`).bind(account).all()).results || [])
+    .filter(o => (o.posted || o.date) > last.period_end || !have.some(h => Math.abs(h.amount - o.amount) < 0.005 && h.line_date === o.date));
+  const oldCount = {};
+  const dayKey = l => `${l.date}|${l.amount.toFixed(2)}`;
+  for (const o of old) oldCount[dayKey(o)] = (oldCount[dayKey(o)] || 0) + 1;
+  const added = keep.filter(l => { const k = dayKey(l); if (oldCount[k] > 0) { oldCount[k]--; return false; } return true; });
+  if (!added.length) return json({ ok: true, account, lines: 0, note: 'Nothing new: every line in this file is already loaded.' });
+  const newCount = added.length, fileLines = lines.length;
+  keep.length = 0;
+  keep.push(...old, ...added);
   keep.sort((a, b) => (a.posted || a.date).localeCompare(b.posted || b.date));
   const periodStart = addDays(last.period_end, 1);
   const periodEnd = keep.reduce((a, l) => (l.posted || l.date) > a ? (l.posted || l.date) : a, periodStart);
@@ -165,5 +179,5 @@ async function provisional(env, body, waitUntil) {
   stmts.push(...await carriedPicks(env, account, rows));
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
   rebuildTabs({ waitUntil }, periodEnd);
-  return json({ ok: true, provisional: true, id, account, periodStart, periodEnd, lines: keep.length, dropped: lines.length - keep.length, opening, closing, debits, credits });
+  return json({ ok: true, provisional: true, id, account, periodStart, periodEnd, lines: newCount, total: keep.length, dropped: fileLines - newCount, opening, closing, debits, credits });
 }

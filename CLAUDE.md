@@ -2008,3 +2008,15 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   upload on Statements or Household that ends in a red message is saved with the message she saw, the file name and
   size, the browser, and for a CSV its heading rows (long numbers masked, no transactions). READ THIS TABLE FIRST when
   she says an upload did not work. Checked live with two made-up files (rows deleted after).
+- CAUSE FOUND (7:08 pm, her screenshot + the PDF by email): she was on the OLD tab "📥 Statement Importer" (second in
+  the menu; AI reads the file through /claude-proxy and sends rows to the old 📒 Transactions tab), not 🏦 Statements.
+  It said "PDF read failed: Claude returned an empty response". The in-app guides still told her to "Open Statement
+  Importer". Her file (Amex Nov 29 - Dec 28, "2026-12-28 $28,304.23.pdf") reads fine with the real reader: 78 lines,
+  adds up, new balance $28,304.23; the server's checks pass on it (rehearsed in /home/claude/work/jan1/s, nothing
+  saved) and the APC split pick carries onto AMEX|2026-12-22|360.31|1.
+- Fixed (7576645): the old importer is retired. Its menu button is gone, 🏦 Statements sits in its place (second),
+  `showTab('importer')` opens Statements, and the three guides + two step trackers that sent her there now say
+  Statements. The old panel's code is still in the file (`panel-importer`, `imp*`), unreachable; `/api/import/statement`
+  is still used by the Receipt Scanner. Nothing in the books was loaded by Claude: the upload is Andrea's to do.
+  First thing to check after she does: `statements` has AMEX|2026-12-28, the provisional AMEX|2026-12-15 is gone,
+  `upload_problems` is empty.

@@ -58,6 +58,9 @@ export function statementRowsFrom(data, from, to, built) {
       category: r.cat && r.cat !== 'hstSalesSplit' ? r.cat : (r.cat === 'hstSalesSplit' ? (r.revCat || 'tireSales') : null),
       parts: r.parts || null, hst: r.cells[account === 'BMO' ? CATS.hstPaid[1] : CATS.hstPaid[2]] || 0,
       pick: !!r.pick, chosen: !!r.chosen, note: r.note || '', receipt: !!r.cells[3], receiptMark: r.marked || null,
+      // the filed receipt itself, so she can open it from the line (Jan 1 2027: she emailed Caleb twice for an
+      // Anthropic invoice that had been sitting on its line since Dec 25)
+      receiptUrl: (/^=HYPERLINK\("([^"]+)"/.exec(String(r.cells[3] || '')) || [])[1] || null,
     };
   };
   const inRange = r => r.lineId && r.date >= from && r.date <= to && r.cells[0];

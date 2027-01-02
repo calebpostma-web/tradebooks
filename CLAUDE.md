@@ -2034,3 +2034,13 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
 - State after: `BMO|2026-12-30` provisional, 55 lines, balance $38,134.38 (for her to check against the BMO app);
   Q3 has 0 ❓; HST so far: sales $120,880.42, line 103 $15,713.55, line 106 $9,769.08, owing $5,944.47. Not complete:
   BMO Dec 31 and Amex Dec 29-31 are still missing (a fresh CSV of each, or the December BMO statement PDF).
+- 7:52 pm: Andrea emailed Caleb "please send Anthropic invoice $158.20 paid Dec 25" (second ask; the first was Dec 28 and
+  went unanswered). It was in the books all along: receipt 46, filed from Anthropic's own email on Dec 25 ($140 + HST
+  $18.20), attached to `AMEX|2026-12-25|158.20|1`. Cause: on 🏦 Statements a line only said "Receipt filed", with no
+  way to open it. Fixed (7c29026): review lines carry `receiptUrl`; the line shows "📎 Open the receipt" (125 lines in
+  Oct-Dec have one). PDF emailed to her in her own thread, with where to find it next time.
+  The Gmail connector hides Anthropic's receipt emails as "automated account e-mails": take the PDF from Drive instead.
+- Caleb's Amex app screenshots, Jan 1 7:53 pm: current balance $1,779.66, $0 due. Dec 29: payment −$28,304.23, TDG
+  $728.35 and $948.34, and **−$887.55 from TDG, pending = Chris Bond's deposit CD83735 coming back** (asked for Dec 28).
+  Dec 31: TDG $940.43 pending (Srokosz PCT-MZ5S2N). Dec 28: Circle K $20, Shell $82.97. Not typed into the app by Claude
+  (the card-balance box is theirs; a write there from Claude was blocked). The next Amex CSV brings Dec 29-31.

@@ -2058,3 +2058,15 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
     filter, and TekSavvy's arrives with no amount read, receipt 44).
   - Her slips: Bell Dec 24 $176.28 has Telephone 158.00 (should be 156.00); about a dozen late-December rows on both
     tabs are dated 2027 instead of 2026; the two tips (Grimmer $20, Sedlacek $46.21) are still under Keep the Change.
+- Jan 1, 8:20-8:35 pm: Andrea's Ask box questions (ids 73-76) were all about closing Q3 HST: Bond's deposit, why her
+  sheet ($5,701.26) and the app ($5,733.05) differ by $31.79, "show me the invoice for Randy Ives", "any cash paid that
+  hasn't hit the bank?". All answered right: the whole difference was Randy Ives PCT-QJWOHZ (Oct 31, $276.19, cash
+  typed Dec 7 on Caleb's word with no amount given, never deposited). Every BMO cash / cheque deposit Oct 1 - Dec 30
+  is tied to a sale; none has more than the $46.21 Sedlacek tip left over; no e-transfer from him.
+- Caleb (8:43 pm): he charged Randy (an older customer) the TDG cost on that FIRST order and was handed cash; the
+  second order (PCT-JP5QZL, $159.80, the $160 deposit of Nov 18) was full price. Done through the live routes:
+  `price` 173.43 on PCT-QJWOHZ (= INV652951 with HST; sale $153.48 + HST $19.95), manual_payments id 11 276.19 ->
+  173.43, note on the sale. Not a website-numbered order, so nothing to mirror to the reader. Q3 now: sales
+  120,789.48, line 103 15,701.73, line 106 9,980.50, owing 5,721.23. Emailed Andrea (add that one sale to her sheet).
+  Caleb said "I think" about the amount, and where the $173.43 cash is was not answered: if he kept it, it is money
+  taken out of the company (Andrea Loan), not a missing deposit.

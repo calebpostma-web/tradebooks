@@ -2020,3 +2020,17 @@ Caleb: "One and two are good. Go ahead" (the first two of the four things standi
   is still used by the Receipt Scanner. Nothing in the books was loaded by Claude: the upload is Andrea's to do.
   First thing to check after she does: `statements` has AMEX|2026-12-28, the provisional AMEX|2026-12-15 is gone,
   `upload_problems` is empty.
+- 7:16 pm: SHE DID IT. Amex PDF dropped on 🏦 Statements → `AMEX|2026-12-28` (78 lines, $28,304.23), provisional Amex gone,
+  the APC split carried onto `AMEX|2026-12-22|360.31|1` and Dover Duds' pick onto `BMO|2026-12-29|-220.00|1` (first live
+  run of `carriedPicks`). 7:22 pm: BMO CSV "statement (2).csv" (Dec 16-30, 26 lines). `upload_problems` empty. She then
+  sorted six lines herself (Grand East Home, Central Ontario fuel, "Ontario Ltd" $100.35 = fuel, Amazon ×2 parts).
+- MY BUG, found checking her upload: a provisional CSV REPLACED the account's earlier provisional statement, so her
+  Dec 16-30 file threw away the Dec 1-15 BMO lines loaded on Dec 16 (books showed a BMO balance of $41,676.30 and a
+  quarter missing half of December for about 25 minutes). Fixed (58edb6e): a new CSV only ADDS what the loaded lines
+  don't have (same day + amount, each once); the statement is rebuilt from old + new, ids unchanged. Response: `lines` =
+  new ones, `total` = all. Test /home/claude/work/jan1/s/merge.mjs (her two files in every order → 55 lines, $38,134.38).
+  Repair: the Dec 1-16 lines (from /home/claude/work/bmodec/body.json) sent again through the live route → 29 added.
+  Picks on those lines were never lost (`line_choices` is keyed by line id).
+- State after: `BMO|2026-12-30` provisional, 55 lines, balance $38,134.38 (for her to check against the BMO app);
+  Q3 has 0 ❓; HST so far: sales $120,880.42, line 103 $15,713.55, line 106 $9,769.08, owing $5,944.47. Not complete:
+  BMO Dec 31 and Amex Dec 29-31 are still missing (a fresh CSV of each, or the December BMO statement PDF).

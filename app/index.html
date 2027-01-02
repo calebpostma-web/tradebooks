@@ -5757,6 +5757,18 @@ async function stmReport(page, f, card){
 const stmKind = f => /\.csv$/i.test(f.name) || /csv/i.test(f.type || '') ? 'csv' : /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : '';
 const stmWrongFile = (f, csvToo) => `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">This isn't a ${csvToo ? 'PDF or CSV' : 'PDF'} file, so the app can't read it.</div><div style="font-size:.8rem;color:var(--ink3);margin-top:.3rem">Nothing was saved. Use the PDF statement${csvToo ? ", or on the bank's website choose Download and pick CSV (not Excel, Quicken or QuickBooks)" : ''}.</div>`;
 
+// The statement PDF itself goes into the books' Google Drive too (Andrea, Jan 1: "how do i look at the amex
+// statements you have saved": until then only the lines were kept). Runs after the save and never undoes it.
+async function stmKeepPdf(f, id, card){
+  try {
+    if (f.size > 12 * 1024 * 1024) return;
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',').pop()); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+    const res = await fetch(`${API_BASE}/statements/file`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(AUTH_KEY) }, body: JSON.stringify({ id, pdf: { base64: b64 } }) });
+    const out = await res.json().catch(() => ({}));
+    const slot = card && card.querySelector('.stm-save-state');
+    if (res.ok && out.url && slot) slot.insertAdjacentHTML('beforeend', ` <a href="${esc(out.url)}" target="_blank" rel="noopener" style="font-size:.78rem;margin-left:.4rem">📄 PDF kept in Drive</a>`);
+  } catch (e) { /* the lines are saved; keeping the PDF is extra */ }
+}
 async function stmFiles(files){
   const box = document.getElementById('stmRead');
   if (!files || !files.length) return;
@@ -5789,6 +5801,7 @@ async function stmFiles(files){
           lines: st.lines.map(l => ({ date: l.date, posted: l.posted || null, desc: l.desc, amount: l.amount, balance: l.balance ?? null, card: l.card || null })) } }) });
       const out = await res.json();
       card.querySelector('.stm-save-state').innerHTML = res.ok ? '<span style="color:var(--green)">Saved ✓</span>' : `<span style="color:var(--red)">${esc(out.error || 'Save failed')}</span>`;
+      if (res.ok) stmKeepPdf(f, `${st.account}|${st.periodEnd}`, card);
     } catch (e) {
       card.innerHTML = `<strong>${esc(f.name)}</strong><div style="color:var(--red);margin-top:.3rem">Could not read this PDF: ${esc(String(e.message || e))}</div>`;
     }
@@ -5827,8 +5840,8 @@ function stmRender(){
   const st = document.getElementById('stmStatus'), body = document.getElementById('stmBody');
   const all = document.getElementById('stmAll').checked;
   const picks = d.lines.filter(l => l.pick);
-  const stList = d.statements.map(s => `${s.account === 'BMO' ? 'BMO' : 'Amex'} to ${fmtDate(s.period_end)}`).join(' · ');
-  st.innerHTML = `${d.lines.length} statement lines · <strong>${picks.length} to pick</strong>${stList ? ' · statements: ' + esc(stList) : ' · no statements uploaded for this period yet'}`;
+  const stList = d.statements.map(s => { const t = esc(`${s.account === 'BMO' ? 'BMO' : 'Amex'} to ${fmtDate(s.period_end)}`); return s.drive_url ? `<a href="${esc(s.drive_url)}" target="_blank" rel="noopener" title="Open the statement PDF">📄 ${t}</a>` : t; }).join(' · ');
+  st.innerHTML = `${d.lines.length} statement lines · <strong>${picks.length} to pick</strong>${stList ? ' · statements: ' + stList : ' · no statements uploaded for this period yet'}`;
   const noRcpt = document.getElementById('stmNoRcpt')?.checked;
   const missing = d.lines.filter(stmNeedsReceipt);
   const rows = (noRcpt ? missing : all ? d.lines : picks).slice().sort((a, b) => a.date.localeCompare(b.date) || a.account.localeCompare(b.account));

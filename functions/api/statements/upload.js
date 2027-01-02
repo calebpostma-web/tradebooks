@@ -85,17 +85,48 @@ export async function onRequestPost({ request, env, waitUntil }) {
     stmts.push(env.DB.prepare(`INSERT OR REPLACE INTO statement_lines (id, statement_id, account, line_date, posted, description, amount, balance, card, seq)
       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`).bind(lid, id, account, l.date, l.posted || null, String(l.desc).slice(0, 300), l.amount, l.balance ?? null, l.card || null, i));
   }
-  // A real statement replaces any temporary one it covers (BMO's transaction history, loaded before the month's
-  // statement came: filename 'provisional: …'). Lines with the same id were already moved over by INSERT OR REPLACE
-  // (so picks made on them carry over); whatever is left of the temporary one goes.
-  if (!/^provisional:/i.test(String(body.filename || ''))) {
-    const prov = `SELECT id FROM statements WHERE account = ?1 AND id <> ?2 AND filename LIKE 'provisional:%' AND period_start <= ?4 AND period_end >= ?3`;
-    stmts.push(env.DB.prepare(`DELETE FROM statement_lines WHERE statement_id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
-    stmts.push(env.DB.prepare(`DELETE FROM statements WHERE id IN (${prov})`).bind(account, id, st.periodStart, st.periodEnd));
+  // A real statement takes the place of the bank-download lines it covers, and ONLY those. (Until Jan 1 2027 it
+  // wiped every download it overlapped, so a CSV that ran a few days past the statement's end lost those days.)
+  // Lines with the same id were already moved over by INSERT OR REPLACE, picks and all. A download line left over is
+  // covered when the statement has a line of the same amount within 3 days that nothing else claimed (the bank can
+  // date one a day off): it goes, and its pick moves to the statement's line. Anything else in the download stays.
+  const real = !/^provisional:/i.test(String(body.filename || ''));
+  if (real) {
+    const provLines = (await env.DB.prepare(`SELECT l.id, l.line_date, l.posted, l.amount FROM statement_lines l JOIN statements s ON s.id = l.statement_id
+        WHERE l.account = ?1 AND s.id <> ?2 AND s.filename LIKE 'provisional:%'`).bind(account, id).all()).results || [];
+    const provIds = new Set(provLines.map(o => o.id)), mine = new Set(rows.map(r => r.id));
+    const free = rows.filter(r => !provIds.has(r.id)), used = new Set();
+    const near = (o, l) => Math.min(...[o.line_date, o.posted].filter(Boolean).flatMap(x => [l.date, l.posted].filter(Boolean).map(y => apart(x, y))));
+    for (const o of provLines) {
+      if (mine.has(o.id)) continue;                       // same id: it IS the statement's line now
+      const k = free.findIndex((r, i) => !used.has(i) && Math.abs(r.l.amount - o.amount) < 0.005 && near(o, r.l) <= 3);
+      if (k < 0) continue;
+      used.add(k);
+      stmts.push(env.DB.prepare(`INSERT INTO line_choices (line_id, category, hst_mode, name, note, parts)
+          SELECT ?2, category, hst_mode, name, note, parts FROM line_choices WHERE line_id = ?1 ON CONFLICT(line_id) DO NOTHING`).bind(o.id, free[k].id));
+      stmts.push(env.DB.prepare('DELETE FROM statement_lines WHERE id = ?1').bind(o.id));
+    }
   }
   stmts.push(...await carriedPicks(env, account, rows));
   // D1 batches are transactions: all or nothing
   for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
+  if (real) {
+    // What is left of a download: nothing → its statement row goes; something → it now starts from this statement
+    try {
+      const newer = await env.DB.prepare(`SELECT 1 AS x FROM statements WHERE account = ?1 AND period_end > ?2 AND COALESCE(filename,'') NOT LIKE 'provisional:%' LIMIT 1`).bind(account, st.periodEnd).first();
+      const prov = (await env.DB.prepare(`SELECT s.id, COUNT(l.id) AS n, MIN(l.line_date) AS a, COALESCE(SUM(CASE WHEN l.amount < 0 THEN -l.amount ELSE 0 END), 0) AS deb,
+          COALESCE(SUM(CASE WHEN l.amount > 0 THEN l.amount ELSE 0 END), 0) AS cred, COALESCE(SUM(l.amount), 0) AS tot
+          FROM statements s LEFT JOIN statement_lines l ON l.statement_id = s.id WHERE s.account = ?1 AND s.filename LIKE 'provisional:%' GROUP BY s.id`).bind(account).all()).results || [];
+      const tidy = [];
+      for (const p of prov) {
+        if (!p.n) tidy.push(env.DB.prepare('DELETE FROM statements WHERE id = ?1').bind(p.id));
+        else if (!newer && closing != null) tidy.push(env.DB.prepare('UPDATE statements SET period_start = ?2, opening = ?3, closing = ?4, debits = ?5, credits = ?6, line_count = ?7 WHERE id = ?1')
+          .bind(p.id, p.a > st.periodEnd ? p.a : addDays(st.periodEnd, 1), closing, r2(closing + p.tot), r2(p.deb), r2(p.cred), p.n));
+        else tidy.push(env.DB.prepare('UPDATE statements SET debits = ?2, credits = ?3, line_count = ?4 WHERE id = ?1').bind(p.id, r2(p.deb), r2(p.cred), p.n));
+      }
+      if (tidy.length) await env.DB.batch(tidy);
+    } catch (e) { /* the lines are right; the download's own totals are refreshed by the next download */ }
+  }
   rebuildTabs({ waitUntil }, st.periodEnd);
   return json({ ok: true, id, account, periodStart: st.periodStart, periodEnd: st.periodEnd, lines: lines.length, debits, credits });
 }
